@@ -81,9 +81,12 @@ jobs:
           chmod -R +x tools/*
           tools/composer install --prefer-dist --no-progress
 
+      # The repo's pinned Composer here too, run through php because Windows
+      # does not execute the phar by its shebang. The runner's own Composer
+      # changes version on its own and can refuse what the pinned one resolves.
       - name: Install dependencies (Windows)
         if: runner.os == 'Windows'
-        run: composer install --prefer-dist --no-progress
+        run: php tools/composer install --prefer-dist --no-progress
 
       - name: Run @group ci-features tests
         run: php vendor/bin/phpunit --group ci-features --no-coverage

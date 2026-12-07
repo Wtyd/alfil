@@ -129,7 +129,9 @@ Las versiones cruzan los dos tiers: 7.4 y 8.0 prueban `builds/php7.4/`, 8.5 prue
 1. setup-php con `tools: phpcs, phpcbf, phpmd, phpstan, parallel-Lint, phpcpd` — las invoca el
    `.phar` como subprocesos en los release tests que usan tools reales. phpunit y psalm salen de
    `vendor/bin`.
-2. `composer install` (hace falta phpunit para lanzar los tests)
+2. `tools/composer install` (hace falta phpunit para lanzar los tests). Con el Composer fijado en
+   el repo, igual que `build_rc`: el del runner cambia de versión sin avisar y puede rechazar un
+   conjunto de dependencias que el job de build acaba de resolver.
 3. Descarga los artefactos y `php alfil app:extract-build`
 4. **Smoke del binario**: `php <phar> --version`, `--help` y `system:info` sobre el tier que toca.
    Cubre el arranque del `.phar`, que `--group release` no ejercita por sí solo.

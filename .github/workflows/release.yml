@@ -104,14 +104,17 @@ jobs:
         restore-keys: |
           ${{ runner.os }}-
 
-    # Install dependencies for run phpunit
+    # Install dependencies for run phpunit. With the repo's pinned Composer,
+    # like build_rc: the runner's own Composer is whatever setup-php ships
+    # that day, so this job could resolve, or refuse, a dependency set other
+    # than the one the build job has just used.
     - name: Install dependencies
       env:
         COMPOSER_AUTH: '{}'
       run: |
         rm -f ~/.composer/auth.json ~/.config/composer/auth.json
-        composer install --prefer-dist --no-progress
         chmod -R +x tools/*
+        tools/composer install --prefer-dist --no-progress
 
     - uses: actions/download-artifact@v4
       with:
