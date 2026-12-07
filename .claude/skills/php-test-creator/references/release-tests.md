@@ -2,12 +2,15 @@
 
 ## Propósito
 
-Los release tests son **smoke tests del artefacto de distribución** (el `.phar` compilado).
-Su objetivo es verificar que la build contiene lo que promete: si se añade una feature nueva,
-debe haber al menos un release test que demuestre que funciona con el binario real.
+Los release tests ejecutan el **`.phar` compilado**, no el código fuente. Responden a una sola
+pregunta: ¿el artefacto que se distribuye hace lo que promete?
 
-Esto previene un error clásico: que el código pase todos los tests pero la build no incluya los cambios
-porque se olvidó buildear o la configuración de Box excluyó algo.
+Dos casos los hacen obligatorios:
+
+- **Feature nueva visible desde el CLI** → al menos un happy path contra el binario.
+- **Fix de un bug en código que va dentro del `.phar`** → al menos un test que **falle si el fix
+  no está embebido**. Sin él, la suite puede estar verde con un `.phar` que no lleva el cambio
+  (build olvidado, directorio fuera de `box.json`, dependencia retirada en el pre-build).
 
 ## Base class
 
@@ -17,23 +20,30 @@ use Tests\ReleaseTestCase;
 /**
  * @group release
  */
-class MyReleaseTest extends ReleaseTestCase
+class MyFeatureReleaseTest extends ReleaseTestCase
 ```
 
-`ReleaseTestCase` extiende `PHPUnit\Framework\TestCase` directamente (sin container de Laravel). Proporciona:
-- `FileSystemTrait` → crea/destruye `testsDir/` con estructura real
-- `copyReleaseBinary()` → copia el `.phar` de `builds/` a `testsDir/githooks`
-- `$this->githooks` → path al binario para usar con `passthru()`
-- `$this->configurationFileBuilder` y `$this->phpFileBuilder` → fixtures
-- Assertions: `assertToolHasBeenExecutedSuccessfully()`, `assertToolHasFailed()`, `assertToolDidNotRun()`, `assertSomeToolHasFailed()`
+`ReleaseTestCase` extiende `PHPUnit\Framework\TestCase` (sin container). En `setUp()`:
 
-**Importante:** `@group release` es OBLIGATORIO en la clase. Sin él, el test se ejecutaría en el CI
-normal donde no hay build disponible.
+- crea `testsDir/` (`FileSystemTrait`; `self::TESTS_PATH` vale `'testsDir'`);
+- copia a `testsDir/alfil` el binario del tier del PHP con el que corre phpunit
+  (`builds/php7.4/alfil` en 7.4/8.0, `builds/alfil` en 8.1+) → `$this->alfil`;
+- prepara `$this->configurationFileBuilder` (raíz en `testsDir`) y `$this->phpFileBuilder`;
+- silencia la salida del test; lo que imprime el binario se lee con `$this->getActualOutput()`.
+
+En `tearDown()` borra `testsDir/`, elimina `alfil.php` / `githooks.php` de la raíz, y restaura
+los hooks del propio proyecto (`core.hooksPath`, scripts de `.githooks/`) y su `.gitignore`,
+porque los tests de `hook`, `hook:clean` y `conf:init` operan sobre el repo real.
+
+No tiene helpers de aserción propios: se asevera sobre el exit code, la salida y los ficheros
+que deja el binario.
 
 ## Patrón de test
 
 ```php
 <?php
+
+declare(strict_types=1);
 
 namespace Tests\System\Release;
 
@@ -44,151 +54,147 @@ use Tests\ReleaseTestCase;
  */
 class MyFeatureReleaseTest extends ReleaseTestCase
 {
+    private string $configPath;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        // Crear fichero PHP limpio en testsDir/src/
-        file_put_contents(
-            self::TESTS_PATH . '/src/File.php',
-            $this->phpFileBuilder->build()
-        );
+        $this->configPath = self::TESTS_PATH . '/githooks.php';
+        $this->configurationFileBuilder->enableV3Mode();
     }
 
     /** @test */
-    function it_returns_exit_0_when_mytool_passes()
+    public function it_excludes_jobs_via_cli(): void
     {
-        // 1. Escribir githooks.php (se escribe en el directorio de trabajo, NO en testsDir)
-        file_put_contents(
-            'githooks.php',
-            $this->configurationFileBuilder
-                ->setTools(['mytool'])
-                ->buildPhp()
-        );
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['pass_job', 'fail_job']]])
+            ->setV3Jobs([
+                'pass_job' => ['type' => 'custom', 'script' => 'echo pass'],
+                'fail_job' => ['type' => 'custom', 'script' => 'echo fail && exit 1'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        // 2. Ejecutar el binario real
-        passthru("$this->githooks tool mytool", $exitCode);
+        passthru("$this->alfil flow qa --exclude-jobs=fail_job --config=$this->configPath", $exitCode);
 
-        // 3. Verificar
-        $this->assertEquals(0, $exitCode);
-        $this->assertToolHasBeenExecutedSuccessfully('mytool');
+        $this->assertSame(0, $exitCode);
     }
 }
 ```
 
-## Diferencias clave con otros tipos de test
+La config se escribe en `testsDir/` y se pasa con `--config`. Escribirla en la raíz del proyecto
+solo tiene sentido cuando el test trata del lookup sin `--config`; ahí compite con `qa/alfil.php`
+del propio repo, que gana a un `githooks.php` en la raíz.
 
-| Aspecto | Release test | System/Integration test |
+## Capturar la salida
+
+| Qué se quiere leer | Invocación |
+|---|---|
+| stdout (texto humano) | `passthru("$this->alfil … ", $exitCode)` + `$this->getActualOutput()` |
+| stdout + stderr (errores de invocación, progreso) | añadir `2>&1` |
+| JSON / JUnit / SARIF limpio | añadir `2>/dev/null` y decodificar `getActualOutput()` |
+| solo efectos en disco (reports, hooks) | `shell_exec("$this->alfil … 2>/dev/null")` y aseverar sobre el fichero |
+
+```php
+passthru("$this->alfil job phpcs_src --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+$decoded = json_decode($this->getActualOutput(), true);
+$this->assertIsArray($decoded);
+$this->assertSame('phpcs_src', $decoded['jobs'][0]['name']);
+```
+
+## Jobs: `custom` por defecto, tool real cuando el test trata de ella
+
+La mayoría de features (flags, formatos, modos, admisión) se prueban con jobs `custom` y scripts
+triviales (`true`, `echo x && exit 1`): no dependen de qué tools haya instaladas.
+
+Cuando lo que se verifica es la integración con una tool (parser de salida, formato
+estructurado, tolerancia a input vacío), el job es del type real y el fichero analizado sale de
+`PhpFileBuilder`:
+
+```php
+$srcDir = self::TESTS_PATH . '/src';
+file_put_contents("$srcDir/Bad.php", $this->phpFileBuilder->buildWithErrors([PhpFileBuilder::PHPSTAN]));
+
+$this->configurationFileBuilder
+    ->setV3Flows(['qa' => ['jobs' => ['phpstan_src']]])
+    ->setV3Jobs(['phpstan_src' => ['type' => 'phpstan', 'level' => 0, 'paths' => [$srcDir]]]);
+```
+
+En CI, `test_rc` instala `phpcs, phpcbf, phpmd, phpstan, parallel-lint, phpcpd` de forma global;
+phpunit y psalm salen de `vendor/bin`. Una tool fuera de esa lista hay que añadirla al workflow
+(skill `ci-pipeline`).
+
+Usar `true`, no `/bin/true`: en macOS `/bin/true` no existe y la suite corre también allí.
+
+## Aislamiento: el binario escribe relativo al CWD
+
+El CWD de un release test es la raíz del proyecto. Un `flow` sin más deja `.githooks/history/`
+en el repo real, y los comandos de hooks tocan `core.hooksPath`.
+
+- Para cualquier test que haga `git add`, commits o dependa del estado del working tree: usar
+  `GitSandboxTrait` (repo desechable en `/tmp` + `chdir`). Guardar antes la ruta absoluta del
+  binario, porque el sandbox cambia el CWD:
+
+```php
+use GitSandboxTrait;
+
+protected function setUp(): void
+{
+    parent::setUp();
+    $this->binary = (string) realpath($this->alfil);
+    $this->setUpGitSandbox();
+}
+
+protected function tearDown(): void
+{
+    $this->tearDownGitSandbox();
+    parent::tearDown();
+}
+```
+
+- Los tests de `hook` / `hook:clean` / `conf:init` sí actúan sobre el repo; `ReleaseTestCase`
+  restaura lo que tocan. No añadir limpieza propia que compita con esa.
+
+## Grupos
+
+- **`@group release` a nivel de clase, y ningún otro grupo excluido.** `phpunit.xml` excluye
+  `release`, `git`, `ci-features` e `integration`, y `--group release` levanta solo la exclusión
+  de `release`. Una clase con `@group release` + `@group git` no corre nunca, ni en local ni en
+  CI. Un test con sandbox git no necesita `@group git`: ese grupo es para los que tocan el repo
+  del proyecto.
+- **`@group release-macos`** solo para regresiones específicas de Darwin (`MacOsReleaseTest`); la
+  pata macOS de `test_rc` lanza `--group release,release-macos`.
+
+## Ejecución
+
+```bash
+php7.4 vendor/bin/phpunit --group release                                  # todos
+php7.4 vendor/bin/phpunit --group release --filter=MyFeatureReleaseTest    # uno
+```
+
+Requieren un `.phar` compilado con el código actual en `builds/` (ver "Probar release tests en
+local" en la skill `ci-pipeline`). Con un binario antiguo, un test nuevo falla porque la feature
+no está: eso es el test haciendo su trabajo, no un bug.
+
+`NewVersionTest` saca la versión esperada del nombre de la rama, así que solo pasa en `rc-X.Y.Z`.
+
+En CI corren en `release.yml` (`test_rc`), en cada push a una rama `rc**`, sobre PHP 7.4, 8.0 y
+8.5 en Linux y 8.5 en macOS.
+
+## Diferencias con un system test
+
+| Aspecto | Release test | System test |
 |---|---|---|
-| Ejecuta el binario | `.phar` real via `passthru()` | Comando artisan via container |
-| Mocking | Ninguno | Fakes para procesos y filesystem |
-| Config file | Se escribe en el directorio de trabajo (`'githooks.php'`) | Se escribe en `testsDir/` |
-| Tools reales | Sí — phpstan, phpcs, etc. se ejecutan de verdad | No — `ProcessExecutionFake` las simula |
-| Grupo | `@group release` (excluido por defecto) | Sin grupo especial |
-| CI | Solo en `release.yml` (ramas `rc**`) | En `main-tests.yml` (push/PR) |
+| Qué ejecuta | el `.phar` vía `passthru()` / `shell_exec()` | el comando vía `$this->artisan()` |
+| Dobles | ninguno | `FileUtilsFake`, `GitStagerFake`, fakes de hooks |
+| Config | `testsDir/githooks.php` + `--config` | igual, vía `buildInFileSystem()` |
+| Aserciones | exit code, `getActualOutput()`, ficheros en disco | expectativas encadenadas de `PendingCommand` |
+| Grupo | `@group release` (excluido por defecto) | ninguno |
+| CI | `release.yml`, solo ramas `rc**` | `ci.yml`, cada push |
 
-## Fichero de configuración
+## Ubicación y nombres
 
-**Atención:** en release tests, `githooks.php` se escribe en el directorio raíz del proyecto (no en `testsDir/`).
-Esto es porque el binario `.phar` busca el fichero en el directorio de trabajo actual.
-
-```php
-file_put_contents('githooks.php', $this->configurationFileBuilder->setTools([...])->buildPhp());
-```
-
-El `tearDown()` de `ReleaseTestCase` limpia tanto `githooks.php` como `githooks.yml` del directorio raíz.
-
-## Crear errores controlados
-
-Para verificar que una tool detecta errores con el binario real:
-
-```php
-file_put_contents(
-    self::TESTS_PATH . '/src/FileWithErrors.php',
-    $this->phpFileBuilder->setFileName('FileWithErrors')->buildWithErrors(['phpcs', 'phpmd'])
-);
-```
-
-Las tools reales analizarán el fichero y encontrarán los errores inyectados.
-
-## Fast execution mode
-
-Para testear el modo rápido (solo ficheros en git staging):
-
-```php
-$fileWithoutErrorsPath = self::TESTS_PATH . '/src/File.php';
-shell_exec("git add $fileWithoutErrorsPath");
-
-passthru("$this->githooks tool all fast", $exitCode);
-
-// Limpiar git staging después
-shell_exec("git restore -- " . self::TESTS_PATH . "/.gitignore");
-shell_exec("git reset -- $fileWithoutErrorsPath");
-```
-
-## DataProviders
-
-Para execution mode variants:
-
-```php
-public function fullExecutionModeProvider()
-{
-    return [
-        'Without override execution mode in file' => [
-            'Execution mode argument' => '',
-            'Execution mode in file' => ['execution' => 'full']
-        ],
-        'Overriding execution mode in file' => [
-            'Execution mode argument' => 'full',
-            'Execution mode in file' => ['execution' => 'fast']
-        ]
-    ];
-}
-```
-
-## Happy path mínimo para una feature nueva
-
-Si has añadido una nueva tool `mytool`, el release test mínimo es:
-
-```php
-/** @test */
-function it_returns_exit_0_when_mytool_passes()
-{
-    file_put_contents(
-        'githooks.php',
-        $this->configurationFileBuilder->setTools(['mytool'])->buildPhp()
-    );
-
-    passthru("$this->githooks tool mytool", $exitCode);
-
-    $this->assertEquals(0, $exitCode);
-    $this->assertToolHasBeenExecutedSuccessfully('mytool');
-}
-```
-
-Y opcionalmente, verificar que detecta errores:
-
-```php
-/** @test */
-function it_returns_exit_1_when_mytool_finds_errors()
-{
-    file_put_contents(
-        'githooks.php',
-        $this->configurationFileBuilder->setTools(['mytool'])->buildPhp()
-    );
-
-    file_put_contents(
-        self::TESTS_PATH . '/src/FileWithErrors.php',
-        $this->phpFileBuilder->setFileName('FileWithErrors')->buildWithErrors(['mytool'])
-    );
-
-    passthru("$this->githooks tool mytool", $exitCode);
-
-    $this->assertEquals(1, $exitCode);
-    $this->assertToolHasFailed('mytool');
-}
-```
-
-## Ubicación
-
-`tests/System/Release/` — todos los ficheros llevan `@group release` a nivel de clase.
+`tests/System/Release/`, un fichero por feature: `<Feature>ReleaseTest.php`
+(`ExecutionModesReleaseTest`, `OutputFormatsReleaseTest`). Si la feature tiene decision table,
+el `factors-*.md` va en el mismo directorio (ver `factors-v2-removal.md`).

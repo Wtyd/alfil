@@ -20,7 +20,7 @@ Un Job declara un `ARGUMENT_MAP` tipado y genera el comando shell via `buildComm
 2. Registro en JobRegistry  → src/Jobs/JobRegistry.php
 3. Dev-dependency           → composer.json + PreBuildCommand::DEV_DEPENDENCIES
 4. Tests                    → tests/Unit/Jobs/JobBuildCommandTest.php
-5. Config de QA             → qa/githooks.php + qa/githooks.dist.php
+5. Config de QA             → qa/alfil.php + qa/alfil.dist.php
 ```
 
 ## Paso 1: Crear la clase Job
@@ -39,9 +39,16 @@ use Wtyd\Alfil\Execution\ThreadCapability;
 
 class MyToolJob extends JobAbstract
 {
-    protected const TOOL_NAME = 'mytool';
+    // true si la tool analiza fichero a fichero y puede recibir solo los cambiados
+    // (modos fast). false si necesita el proyecto entero (phpcpd, phpunit).
+    public const SUPPORTS_FAST = true;
 
-    protected const DEFAULT_EXECUTABLE = 'vendor/bin/mytool';
+    // Nombre del binario. Si existe vendor/bin/mytool se usa ese; si no, 'mytool' del PATH.
+    // La clave de config 'executable-path' lo sobrescribe.
+    public static function getDefaultExecutable(): string
+    {
+        return 'mytool';
+    }
 
     // Subcomando que va justo después del ejecutable (ej: phpstan usa 'analyse')
     // protected function getSubcommand(): string { return 'check'; }
@@ -50,7 +57,7 @@ class MyToolJob extends JobAbstract
      * Declaración de argumentos aceptados y cómo se mapean a flags CLI.
      *
      * Tipos disponibles:
-     *   value    → --flag=value o -f value (usa 'separator' para elegir)
+     *   value    → --flag=value (usa 'separator' => ' ' para --flag value)
      *   boolean  → --flag (presente si truthy)
      *   paths    → lista de paths al final del comando, separados por espacio
      *   csv      → --flag=a,b,c
@@ -84,8 +91,7 @@ class MyToolJob extends JobAbstract
 |---|---|---|
 | `flag` | string | El flag CLI de la herramienta (ej: `--config`, `-l`) |
 | `type` | string | Uno de: `value`, `boolean`, `paths`, `csv`, `repeat`, `key_value` |
-| `separator` | string | Para `value`: `=` genera `--flag=val`, ` ` genera `--flag val` (default: ` `) |
-| `required` | bool | Si es obligatorio en la config (default: false) |
+| `separator` | string | Para `value` y `csv`: `=` genera `--flag=val`, ` ` genera `--flag val` (default: `=`) |
 
 ### Metodos opcionales a sobrescribir
 
@@ -115,9 +121,8 @@ private const TYPE_MAP = [
 ];
 ```
 
-**Nota sobre validacion:** El registro en `JobRegistry` es suficiente para que el tipo pase validacion.
-`JobConfiguration::fromArray()` consulta ambos registries: primero `ToolRegistry` (legacy v2) y
-despues `JobRegistry` (v3). Los tipos nuevos no necesitan stubs en `ToolRegistry`.
+**Nota sobre validacion:** El registro en `JobRegistry` es suficiente para que el tipo pase validacion:
+`JobConfiguration::fromArray()` valida el `type` contra `JobRegistry` y no hay ningun otro registro.
 
 ## Paso 3 (mandatorio): Declarar como dev-dependency
 
@@ -185,13 +190,14 @@ Añadir casos al fichero existente `tests/Unit/Jobs/JobBuildCommandTest.php`:
 function mytool_builds_correct_command()
 {
     $job = new MyToolJob(new JobConfiguration('test', 'mytool', [
+        'executable-path' => 'vendor/bin/mytool',
         'config' => 'qa/mytool.xml',
         'level' => '3',
         'paths' => ['src', 'app'],
     ]));
 
-    $this->assertEquals(
-        'vendor/bin/mytool --config qa/mytool.xml --level 3 src app',
+    $this->assertSame(
+        'vendor/bin/mytool --config=qa/mytool.xml --level=3 src app',
         $job->buildCommand()
     );
 }
@@ -200,7 +206,7 @@ function mytool_builds_correct_command()
 function mytool_with_custom_executable()
 {
     $job = new MyToolJob(new JobConfiguration('test', 'mytool', [
-        'executablePath' => '/usr/local/bin/mytool',
+        'executable-path' => '/usr/local/bin/mytool',
         'paths' => ['src'],
     ]));
 
@@ -212,29 +218,37 @@ Delegar tests mas completos a la skill `php-test-creator`.
 
 ## Paso 5: Configuracion de QA
 
-**`qa/githooks.php`** — añadir job a un flow:
+**`qa/alfil.php`** — añadir job a un flow:
 
 ```php
 'flows' => [
     'qa' => [
         'jobs' => [
             // ...existentes...
-            'MyTool Src',
+            'mytool-src',
         ],
     ],
 ],
 'jobs' => [
     // ...existentes...
-    'MyTool Src' => [
+    'mytool-src' => [
         'type' => 'mytool',
-        'executablePath' => 'vendor/bin/mytool',
+        'executable-path' => 'vendor/bin/mytool',
         'config' => 'qa/mytool.xml',
         'paths' => ['src'],
     ],
 ],
 ```
 
-**`qa/githooks.dist.php`** — añadir ejemplo comentado con todos los argumentos disponibles.
+Las claves van en kebab-case: desde 4.0 una clave camelCase (`executablePath`) es un error de validacion.
+
+**`qa/alfil.dist.php`** — añadir ejemplo comentado con todos los argumentos disponibles.
+
+### CI
+
+`ci.yml` no instala tools: ejecuta `flow qa` con lo que hay en `vendor/bin`, asi que un job añadido
+a `qa/alfil.php` corre sin tocar el workflow. Solo hay que editar CI si un release test ejecuta la
+tool de verdad: entonces va en `tools:` del job `test_rc` de `release.yml` (ver skill `ci-pipeline`).
 
 ## Paso 6: Validacion de argumentos en conf:check
 
@@ -253,18 +267,14 @@ Claves no reconocidas generan warning. No hace falta tocar `conf:check`.
 - [ ] `tests/Unit/Jobs/JobBuildCommandTest.php` — tests de registry y executable prefix
 - [ ] `tests/Unit/Jobs/MyToolJobTest.php` — tests dedicados de la herramienta (buildCommand, argumentos, isFixApplied, cache, threads, prefix, CLI args)
 - [ ] `tests/Unit/Configuration/JobConfigurationTest.php` — verificar que el tipo nuevo pasa validacion con `fromArray()`
-- [ ] `qa/githooks.php` — job añadido al flow qa
-- [ ] `qa/githooks.dist.php` — ejemplo documentado
+- [ ] `qa/alfil.php` — job añadido al flow qa
+- [ ] `qa/alfil.dist.php` — ejemplo documentado
 
 ### Verificacion
 - [ ] `buildCommand()` genera el comando esperado
 - [ ] `conf:check` muestra el job con su comando
 - [ ] `vendor/bin/mytool` existe tras `composer update`
 - [ ] Tras `php7.4 alfil app:pre-build php7.4` el `composer.json` resultante ya no contiene la tool en `require-dev`
-- [ ] `php7.4 alfil job "Phpunit" --format=json -- --order-by=random` — 0 fallos
+- [ ] `php7.4 alfil job phpunit --format=json -- --order-by=random` — 0 fallos
 - [ ] `php7.4 alfil flow qa --format=json` — QA sin violaciones nuevas
-- [ ] Probar `php7.4 alfil job MyTool_Src --format=json` manualmente
-
-## Contexto legacy
-
-El sistema legacy de Tools (`src/Tools/`, `ToolRegistry`, `ToolsFactory`) se retiró en 4.0; solo existen Jobs v3.
+- [ ] Probar `php7.4 alfil job mytool-src --format=json` manualmente

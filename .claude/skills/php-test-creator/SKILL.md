@@ -32,8 +32,9 @@ Si aparece un fichero con el nombre pero **con distinta capitalización** (`PhpS
 
 | Ubicación del código tocado | Tipo de test |
 |---|---|
-| `src/Configuration/`, `src/Jobs/`, `src/Execution/`, `src/Hooks/` | **Unit test v3** (`references/unit-tests-v3.md`) |
-| `app/Commands/` nuevo o con flags nuevos | **System test** + testing funcional (`qa-tester`) |
+| `src/Configuration/`, `src/Jobs/`, `src/Execution/`, `src/Hooks/` | **Unit test** (`references/unit-tests-v3.md`) |
+| Varias clases de `src/` compuestas, o código que lanza `git` | **Integration test** (`references/integration-tests.md`) |
+| `app/Commands/` nuevo o con flags nuevos | **System test** (`references/system-tests.md`) + testing funcional (`qa-tester`) |
 | Feature visible desde el `.phar` | **Release test** happy path (`references/release-tests.md`) |
 
 **Regla de oro:** toda opción CLI nueva necesita un test que verifique que el valor se propaga hasta el servicio (no solo que el comando no crashea).
@@ -558,8 +559,7 @@ function exclude_jobs_option_removes_jobs_from_plan()
 
 Los ejemplos completos con imports y estructura están en las referencias:
 
-- **Unit tests v3** → `references/unit-tests-v3.md` (Configuration, Jobs, Execution, Hooks)
-- **Unit tests legacy** → `references/unit-tests.md` (Tools, Fakes, infra)
+- **Unit tests** → `references/unit-tests-v3.md` (Configuration, Jobs, Execution, Hooks)
 - **Integration tests** → `references/integration-tests.md`
 - **System tests** → `references/system-tests.md`
 - **Release tests** → `references/release-tests.md`
@@ -629,19 +629,15 @@ Leer la referencia antes de escribir el primer test del tipo correspondiente.
 - [ ] `applyThreadLimit()` modifica el argumento correcto
 
 ### Ejecución final (OBLIGATORIO)
-- [ ] `php7.4 alfil job "Phpunit" --format=json -- --order-by=random` — 0 fallos
+- [ ] `php7.4 alfil job phpunit --format=json -- --order-by=random` — 0 fallos
 - [ ] `php7.4 alfil flow qa --format=json` — QA completo sin violaciones nuevas
 - [ ] Skill `qa-tester` sobre los comandos tocados
 
 **Iterar sobre un test concreto** durante desarrollo (en lugar de correr la suite entera):
 
 ```bash
-php7.4 alfil job "Phpunit" --format=json -- --filter=MyNewFeatureTest
-php7.4 alfil job "Phpunit" --format=json -- --filter='MyClassTest::method_x'
+php7.4 alfil job phpunit --format=json -- --filter=MyNewFeatureTest
+php7.4 alfil job phpunit --format=json -- --filter='MyClassTest::method_x'
 ```
 
 El separador `--` pasa los args literales a phpunit. Parsear la respuesta JSON para ver qué falló sin leer bloques ANSI.
-
-## Contexto legacy
-
-Los tests del motor v2 (`tests/Unit/Tools/`, `ExecuteToolCommandTest`, …) se eliminaron en 4.0 junto con el motor; `references/unit-tests.md` describe ese patrón antiguo y está pendiente de retirar.

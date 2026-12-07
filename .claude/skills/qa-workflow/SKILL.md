@@ -12,7 +12,7 @@ description: >
 
 ## Cómo ejecutar las herramientas
 
-Las herramientas QA se ejecutan a través de GitHooks usando la configuración de `qa/githooks.php`. **Siempre con `--format=json 2>/dev/null`** para poder parsear la respuesta y extraer los jobs fallidos sin leer bloques ANSI:
+Las herramientas QA se ejecutan a través de GitHooks usando la configuración de `qa/alfil.php`. **Siempre con `--format=json 2>/dev/null`** para poder parsear la respuesta y extraer los jobs fallidos sin leer bloques ANSI:
 
 ```bash
 # Flow completo (todas las herramientas)
@@ -57,18 +57,18 @@ El campo `output` contiene el stdout del tool (sin ANSI) — suficiente para loc
 
 ```bash
 # Filtrar un test concreto
-php7.4 alfil job "Phpunit" --format=json -- --filter=FooTest
+php7.4 alfil job phpunit --format=json -- --filter=FooTest
 
 # Por grupo
-php7.4 alfil job "Phpunit" --format=json -- --group=slow
+php7.4 alfil job phpunit --format=json -- --group=slow
 
 # Combinado
-php7.4 alfil job "Phpunit" --format=json -- --filter=Bar --stop-on-failure
+php7.4 alfil job phpunit --format=json -- --filter=Bar --stop-on-failure
 ```
 
 Todo lo que va después de `--` se concatena al comando generado. Vale también para `--group`, `--exclude-group`, `--stop-on-failure`, `--testdox`, etc. No existe en `alfil flow` (cada tool del flow tiene flags distintos).
 
-Los nombres de los jobs son los definidos en `qa/githooks.php`. Son case-sensitive y pueden tener espacios.
+Los nombres de los jobs son los definidos en `qa/alfil.php`. Son case-sensitive y pueden tener espacios.
 
 ## Cuándo ejecutar QA
 

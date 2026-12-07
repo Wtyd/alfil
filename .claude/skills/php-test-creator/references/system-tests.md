@@ -2,9 +2,12 @@
 
 ## Cuándo crear un system test
 
-Cuando necesitas verificar el flujo completo de un comando artisan con ficheros de configuración reales
-escritos en disco y una estructura de directorios real. Los procesos de las tools siguen fakeados
-(no se ejecutan phpstan, phpcs, etc. realmente).
+Cuando hay que verificar un **comando artisan de punta a punta**: signature, lectura de la
+config en disco, runner, salida y exit code. Es el nivel obligatorio para un comando nuevo o
+un flag nuevo en `app/Commands/`.
+
+El comando corre dentro del container de Laravel Zero (`$this->artisan(...)`), no desde el
+`.phar`. Lo que el comando lanza **sí son procesos reales**: no hay fake de ejecución.
 
 ## Base class
 
@@ -14,162 +17,215 @@ use Tests\Utils\TestCase\SystemTestCase;
 class MyCommandTest extends SystemTestCase
 ```
 
-`SystemTestCase` extiende `ConsoleTestCase` y añade:
-- `FileSystemTrait` → crea/destruye `testsDir/src/` y `testsDir/vendor/` reales
-- `ConfigurationFileBuilder` inicializado con `rootPath = 'testsDir'`
-- `FileUtilsFake` bindeado para `FileUtilsInterface`
-- Limpieza automática en `tearDown()`
+`SystemTestCase` extiende `ConsoleTestCase` y deja preparado:
 
-La constante `self::TESTS_PATH` vale `'testsDir'` y `$this->path` apunta a lo mismo.
+- `testsDir/` creado y destruido en cada test (`FileSystemTrait`). `self::TESTS_PATH` vale `'testsDir'`.
+- `$this->configurationFileBuilder`, con raíz en `testsDir`.
+- `FileUtilsInterface` → `FileUtilsFake` (binding transitorio): los modos fast ven un set de
+  cambios vacío y determinista, nunca el índice git real.
+- `GitStagerInterface` → `GitStagerFake` y `ProgressOutputHandler` silenciado (de `ConsoleTestCase`).
+- `ConfigurationParser` con raíz en `testsDir`, `HookInstaller`, `HookStatusInspector` y
+  `ToolDetector` como fakes y `Printer` sin color. Estos se registran en
+  `AppServiceProvider::testsRegister()` **durante el bootstrap**: los comandos ya están
+  construidos cuando corre `setUp()`, así que re-bindearlos ahí no tiene efecto.
 
 ## Patrón de test
 
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\System\Commands;
 
-use Tests\Utils\PhpFileBuilder;
 use Tests\Utils\TestCase\SystemTestCase;
-use Wtyd\Alfil\Tools\Process\Execution\ProcessExecutionFake;
 
 class MyCommandTest extends SystemTestCase
 {
-    protected $phpFileBuilder;
+    private string $configPath;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->fileBuilder = new PhpFileBuilder('File');
+
+        $this->configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
+        $this->configurationFileBuilder->enableV3Mode()->buildInFileSystem();
     }
 
     /** @test */
-    function it_runs_tool_successfully_with_real_config()
+    public function it_applies_fail_fast_via_cli_option()
     {
-        // 1. Escribir el fichero de configuración en disco
-        $this->configurationFileBuilder->buildInFileSystem();
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => ['ok_first', 'fail_mid', 'should_skip']]])
+            ->setV3Jobs([
+                'ok_first'    => ['type' => 'custom', 'script' => 'true'],
+                'fail_mid'    => ['type' => 'custom', 'script' => '/bin/false'],
+                'should_skip' => ['type' => 'custom', 'script' => 'true'],
+            ])
+            ->buildInFileSystem();
 
-        // 2. Crear ficheros PHP de ejemplo
-        file_put_contents($this->path . '/src/File.php', $this->fileBuilder->build());
-
-        // 3. Ejecutar y verificar
-        $this->artisan("tool phpmd")
-            ->assertExitCode(0)
-            ->toolHasBeenExecutedSuccessfully('phpmd')
-            ->containsStringInOutput("phpmd $this->path/src ansi unusedcode");
+        $this->artisan("flow qa --fail-fast --config=$this->configPath")
+            ->assertExitCode(1)
+            ->containsStringInOutput('skipped by fail-fast');
     }
 }
+```
+
+## Jobs: procesos reales, scripts triviales
+
+El flow se ejecuta de verdad, así que los jobs del fixture son `custom` con un script mínimo:
+`true` para el que pasa, `/bin/false` o `exit 1` para el que falla, `echo marker` cuando hay que
+buscar su salida. No hace falta ninguna QA tool instalada.
+
+**La config del test tiene que ser la del test.** Si un comando de ejecución acabara resolviendo
+`qa/alfil.php` del propio repo, lanzaría la suite del proyecto como subproceso, que volvería a
+lanzarla. Para evitarlo:
+
+- pasar siempre `--config=$this->configPath` en `flow`, `flows` y `job`;
+- tras tocar `FlowCommand`, `FlowsCommand`, `JobCommand` o el parseo de argumentos, ejecutar
+  primero **un** test con `--filter` y `timeout` antes de lanzar el fichero entero:
+
+```bash
+timeout 30 php7.4 vendor/bin/phpunit --filter='it_applies_fail_fast_via_cli_option' tests/System/Commands/FlowCommandTest.php
 ```
 
 ## Fixtures
 
 ### ConfigurationFileBuilder
 
-Para escribir el fichero `githooks.php` en disco:
+Genera config hooks/flows/jobs. Recién construido (o tras `enableV3Mode()`) produce un flow `qa`
+con dos jobs `custom` que pasan (`phpcs_src`, `phpstan_src`) enganchado a `pre-commit`.
 
 ```php
-// Escribe githooks.php con config por defecto en testsDir/
-$this->configurationFileBuilder->buildInFileSystem();
-
-// Personalizar antes de escribir
 $this->configurationFileBuilder
-    ->setTools(['phpcs', 'phpmd'])
-    ->changeToolOption('phpmd', ['rules' => 'codesize'])
-    ->buildInFileSystem();
+    ->enableV3Mode()                                   // vuelve a los defaults
+    ->setV3Hooks(['pre-push' => ['qa']])               // evento → targets
+    ->setV3GlobalOptions(['processes' => 2])           // flows.options
+    ->setV3Flows(['qa' => ['jobs' => ['a', 'b']]])     // reemplaza todos los flows
+    ->addV3Flow('lint', ['a'], ['fail-fast' => true])  // añade uno, con options propias
+    ->setV3Jobs(['a' => ['type' => 'custom', 'script' => 'true']])
+    ->addV3Job('b', 'custom', ['script' => 'true'])
+    ->buildInFileSystem();                             // escribe testsDir/githooks.php
 ```
 
-Para YAML (escribir manualmente):
+| Método | Devuelve |
+|---|---|
+| `buildV3Array()` | la config como array |
+| `buildV3Php()` / `buildPhp()` | el cuerpo de un `<?php return [...];` |
+| `buildInFileSystem($path = '')` | nada; escribe el fichero bajo la raíz (o un subdirectorio) |
+| `setName('alfil.php')` | cambia el nombre del fichero (por defecto `githooks.php`) |
+
+El nombre por defecto es `githooks.php`, que el parser acepta como fallback deprecado. Usar
+`setName('alfil.php')` cuando el test trate del lookup por nombre o del aviso de deprecación.
+
+Para una config que el builder no sabe expresar (v2, claves inválidas), escribir el fichero a mano:
 
 ```php
-file_put_contents(
-    $this->path . '/githooks.yml',
-    $this->configurationFileBuilder->setTools($tools)->buildYaml()
-);
+file_put_contents($this->configPath, "<?php return ['Options' => [], 'Tools' => ['phpstan']];");
 ```
 
 ### PhpFileBuilder
 
-Genera ficheros PHP con o sin errores controlados:
+Genera ficheros PHP limpios o con errores que una tool concreta detecta. Solo hace falta cuando
+el job del fixture es una tool real (poco habitual a este nivel; ver release tests).
 
 ```php
 $builder = new PhpFileBuilder('File');
-
-// Fichero sin errores
 file_put_contents($this->path . '/src/File.php', $builder->build());
-
-// Fichero con errores que phpcs y phpmd detectarán
 file_put_contents(
     $this->path . '/src/FileWithErrors.php',
-    $builder->setFileName('FileWithErrors')->buildWithErrors(['phpcs', 'phpmd'])
+    $builder->setFileName('FileWithErrors')->buildWithErrors([PhpFileBuilder::PHPCS, PhpFileBuilder::PHPMD])
 );
 ```
 
-Errores soportados: `phpmd`, `phpcs`, `phpcbf`, `phpcs-no-fixable`, `phpstan`, `parallel-lint`, `phpcpd`.
-Si tu tool nueva analiza código, añade un método `addMyToolError()` en `PhpFileBuilder`.
+Errores disponibles (constantes de `PhpFileBuilder`): `PHPMD`, `PHPCS`, `PHPCBF`,
+`PHPCS_NO_FIXABLE`, `PHPSTAN`, `PARALLEL_LINT`, `PHPCPD`, `PSALM`.
 
-### Simular fallos
+### Controlar el set de cambios (modos fast)
 
-Igual que en integration tests, via `app->resolving()`:
+Los comandos resuelven su runner en `handle()`, así que basta con dejar en el container un fake
+ya configurado antes de llamar a `artisan()`:
 
 ```php
-// Tool individual falla
-$this->app->resolving(ProcessExecutionFake::class, function ($fake) use ($tool) {
-    $fake->setToolsThatMustFail([$tool]);
-});
+$fileUtils = new FileUtilsFake();
+$fileUtils->setModifiedfiles(['tests/FooTest.php']);
+$this->app->instance(FileUtilsInterface::class, $fileUtils);
 
-// Tool con timeout
-$this->app->resolving(ProcessExecutionFake::class, function ($fake) use ($tool) {
-    $fake->setToolsWithTimeout([$tool]);
-});
+$this->artisan("flow qa --fast --config=$this->configPath")
+    ->assertExitCode(0)
+    ->containsStringInOutput('no staged files match its paths');
 ```
 
-### Simular fast mode (ficheros en git staging)
+| Setter de `FileUtilsFake` | Modo que alimenta |
+|---|---|
+| `setModifiedfiles()` | `--fast` (staged) |
+| `setBranchDiffFiles()`, `setCurrentBranch()`, `setDetectedMainBranch()` | `--fast-branch` |
+| `setWorktreeDiffFiles()` | `--fast-dirty` |
+| `setDirectoryExpansion($dir, $files)`, `setFilesThatShouldBeFoundInDirectories()` | expansión de `paths` |
+
+Un test que necesite el `FileUtils` real lo re-bindea en su propio `setUp()`
+(ver `FlowCommand/JsonInputFilesContractTest`).
+
+## Aserciones sobre la salida
+
+`$this->artisan()` devuelve un `PendingCommand` con expectativas encadenables:
 
 ```php
-$this->app->resolving(FileUtilsFake::class, function ($gitFiles) use ($filePath) {
-    $gitFiles->setModifiedfiles([$filePath]);
-    $gitFiles->setFilesThatShouldBeFoundInDirectories([$filePath]);
-});
+$this->artisan("conf:check --config=$this->configPath")
+    ->assertExitCode(0)
+    ->containsStringInOutput('substring')
+    ->notContainsStringInOutput('substring')
+    ->matchesRegularExpression('/regex/')
+    ->notMatchesRegularExpression('/regex/')
+    ->expectsOutput('línea exacta')
+    ->doesntExpectOutput('línea exacta')
+    ->expectsTable($headers, $rows);
 ```
 
-## DataProviders
+**Encadenar siempre sobre la llamada.** El `PendingCommand` se ejecuta y verifica al terminar su
+sentencia. Una expectativa asignada después (`$this->containsStringInOutput = [...]` tras
+`assertExitCode()`) nunca se comprueba: es un verde falso. `ConsoleTestCase::tearDown()` falla el
+test si encuentra expectativas sin verificar.
 
-El patrón usa arrays descriptivos con el comando real esperado:
+### Salida JSON
+
+Para aseverar sobre el payload, capturar stdout y decodificar. `PendingCommand` re-emite lo que
+captura, así que un buffer exterior lo recoge:
 
 ```php
-public function allToolsOKDataProvider()
+private function runJsonCommand(string $command): array
 {
-    return [
-        'phpmd' => [
-            'tool' => 'phpmd',
-            'command' => "phpmd $this->path/src ansi unusedcode --exclude \"$this->path/vendor\"",
-            'Alias of the tool when is executed' => 'phpmd'
-        ],
-        // ... una entrada por tool
-    ];
+    ob_start();
+    $this->lastExit = $this->artisan($command)->run();
+    $output = trim((string) ob_get_clean());
+
+    $decoded = json_decode($output, true);
+    $this->assertIsArray($decoded, "Expected a JSON object on stdout, got:\n$output");
+
+    return $decoded;
 }
 ```
 
-## bindFakeTools()
+Comparar el payload completo o bloques enteros con `assertSame`, no campos sueltos.
 
-Para tests que necesitan inyectar las clases Fake en el container:
+## Qué cubrir en un comando
 
-```php
-$this->bindFakeTools(); // Registra todos los *Fake en el container
-```
+- Cada opción del signature, con un test que demuestre su **efecto** (no que "no crashea").
+- Config inexistente → mensaje claro y exit 1, sin stack trace.
+- Config v2 (`Options`/`Tools`) → mensaje "not supported since 4.0" y exit 1.
+- Config con errores de validación → errores descriptivos.
+- `--format` inválido → comportamiento definido (aviso por stderr y caída a `text`).
 
-Cuando añadas una nueva tool, actualiza `ConsoleTestCase::bindFakeTools()` con el nuevo binding.
-
-## Verificar el comando completo
-
-Los system tests verifican que el string del comando construido es correcto:
-
-```php
-->containsStringInOutput("phpmd $this->path/src ansi unusedcode --exclude \"$this->path/vendor\"")
-```
-
-Esto es diferente de los unit tests (que llaman a `prepareCommand()` directamente).
+Si el flag cruza varios factores (modos de ejecución, mutua exclusión, cascada de options),
+la decision table va en un `factors-*.md` junto al test (ver `factors-hook-install.md`).
 
 ## Ubicación
 
-`tests/System/Commands/` — nombrado por comando: `ExecuteToolCommandTest.php`, `CreateHookCommandTest.php`, etc.
+`tests/System/Commands/`, un fichero por comando: `FlowCommandTest.php`,
+`CreateHookCommandTest.php`. Cuando un comando acumula un eje con muchos casos, ese eje va a un
+subdirectorio con el nombre del comando: `FlowCommand/FilesFlagTest.php`,
+`JobCommand/FastDirtyTest.php`.
+
+`tests/System/CiFeatures/` (`@group ci-features`, base `CiFeatureTestCase`) es otra cosa: lanza
+`php alfil` como subproceso para medir tiempos, RSS y git reales en los runners de CI.

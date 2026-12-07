@@ -7,13 +7,14 @@ Siempre que se cree o modifique una clase en `src/Configuration/`, `src/Jobs/`, 
 ## Base class
 
 ```php
-use PHPUnit\Framework\TestCase;
+use Tests\Utils\TestCase\UnitTestCase;
 
-class MyClassTest extends TestCase
+class MyClassTest extends UnitTestCase
 ```
 
-Tests v3 extienden `TestCase` directamente (no UnitTestCase). Sin container de Laravel,
-sin filesystem, sin procesos.
+`UnitTestCase` extiende `PHPUnit\Framework\TestCase` sin añadir nada que haga falta configurar.
+Sin container de Laravel y sin procesos; el único filesystem admitido es un directorio temporal
+propio del test.
 
 ## Patron para Configuration
 
@@ -24,12 +25,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Configuration;
 
-use PHPUnit\Framework\TestCase;
+use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
-use Wtyd\Alfil\Registry\ToolRegistry;
-use Wtyd\Alfil\Jobs\JobRegistry;
 
-class ConfigurationParserTest extends TestCase
+class ConfigurationParserTest extends UnitTestCase
 {
     private string $fixturesPath;
     private ConfigurationParser $parser;
@@ -38,7 +37,8 @@ class ConfigurationParserTest extends TestCase
     {
         $this->fixturesPath = sys_get_temp_dir() . '/githooks_test_' . uniqid();
         mkdir($this->fixturesPath, 0755, true);
-        $this->parser = new ConfigurationParser(new ToolRegistry(), '', new JobRegistry());
+        // El primer argumento es la raíz donde se busca la config cuando parse() va sin ruta.
+        $this->parser = new ConfigurationParser($this->fixturesPath);
     }
 
     protected function tearDown(): void
@@ -74,7 +74,7 @@ class ConfigurationParserTest extends TestCase
 - Options con processes negativo genera error
 - Options con fail-fast no booleano genera error
 - Custom job sin script genera error
-- Deteccion de formato legacy (presencia de Options/Tools)
+- Config v2 (`Options`/`Tools`) o YAML lanza `UnsupportedConfigurationFormatException` (no se parsea)
 
 ## Patron para Jobs (ARGUMENT_MAP)
 
@@ -85,14 +85,14 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Jobs;
 
-use PHPUnit\Framework\TestCase;
+use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\JobConfiguration;
 use Wtyd\Alfil\Jobs\PhpstanJob;
 use Wtyd\Alfil\Jobs\PhpcsJob;
 use Wtyd\Alfil\Jobs\CustomJob;
 use Wtyd\Alfil\Jobs\JobRegistry;
 
-class JobBuildCommandTest extends TestCase
+class JobBuildCommandTest extends UnitTestCase
 {
     /**
      * @test
@@ -148,13 +148,13 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Execution;
 
-use PHPUnit\Framework\TestCase;
+use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Execution\ThreadBudgetAllocator;
 use Wtyd\Alfil\Jobs\PhpcsJob;
 use Wtyd\Alfil\Jobs\PhpstanJob;
 use Wtyd\Alfil\Configuration\JobConfiguration;
 
-class ThreadBudgetAllocatorTest extends TestCase
+class ThreadBudgetAllocatorTest extends UnitTestCase
 {
     /** @test */
     function it_distributes_budget_among_jobs()
@@ -179,10 +179,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Hooks;
 
-use PHPUnit\Framework\TestCase;
+use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Hooks\HookInstaller;
 
-class HookInstallerTest extends TestCase
+class HookInstallerTest extends UnitTestCase
 {
     private string $tempDir;
 

@@ -9,311 +9,243 @@ description: >
   box.json, o los comandos PreBuildCommand/BuildCommand.
 ---
 
-# CI Pipeline y Build de GitHooks
+# CI Pipeline y Build de Alfil
 
-El proyecto tiene 4 workflows de GitHub Actions y un proceso de build del `.phar`.
+El proyecto tiene 7 workflows de GitHub Actions y un proceso de build del `.phar` en dos tiers.
 
 ## Mapa de workflows
 
 ```
-Push/PR (no rc) ──┬── main-tests.yml     Tests unitarios, integración, sistema
-                  └── code-analysis.yml   Análisis estático (php alfil flow qa)
+Push / PR (no rc**) ──┬── ci.yml            QA + tests (Linux, PHP 7.4 / 8.1 / 8.5)
+                      └── ci-macos.yml      Sampler de memoria en macOS (solo si cambian sus paths)
 
-Push a rama rc** ──── release.yml         Build .phar → Test release → Commit builds
+Push a rama rc** ─────┬── release.yml       Build .phar → Test release → Commit builds
+                      └── ci-features.yml   E2E cross-OS de fast-branch y budgets
 
-Domingo 04:00 UTC ─── schedule-ci.yml     coverage + infection + phpmetrics
+Domingo 04:00 UTC ────── schedule-ci.yml    coverage + infection + phpmetrics
+Push a master (docs/) ── docs.yml           mkdocs gh-deploy
+Manual ───────────────── sarif-contract.yml Contrato SARIF contra GitHub Code Scanning
 ```
+
+`release.yml` también se dispara en `pull_request` (salvo hacia master). `ci-features.yml` admite
+`workflow_dispatch`.
+
+## ci.yml — QA y tests
+
+Un solo job con una matriz `include`; cada fila fija el comando en el campo `cmd`, así que los
+steps son idénticos en todas:
+
+| Fila | PHP | `cmd` | Qué ejecuta |
+|---|---|---|---|
+| QA + Tests | 7.4 | `flow qa` | phpcbf, phpstan, parallel-lint, phpmd, phpcpd, phpcs, phpunit, composer-audit |
+| Tests | 8.1 | `flow ci-tests` | phpunit + `phpunit-git` + `phpunit-integration` |
+| Tests | 8.5 | `flow ci-tests` | lo mismo |
+
+El análisis estático no depende del runtime, por eso solo corre en 7.4. Consecuencia: los grupos
+`git` e `integration` **solo se ejecutan en 8.1 y 8.5**.
+
+Steps: checkout (`fetch-depth: 0`) → setup-php (sin `tools:`, `coverage: none`) → caché de
+composer y de `tools/tmp/resultCache.php` → `tools/composer install` → `php alfil <cmd> --show-progress`.
+
+Puntos a respetar:
+
+- **No se instalan QA tools globales.** Todo sale de `vendor/bin` tras `composer install`. Añadir
+  un job a `qa/alfil.php` basta para que corra en CI.
+- **`COMPOSER_AUTH: '{}'` + borrado de `auth.json`** antes de instalar: `setup-php` escribe un token
+  que a veces llega malformado y rompe composer. Las dependencias son públicas.
+- **No hay filas Windows** desde la 4.0: solo ejecutaban el grupo `windows`, que eran tests del
+  motor v2. Ejecutar la suite completa en `windows-latest` es trabajo aparte.
+
+### Tareas comunes
+
+**Añadir una versión de PHP:** una entrada más en `matrix.include` con su `label` y su `cmd`.
+
+**Añadir un grupo de tests a CI:** crear el job en `qa/alfil.php` (`'extends' => 'phpunit'` +
+`'group' => '...'`) y añadirlo al flow `ci-tests`. El workflow no se toca.
+
+## ci-macos.yml y ci-features.yml
+
+| Workflow | Disparo | Matriz | Comando |
+|---|---|---|---|
+| `ci-macos.yml` | push/PR que toque `src/Execution/Memory/**`, `FlowMemoryHandler.php`, sus tests o el propio workflow | macOS · PHP 7.4, 8.5 | `phpunit --group macos` |
+| `ci-features.yml` | push a `rc**`, `workflow_dispatch` | Linux 7.4/8.5 · Windows 7.4/8.5 · macOS 8.5 | `phpunit --group ci-features --no-coverage` |
+
+Los minutos de macOS cuestan ~10× los de Linux: por eso uno va filtrado por paths y el otro fija
+macOS a una sola versión de PHP. Si se apunta `ci-features.yml` a una rama de tarea para iterar,
+**revertirlo a `rc**` antes del merge**.
 
 ## Flujo de release — paso a paso
 
 ### 1. Crear rama `rc-X.Y.Z`
 
-El nombre es **obligatorio** con formato semver. `BuildCommand::validatesBranchName()` valida con `/^rc-\d+\.\d+\.\d+$/`. Si el nombre no cumple el formato, el build hace `exit(1)`.
-
-La versión se extrae automáticamente del nombre de la rama en `BuildCommand::extractVersionFromBranchName()` y se incrusta en el `.phar` compilado.
+El nombre es **obligatorio** con formato semver: `BuildCommand::validatesBranchName()` valida con
+`/^rc-\d+\.\d+\.\d+$/` y el build sale con error si no cumple. La versión se extrae del nombre de
+la rama (`extractVersionFromBranchName()`) y se incrusta en el `.phar`.
 
 ### 2. Preparar release tests
 
-Antes de pushear la rama rc, verificar:
-
-- **Nuevas features** tienen smoke tests en `tests/System/Release/` (ver sección "Release tests — infraestructura")
-- **`NewVersionTest`** NO necesita cambios — extrae la versión de la rama dinámicamente
-- **Todos los tests pasan localmente** (ver sección "Probar release tests en local")
+- Cada feature nueva y cada fix de código distribuido tiene su test en `tests/System/Release/`
+  (patrones en `php-test-creator/references/release-tests.md`).
+- `NewVersionTest` no necesita cambios: saca la versión de la rama.
 
 ### 3. Push a la rama rc
 
-El push dispara `release.yml` que ejecuta la cadena:
+Dispara `release.yml`:
 
 ```
-build_rc (PHP 7.1, 7.3, 8.1)   ← Compila .phar por tier
-    ↓ artefactos .tar
-test_rc (PHP 7.2, 8.0, 8.5)    ← Tests cruzados con phpunit --group release
+build_rc   (PHP 7.4, 8.1)                         compila un .phar por tier
+    ↓ artefactos alfil-7.4.tar / alfil-8.1.tar
+test_rc    (Linux 7.4, 8.0, 8.5 · macOS 8.5)      smoke del binario + phpunit --group release
     ↓
-commit_rc (PHP 7.1)             ← Commit binarios al branch rc
+commit_rc  (PHP 7.4)                              commitea los binarios en la rama rc
 ```
 
 ### 4. Verificar CI
 
-Si `test_rc` falla, corregir y pushear de nuevo. Los artefactos se regeneran en cada push.
+Si `test_rc` falla, corregir y volver a pushear: los artefactos se regeneran en cada push.
 
 ### 5. Merge a master
 
-Cuando los tests de la rama rc pasan, se fusiona a master. **Revertir cualquier trigger temporal** añadido a los workflows para testing antes de fusionar.
+`master` es la versión publicada, no un trunk. **Revertir cualquier trigger temporal** añadido a
+los workflows antes de fusionar.
 
-## main-tests.yml — Tests principales
+## release.yml — detalle de los jobs
 
-Lee `references/main-tests-structure.md` para la estructura completa.
-
-### Resumen de jobs
-
-| Job | OS | PHP versions | Qué ejecuta |
-|---|---|---|---|
-| `tests` | ubuntu-latest | 7.2, 7.4, 8.1, 8.5 | `phpunit --order-by random` + `phpunit --group git` |
-| `tests_windows` | windows-latest | 7.1, 8.5 | `phpunit --group windows` |
-
-### Tareas comunes
-
-**Añadir versión de PHP a la matriz:**
-```yaml
-matrix:
-  php-versions: ['7.2', '7.4', '8.1', '8.5']  # Añadir aquí
-```
-
-**Añadir una QA tool global:**
-```yaml
-tools: phpcs, phpcbf, phpmd, phpstan:1.4, nuevatool
-```
-
-Si la tool no está disponible via `shivammathur/setup-php`, añadir un step:
-```yaml
-- name: Install Global NewTool
-  run: tools/composer global require vendor/newtool
-```
-
-**Añadir un grupo de test:**
-```yaml
-- name: Testing
-  run: |
-    vendor/bin/phpunit --order-by random
-    vendor/bin/phpunit --group git
-    vendor/bin/phpunit --group mynewgroup  # Nuevo
-```
-
-## release.yml — Pipeline de release
-
-### Cadena de jobs (v3: 2 tiers)
-
-```
-build_rc (PHP 7.4, 8.1)
-    ↓ (genera artefactos .tar por versión)
-test_rc (PHP 8.0, 8.5)
-    ↓ (phpunit --group release)
-commit_rc (PHP 7.4)
-    ↓ (commit builds al branch rc)
-```
-
-### build_rc — Compilación
+### build_rc
 
 Para cada PHP de la matriz (7.4, 8.1):
-1. `tools/composer install` — instala dependencias
-2. `tools/composer global require humbug/box` — instala Box compatible con el PHP
-3. `php alfil app:pre-build php` — elimina dependencias dev
-4. `php alfil app:build` — compila .phar, genera `.tar` con PharData (preserva permisos)
-5. Upload artifact: `githooks-{php-version}.tar`
 
-### test_rc — Tests cruzados
+1. `tools/composer install`
+2. `php alfil app:pre-build php` — retira las dependencias dev
+3. `php alfil app:build` — compila con `tools/box` y genera el `.tar` (PharData, conserva permisos)
+4. Sube el artefacto `alfil-{php-version}.tar`
 
-Las versiones de test (8.0, 8.5) son **deliberadamente diferentes** de las de build (7.4, 8.1) para verificar compatibilidad cruzada entre tiers.
+Box va vendorizado en `tools/box` (3.16): no hay step de instalación.
 
-Para cada PHP de la matriz:
-1. `composer install` — instala deps incluyendo phpunit para ejecutar tests
-2. Instala QA tools globales: `phpcs, phpcbf, phpmd, phpstan, parallel-Lint, phpcpd`
-   - **Son necesarias** porque el `.phar` las invoca como subprocesos
-   - phpunit y psalm se obtienen de `vendor/bin/` via `composer install`
-3. Descarga todos los artefactos de build_rc
-4. `php alfil app:extract-build` — extrae .tar al directorio `builds/`
-5. `vendor/bin/phpunit --group release` — ejecuta los release tests
+### test_rc
 
-### commit_rc — Commit de binarios
+Las versiones cruzan los dos tiers: 7.4 y 8.0 prueban `builds/php7.4/`, 8.5 prueba `builds/`.
 
-1. Borra binarios viejos: `rm builds/githooks builds/php7.4/githooks`
-2. Descarga y extrae artefactos frescos
-3. Extrae versión del nombre de rama: `rc-X.Y.Z` → `X.Y.Z`
-4. Commit con `GuillaumeFalourd/git-commit-push`: los 3 binarios
+1. setup-php con `tools: phpcs, phpcbf, phpmd, phpstan, parallel-Lint, phpcpd` — las invoca el
+   `.phar` como subprocesos en los release tests que usan tools reales. phpunit y psalm salen de
+   `vendor/bin`.
+2. `composer install` (hace falta phpunit para lanzar los tests)
+3. Descarga los artefactos y `php alfil app:extract-build`
+4. **Smoke del binario**: `php <phar> --version`, `--help` y `system:info` sobre el tier que toca.
+   Cubre el arranque del `.phar`, que `--group release` no ejercita por sí solo.
+5. `vendor/bin/phpunit --group release` (en macOS: `--group release,release-macos`)
+
+### commit_rc
+
+1. `rm builds/alfil builds/php7.4/alfil`
+2. Descarga los artefactos y `php alfil app:extract-build --all`
+3. Extrae la versión del nombre de la rama (`rc-X.Y.Z` → `X.Y.Z`)
+4. `git config --unset core.hooksPath` para que el commit del runner no dispare el pre-commit
+5. Commit de `builds/alfil` y `builds/php7.4/alfil`:
+   `Release Candidate: X.Y.Z - Build: <fecha>`
 
 ### Tareas comunes
 
-**Añadir tool a release tests:**
-En job `test_rc`, step `Install PHP`:
+**Añadir una tool a los release tests:** en `test_rc`, step `Install PHP`:
+
 ```yaml
 tools: phpcs, phpcbf, phpmd, phpstan, parallel-Lint, phpcpd, nuevatool
 ```
 
-**Cambiar versiones de PHP del build:**
+**Cambiar versiones de PHP:**
+
 ```yaml
-# build_rc — versiones de compilación (una por tier)
+# build_rc — una versión de compilación por tier
 php-versions: ['7.4', '8.1']
-# test_rc — versiones de test (cruzadas, una por tier distinta de build)
-php-versions: ['8.0', '8.5']
+# test_rc — matrix.include; mantener al menos una versión por tier
 ```
 
-**Añadir un nuevo tier:**
-1. Añadir versión a `build_rc` y `test_rc` matrices
-2. Actualizar `Build.php`: `ALL_BUILDS`, `setBuildPath()`, `getTarName()`
-3. En `commit_rc`: añadir el nuevo path al `rm` y al `files` del commit
-4. Crear directorio `builds/phpX.Y/` con placeholder
+**Añadir un tier:**
+
+1. Añadir la versión a las matrices de `build_rc` y `test_rc`
+2. `src/Build/Build.php`: `ALL_BUILDS`, `setBuildPath()`, `getTarName()`
+3. `commit_rc`: el nuevo path en el `rm` y en `files` del commit
+4. El `case` del smoke test de `test_rc`, que elige el `.phar` por versión
+5. Crear `builds/phpX.Y/` con un placeholder
 
 ## Release tests — infraestructura
 
-### Ficheros clave
-
 | Fichero | Rol |
 |---|---|
-| `tests/ReleaseTestCase.php` | Base class — copia binary, crea/limpia testsDir, helpers de assertion |
-| `tests/Utils/ConfigurationFileBuilder.php` | Genera `githooks.php` con defaults para cada tool |
-| `tests/Utils/PhpFileBuilder.php` | Genera ficheros PHP con/sin errores para cada tool |
-| `tests/System/Release/ExecuteToolTest.php` | Smoke tests de ejecución de tools via .phar |
-| `tests/System/Release/NewVersionTest.php` | Verifica que la versión del .phar coincide con la rama |
-| `tests/System/Release/CheckConfigurationFileTest.php` | Verifica conf:check via .phar |
+| `tests/ReleaseTestCase.php` | Base class: copia el binario del tier a `testsDir/alfil`, crea/limpia `testsDir`, restaura los hooks del proyecto |
+| `tests/Utils/ConfigurationFileBuilder.php` | Genera configs hooks/flows/jobs para los fixtures |
+| `tests/Utils/PhpFileBuilder.php` | Genera ficheros PHP con o sin errores para una tool concreta |
+| `tests/Utils/Traits/GitSandboxTrait.php` | Repo git desechable en `/tmp` para tests que tocan el índice |
+| `tests/System/Release/NewVersionTest.php` | La versión del `.phar` coincide con la de la rama |
+| `tests/System/Release/*ReleaseTest.php` | Un fichero por feature |
 
-### Cómo funciona ReleaseTestCase
+Cómo escribirlos: `php-test-creator/references/release-tests.md`.
 
-1. **setUp()**: `deleteDirStructure()` → `createDirStructure()` → `copyReleaseBinary()` → crea ConfigurationFileBuilder
-2. **copyReleaseBinary()**: usa `Build::getBuildPath()` para determinar el tier del PHP actual y copia el binary a `testsDir/githooks`
-3. **tearDown()**: `deleteDirStructure()` → `git restore -- testsDir/.gitignore`
-4. Los tests ejecutan el .phar con `passthru("$this->githooks tool ...", $exitCode)`
-
-### ConfigurationFileBuilder — defaults que importan
-
-El builder genera configs con defaults para TODAS las tools. Los release tests necesitan **sobreescribir** los defaults que interfieran:
-
-```php
-// setUp() de ExecuteToolTest limpia filtros de phpunit:
-$this->configurationFileBuilder
-    ->changeToolOption('phpunit', ['configuration' => self::TESTS_PATH . '/phpunit.xml'])
-    ->changeToolOption('phpunit', ['group' => []])
-    ->changeToolOption('phpunit', ['exclude-group' => []])
-    ->changeToolOption('phpunit', ['filter' => ''])
-    ->changeToolOption('phpunit', ['log-junit' => '']);
-```
-
-### Distribución de tools — phar vs vendor
-
-| Tipo | Tools | Path en ConfigurationFileBuilder |
-|---|---|---|
-| Phar standalone | phpcs, phpcbf, phpmd, phpcpd, security-checker | `pharExecutables()` → `tools/php71/` o `tools/php80/` |
-| Composer (vendor/bin) | phpunit, psalm, parallel-lint, phpstan | `vendorPath()` → `vendor/bin/` |
-
-### Añadir un smoke test para una feature nueva
-
-Patrón en `ExecuteToolTest`:
-```php
-/** @test */
-function it_does_something_new()
-{
-    file_put_contents(
-        'githooks.php',
-        $this->configurationFileBuilder->setTools(['tool1', 'tool2'])
-            ->changeToolOption('tool1', ['someOption' => 'value'])
-            ->buildPhp()
-    );
-
-    passthru("$this->githooks flow qa", $exitCode);
-
-    $this->assertEquals(0, $exitCode);
-    $this->assertToolHasBeenExecutedSuccessfully('tool1');
-}
-```
-
-## Release tests — pitfalls
+### Pitfalls
 
 | Problema | Causa | Solución |
 |---|---|---|
-| `pathspec 'testsDir/.gitignore' did not match` | El fichero no está trackeado en git | Asegurar que `testsDir/.gitignore` existe con contenido `*` + `!.gitignore` |
-| phpcs falla en ficheros generados | Ficheros sin namespace o newline final | Los PHP generados en setUp deben ser PSR-12 compliant |
-| phpunit ejecuta 0 tests | Defaults de ConfigurationFileBuilder incluyen `--group integration --filter testSomething` | Limpiar filtros con `changeToolOption()` en setUp |
-| psalm crashea con "Unexpected report format" | Default `output-format=ansi` no existe en psalm 4.30 | Usar `console` como output-format |
-| psalm no encuentra config | No se crea `psalm.xml` en testsDir | Crear `testsDir/qa/psalm.xml` en setUp |
-| phpunit/psalm binary not found | ConfigurationFileBuilder usa `pharExecutables()` | Deben usar `vendorPath()` — son packages de composer, no phars standalone |
-| phpcbf muestra OK cuando el test espera KO | `handleFixApplied()` trata fix-applied como éxito | Adaptar assertions: phpcbf con fixes = OK, no KO |
-| `git add` falla en fast execution | `testsDir/.gitignore` con `*` bloquea el add | Usar `git add -f` en los tests de fast execution |
-| NewVersionTest falla con versión incorrecta | Versión hardcodeada en el test | El test extrae la versión de la rama `rc-X.Y.Z` dinámicamente |
+| `pathspec 'testsDir/.gitignore' did not match` | El fichero no está trackeado | `testsDir/.gitignore` debe existir en git con `*` + `!.gitignore` |
+| Un release test no se ejecuta nunca | La clase lleva `@group release` y otro grupo excluido (`git`…) | Dejar solo `@group release`; para git usar `GitSandboxTrait` |
+| `NewVersionTest` falla en local | La rama actual no es `rc-X.Y.Z` | Esperado fuera de una rama rc |
+| `sh: /bin/true: No such file or directory` en macOS | Fixture con ruta absoluta | Usar `true` a secas en los scripts de los jobs `custom` |
+| `app:build` dice «Build failed: rename(...alfil.phar...)» | Box falló; `compile()` no muestra su salida | Relanzar con `-vvv` para ver el error real de Box |
+| El build no genera `.phar` tras añadir un directorio con autoload | Falta en `directories` de `box.json` | Añadirlo (ver "box.json") |
+| Parse errors raros al lanzar el `.phar` o `vendor/bin/*` | Se ejecutan por shebang con el `php` por defecto, no con el que lanza phpunit | Comprobar `php -v` frente al tier del binario |
 
-## code-analysis.yml — Análisis estático
+## schedule-ci.yml — métricas semanales
 
-Job único que ejecuta `php alfil flow qa` en PHP 7.1.
-Lee la configuración de `qa/githooks.php`. Si añades una tool ahí, se ejecuta automáticamente.
-Normalmente NO necesitas modificar este workflow.
-
-## schedule-ci.yml — Métricas semanales
-
-4 jobs encadenados:
 ```
-code_coverage (phpunit + xdebug)
+code_coverage (phpunit + cobertura)
     ↓
 infection (mutation testing)  ←─┐
-phpMetrics (análisis)         ←─┘ (en paralelo)
+phpMetrics                    ←─┘ en paralelo
     ↓
 reports (agrega artefactos)
 ```
 
-Solo se ejecuta domingos. Usa PHP 8.5 con xdebug. Normalmente NO necesitas modificarlo.
+Domingos, PHP 8.5. Normalmente no hay que tocarlo.
 
 ## Proceso de build del .phar
 
 ### Comandos
 
 ```bash
-php7.4 alfil app:pre-build php7.1   # Elimina deps dev (argumento = PHP para tools/composer)
-php7.4 alfil app:build              # Compila con Humbug Box
+php7.4 alfil app:pre-build php7.4   # retira deps dev; el argumento es el PHP que ejecuta tools/composer
+php7.4 alfil app:build              # compila con tools/box (exige rama rc-X.Y.Z)
 ```
 
-**Importante:** El argumento de `app:pre-build` se usa internamente para ejecutar `tools/composer remove` y `tools/composer update`. Si pasas `php` a secas, usará el PHP del sistema (que puede ser otra versión).
+El PHP que ejecuta `app:build` decide el tier: 7.4/8.0 → `builds/php7.4/`, 8.1+ → `builds/`.
+Sin argumento, `app:pre-build` usa `php7.4`.
 
 ### PreBuildCommand
 
-`app/Commands/PreBuildCommand.php` — ejecuta `composer remove --dev` para 10 paquetes de desarrollo.
-Si añades una nueva dependencia dev, considerar si debe añadirse a la lista de `DEV_DEPENDENCIES`.
+`app/Commands/PreBuildCommand.php` hace `composer remove --dev` de los paquetes de
+`DEV_DEPENDENCIES` y después `composer update`. Toda QA tool o librería de test nueva en
+`require-dev` tiene que entrar en esa lista; si no, acaba embebida en el `.phar`.
 
-**Efecto secundario:** modifica `composer.json` eliminando los paquetes. Hay que restaurarlo después del build:
+**Efecto secundario:** reescribe `composer.json` y deja `vendor/` sin dependencias dev (sin phpunit,
+phpstan…). Restaurar después del build:
+
 ```bash
-git restore --staged --worktree composer.json
-php7.4 tools/composer update
+git show HEAD:composer.json > composer.json
+php7.4 tools/composer update        # 'install' no devuelve las dev
 ```
 
 ### BuildCommand
 
-`app/Commands/Zero/BuildCommand.php` — pipeline: `prepare()` → `compile()` → `tarBuild()` → `clear()`.
-- **prepare()**: extrae versión de la rama (`rc-X.Y.Z`), modifica `config/app.php` y `box.json` temporalmente
-- **compile()**: llama a `box compile` (requiere Box 3+)
-- **tarBuild()**: crea `.tar` con PharData preservando permisos de ejecución
-- **clear()**: restaura `config/app.php` y `box.json` originales
+`app/Commands/Zero/BuildCommand.php` — `prepare()` → `compile()` → `tarBuild()` → `clear()`.
 
-### Box — versiones y compatibilidad
-
-El BuildCommand invoca `box compile`. El contenedor tiene 3 versiones de Box en `/etc/repositorio/`:
-
-| Binario | Versión | PHP requerido | Comando | Compatible con box.json |
-|---|---|---|---|---|
-| `box` | 2.7.5 | PHP 5.3+ | `build` | **NO** (formato v2) |
-| `box3` | 3.16.0 | PHP ^7.4 | `compile` | Sí |
-| `box4` | — | PHP ^8.2 | `compile` | Sí |
-
-BuildCommand usa el nombre `'box'` que en el sistema resuelve a v2 (incompatible). **En CI se instala via `tools/composer global require humbug/box`** que pone la versión compatible en el PATH como `box`.
-
-Localmente hay que hacer lo mismo:
-```bash
-php7.4 tools/composer global require humbug/box   # Instala Box 3.x compatible
-export PATH="$(php7.4 tools/composer global config home)/vendor/bin:$PATH"
-```
-
-**Mejora futura:** mover box3/box4 a `tools/` y que BuildCommand seleccione el correcto según versión PHP. Eliminaría la dependencia de `composer global require`.
+- **prepare()**: extrae la versión de la rama, modifica `config/app.php` y `box.json` temporalmente
+- **compile()**: `tools/box compile` (no comprueba el exit code de Box)
+- **tarBuild()**: crea el `.tar` con PharData conservando el permiso de ejecución
+- **clear()**: restaura `config/app.php` y `box.json`
 
 ### box.json
 
 ```json
 {
-  "directories": ["app", "bootstrap", "config", "src", "vendor"],
+  "directories": ["app", "bootstrap", "compat", "config", "src", "vendor"],
   "files": ["composer.json"],
   "chmod": "0755",
   "compression": "GZ",
@@ -323,97 +255,106 @@ export PATH="$(php7.4 tools/composer global config home)/vendor/bin:$PATH"
 }
 ```
 
-Si añades un nuevo directorio al proyecto que deba incluirse en el `.phar`, añádelo a `directories`.
+Box copia solo los `directories` a un temporal y ejecuta ahí `composer dump-autoload`. **Cualquier
+directorio nuevo con autoload tiene que estar en `directories`**, o el classmap no lo encuentra y
+el build no genera `.phar`.
 
 ### Build paths por versión PHP
 
-`src/Build/Build.php` gestiona los paths (v3: 2 tiers):
-- PHP 7.4-8.0: `builds/php7.4/githooks` → `githooks-7.4.tar`
-- PHP >= 8.1: `builds/githooks` → `githooks-8.1.tar`
+`src/Build/Build.php` (constante `ALL_BUILDS`, `setBuildPath()`, `getTarName()`):
 
-Definidos en `ALL_BUILDS`, `setBuildPath()` y `getTarName()`.
+- PHP 7.4 – 8.0: `builds/php7.4/alfil` → `alfil-7.4.tar`
+- PHP ≥ 8.1: `builds/alfil` → `alfil-8.1.tar`
+
+Los dos binarios están **trackeados en git** y los commitea CI. Un `.phar` compilado en local
+sirve para validar release tests y no se commitea nunca.
 
 ## Probar release tests en local
 
+El pre-build deja el checkout sin dependencias dev durante un par de minutos: **avisar al usuario
+antes de lanzarlo** en una sesión interactiva.
+
 ```bash
-# 1. Instalar Box 3.x compatible con php7.1 (el 'box' del sistema es v2, incompatible)
-php7.4 tools/composer global require humbug/box
-export COMPOSER_HOME=$(php7.4 tools/composer global config home)
-export PATH="$COMPOSER_HOME/vendor/bin:$PATH"
+# En una rama rc-X.Y.Z (app:build la exige)
+php7.4 alfil app:pre-build php7.4
+php7.4 alfil app:build                         # → builds/php7.4/alfil
 
-# 2. Build (el argumento de pre-build es el PHP para tools/composer)
-php7.4 alfil app:pre-build php7.1
-php7.4 alfil app:build
-
-# 3. Restaurar deps dev (pre-build las elimina de composer.json)
-git restore --staged --worktree composer.json
+# Restaurar las deps dev ANTES de cualquier commit
+git show HEAD:composer.json > composer.json
 php7.4 tools/composer update
 
-# 4. El .phar usa #!/usr/bin/env php → resuelve al php del sistema (8.4).
-#    El binary Tier 1 (Laravel 5.8) crashea en 8.4 por deprecations.
-#    Solución: forzar que 'php' apunte a php7.1:
-mkdir -p /tmp/phpbin && ln -sf /usr/bin/php7.1 /tmp/phpbin/php
-export PATH="/tmp/phpbin:$PATH"
-
-# 5. Ejecutar release tests
 php7.4 vendor/bin/phpunit --group release
 
-# 6. Restaurar entorno (opcional)
-export PATH=$(echo $PATH | sed 's|/tmp/phpbin:||')
+# Dejar el árbol limpio: el binario está trackeado
+git show HEAD:builds/php7.4/alfil > builds/php7.4/alfil
 ```
+
+El orden importa: con `vendor/` sin deps dev, el hook pre-commit lanza el flow QA y todas las tools
+dan KO (`vendor/bin/*: not found`). No saltarse el gate con `--no-verify`; restaurar primero.
+
+Para no tocar el `vendor/` del checkout, compilar en un worktree aparte (`git worktree add <dir>
+rc-X.Y.Z`, copiar `vendor/`, pre-build y build allí) y traer solo `builds/php7.4/alfil`.
 
 ## Grupos de test y su relación con CI
 
+`phpunit.xml` excluye por defecto `release`, `git`, `ci-features` e `integration`.
+
 | Grupo | Excluido por defecto | Se ejecuta en | Propósito |
 |---|---|---|---|
-| `@group release` | Sí | `release.yml` (test_rc) | Smoke test del `.phar` |
-| `@group git` | Sí | `main-tests.yml` (Linux) | Tests que necesitan git staging |
-| (sin grupo) | No | Todos los workflows con phpunit | Tests estándar |
+| (sin grupo) | No | `ci.yml` (todas las filas) | Suite estándar |
+| `git` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-git` | Git real en sandbox |
+| `integration` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-integration` | SUT real donde el unit usa dobles |
+| `release` | Sí | `release.yml` (`test_rc`) | Tests contra el `.phar` |
+| `release-macos` | No (se auto-salta fuera de Darwin) | `release.yml`, pata macOS | Regresiones específicas de Darwin |
+| `ci-features` | Sí | `ci-features.yml` | E2E cross-OS con el binario de desarrollo |
+| `macos` | No (se auto-salta fuera de Darwin) | `ci-macos.yml` | Sampler de RSS en macOS |
+
+`--group X` levanta la exclusión solo de X; para dos grupos, `--group a,b`.
 
 ## Checklist
 
-- [ ] Workflow modificado tiene sintaxis YAML válida
-- [ ] Las versiones PHP de la matriz cubren el rango soportado (7.4+)
-- [ ] Si se añade una tool: está en `main-tests.yml` Y en `release.yml` (test_rc)
-- [ ] Si se cambia el build: `box.json` incluye los directorios necesarios
-- [ ] Si se añade dependencia dev: considerado si debe ir en `PreBuildCommand::DEV_DEPENDENCIES`
-- [ ] `fail-fast: false` está en las estrategias de matriz (para no perder resultados parciales)
-- [ ] Si se añade versión PHP: actualizar `Build::getTarName()`, `setBuildPath()` y `ALL_BUILDS`
-- [ ] Si se modifican release tests: probar con build fresco localmente
-- [ ] Ficheros PHP generados en release tests son PSR-12 compliant (namespace, newline final)
-- [ ] `testsDir/.gitignore` existe y está trackeado en git
-- [ ] Dependencias multi-versión con `|` en composer.json si hay incompatibilidad entre PHP tiers
+- [ ] El workflow modificado tiene sintaxis YAML válida
+- [ ] Las versiones PHP de la matriz cubren el rango soportado (7.4+) y los dos tiers
+- [ ] `fail-fast: false` en las estrategias de matriz
+- [ ] Si un release test ejecuta una tool real nueva: está en `tools:` de `test_rc`
+- [ ] Si se añade una dependencia dev: está en `PreBuildCommand::DEV_DEPENDENCIES`
+- [ ] Si se añade un directorio con autoload: está en `directories` de `box.json`
+- [ ] Si se añade un tier o versión: `Build::ALL_BUILDS`, `setBuildPath()`, `getTarName()`, `commit_rc` y el smoke de `test_rc`
+- [ ] Si se modifican release tests: probados con un build fresco en local
+- [ ] Triggers temporales de workflows revertidos antes del merge
+- [ ] `testsDir/.gitignore` sigue trackeado en git
+- [ ] Dependencias multi-versión con `||` en `composer.json` si un solo major no cubre los dos tiers
 
 ## Permisos necesarios
 
 ### Lectura de ficheros
-- `.github/workflows/` — `main-tests.yml`, `release.yml` y cualquier otro workflow
-- `box.json` — Configuración del build del .phar
-- `app/Commands/Zero/BuildCommand.php` — Comando de build
-- `app/Commands/Zero/PreBuildCommand.php` — Preparación pre-build
-- `app/Commands/ExtractBuildCommand.php` — Extracción de artefactos
-- `src/Build/Build.php` — Lógica de rutas y tiers de build
-- `composer.json` — Dependencias y versiones PHP
-- `builds/` — Estructura de directorios de output
-- `tests/ReleaseTestCase.php` — Base class de release tests
-- `tests/System/Release/` — Release tests
-- `tests/Utils/ConfigurationFileBuilder.php` — Configuración de tools para tests
+- `.github/workflows/` — los 7 workflows
+- `box.json` — configuración del build del `.phar`
+- `app/Commands/Zero/BuildCommand.php` — comando de build
+- `app/Commands/PreBuildCommand.php` — preparación pre-build
+- `app/Commands/ExtractBuildCommand.php` — extracción de artefactos
+- `src/Build/Build.php` — rutas y tiers de build
+- `composer.json` — dependencias y versiones PHP
+- `qa/alfil.php` — flows `qa` y `ci-tests` que ejecuta `ci.yml`
+- `builds/` — binarios trackeados
+- `tests/ReleaseTestCase.php` y `tests/System/Release/` — release tests
 
 ### Escritura de ficheros
-- `.github/workflows/*.yml` — Workflows de GitHub Actions
-- `box.json` — Configuración del .phar
-- `app/Commands/Zero/BuildCommand.php` — Si cambia el proceso de build
-- `app/Commands/Zero/PreBuildCommand.php` — Si cambian dependencias pre-build
-- `src/Build/Build.php` — Si cambian tiers o rutas
-- `tests/System/Release/*.php` — Release tests
+- `.github/workflows/*.yml`
+- `box.json`
+- `app/Commands/Zero/BuildCommand.php` — si cambia el proceso de build
+- `app/Commands/PreBuildCommand.php` — si cambian las dependencias dev
+- `src/Build/Build.php` — si cambian tiers o rutas
+- `qa/alfil.php` — si cambian los jobs que corre CI
+- `tests/System/Release/*.php`
 
 ### Comandos Bash
-- `php7.4 alfil app:pre-build php7.1` — Pre-build
-- `php7.4 alfil app:build` — Build del .phar
-- `php7.4 vendor/bin/phpunit --order-by random` — Tests completos
-- `php7.4 vendor/bin/phpunit --group release` — Release tests
-- `php7.4 alfil flow qa` — QA completo
-- `git add` / `git commit` — Commits (solo si el usuario lo pide)
+- `php7.4 alfil app:pre-build php7.4` — pre-build (avisar antes: rompe `vendor/` dev)
+- `php7.4 alfil app:build` — build del `.phar`
+- `php7.4 vendor/bin/phpunit --order-by random` — tests completos
+- `php7.4 vendor/bin/phpunit --group release` — release tests
+- `php7.4 alfil flow qa --format=json` — QA completo
+- `git add` / `git commit` — solo si el usuario lo pide
 
 ### Agentes
-- **Explore** — Para investigar la estructura de workflows y matriz de versiones PHP
+- **Explore** — para investigar la estructura de workflows y la matriz de versiones PHP

@@ -19,7 +19,7 @@ Guía para hacer testing funcional exhaustivo del CLI de GitHooks.
 2. **Probar edge cases**: inputs vacíos, tipos incorrectos, valores límite, combinaciones imposibles.
 3. **Probar en entorno real**: usar `/var/www/html3` como proyecto de prueba — es un proyecto Composer real con tools instaladas, ficheros con errores a propósito y configs variadas.
 4. **No asumir que funciona**: si el Changelog dice que una feature existe, PROBARLA.
-5. **El CWD importa**: la auto-detección de `executablePath` busca `vendor/bin/` relativo al directorio actual. Ejecutar desde `/var/www/html3` (tiene `vendor/bin/`) vs otro directorio da resultados diferentes.
+5. **El CWD importa**: la auto-detección de `executable-path` busca `vendor/bin/` relativo al directorio actual. Ejecutar desde `/var/www/html3` (tiene `vendor/bin/`) vs otro directorio da resultados diferentes.
 6. **Leer la implementación antes de crear configs de test**: ante cualquier output inesperado (warnings, errores), buscar en `src/` el mensaje exacto con Grep para entender de dónde viene antes de catalogar como BUG.
 7. **Medir el exit code SIN pipe**. Después de un pipe, `$?` es el exit code del último comando del pipeline (`head`, `tail`, `python3`…), **no** del binario que pruebas. Eso ha provocado falsos positivos masivos en sesiones reales (todo un bloque de 18 "BUGs" de exit 0 que en realidad eran exit 1). Patrón correcto:
 
@@ -87,13 +87,13 @@ Con estos datos se determina:
 ### Gestión de la build
 
 Los binarios se encuentran en:
-- `builds/githooks` — para PHP 8.1+
-- `builds/php7.4/githooks` — para PHP 7.4, 8.0
+- `builds/alfil` — para PHP 8.1+
+- `builds/php7.4/alfil` — para PHP 7.4, 8.0
 
 **Verificar si la build existe y está actualizada:**
 
 ```bash
-ls -la builds/githooks builds/php7.4/githooks   # ¿existen?
+ls -la builds/alfil builds/php7.4/alfil         # ¿existen?
 git log --oneline -1 -- builds/                  # ¿cuándo se buildeó?
 git log --oneline -1                             # ¿último commit del código?
 ```
@@ -364,7 +364,7 @@ Los bugs más interesantes salen de combinar flags. Probar explícitamente:
 | Nombre inexistente | `cache:clear inventado` | Warning + exit 1 |
 | Mix válido + inexistente | `cache:clear phpcs_src inventado` | Borra phpcs + warning + exit 1 |
 | Directorio (phpstan) | Crear dir `{sys_get_temp_dir}/phpstan/`, ejecutar | Borra recursivamente |
-| Config legacy | `cache:clear` (usa githooks.php v2) | Error: "requires v3 format" |
+| Config v2 | `cache:clear --config=githooks-v2.php` | Error "not supported since 4.0", exit 1 |
 
 ### 7. Validación profunda en conf:check
 
@@ -379,13 +379,13 @@ Los bugs más interesantes salen de combinar flags. Probar explícitamente:
 | Standard como nombre simbólico (`PSR12`) | `✔` (no es un fichero, no debe dar warning) |
 | Tool no instalada (phpunit, psalm) | Status: "executable 'X' not found" — error descriptivo, no crash |
 
-### 8. Auto-detección de executablePath
+### 8. Auto-detección de executable-path
 
 | Test | CWD | Config | Resultado esperado |
 |---|---|---|---|
-| Con vendor/bin/ | `/var/www/html3` | Job sin `executablePath` | Usa `vendor/bin/phpstan` |
-| Sin vendor/bin/ | `/tmp` | Job sin `executablePath` | Cae a nombre simple (`phpstan`) |
-| executablePath explícito | Cualquiera | `'executablePath' => '/custom/path'` | Respeta el valor, no auto-detecta |
+| Con vendor/bin/ | `/var/www/html3` | Job sin `executable-path` | Usa `vendor/bin/phpstan` |
+| Sin vendor/bin/ | `/tmp` | Job sin `executable-path` | Cae a nombre simple (`phpstan`) |
+| executable-path explícito | Cualquiera | `'executable-path' => '/custom/path'` | Respeta el valor, no auto-detecta |
 | Custom job | Cualquiera | `'type' => 'custom', 'script' => '...'` | No aplica auto-detección |
 | Script job | Cualquiera | `'type' => 'script'` | No aplica auto-detección |
 

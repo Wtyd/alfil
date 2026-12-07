@@ -19,7 +19,7 @@ auto-descubren por `config/commands.php`.
 |---|---|---|
 | **Flow/Job** | `ConfigurationParser`, `FlowPreparer`, `FlowExecutor` | `FlowCommand`, `JobCommand` |
 | **Hook** | `ConfigurationParser`, `HookRunner` o `HookInstaller` | `HookRunCommand`, `CreateHookCommand` |
-| **Config** | `ConfigurationParser`, `FileReader`, `JobRegistry` | `CheckConfigurationFileCommand`, `MigrateConfigurationFileCommand` |
+| **Config** | `ConfigurationParser`, `JobRegistry`, `ConfigurationChecker` | `CheckConfigurationFileCommand` |
 | **Status/Info** | `ConfigurationParser`, `HookStatusInspector` | `StatusCommand`, `SystemInfoCommand` |
 | **Build** | `Build` | `PreBuildCommand`, `BuildCommand` |
 
@@ -151,19 +151,25 @@ Los comandos se auto-descubren desde `app/Commands/`. Para ocultar de la ayuda:
 Bindings en `src/Container/RegisterBindings.php`:
 
 ```php
-// Singletons principales v3
-ConfigurationParser::class  → (factory con ToolRegistry + JobRegistry)
+// singletons()
+JobRegistry::class          → JobRegistry
+ConfigurationParser::class  → (factory con JobRegistry)
 FlowPreparer::class         → (factory con JobRegistry)
-FlowExecutor::class         → (factory con OutputHandler)
-HookRunner::class           → (factory con FlowPreparer + FlowExecutor + FileUtils)
+OutputHandler::class        → TextOutputHandler(Printer)
+FlowExecutor::class         → (factory con OutputHandler + GitStagerInterface)
+HookRunner::class           → (factory con FlowPreparer + FlowExecutor + FileUtilsInterface + ConfigurationParser)
 HookInstaller::class        → (factory con getcwd)
 HookStatusInspector::class  → (factory con getcwd)
-JobRegistry::class          → JobRegistry
-ToolRegistry::class         → ToolRegistry
-OutputHandler::class        → TextOutputHandler(Printer)
+
+// binds()
+FileUtilsInterface::class   → FileUtils
+GitStagerInterface::class   → GitStager
 ```
 
 Si el comando necesita una nueva dependencia, añadirla en `RegisterBindings::singletons()`.
+
+En tests, `AppServiceProvider::testsRegister()` sustituye varios de estos por fakes durante el
+bootstrap (ver `php-test-creator/references/system-tests.md`).
 
 ### 6. Trait FormatsOutput
 
