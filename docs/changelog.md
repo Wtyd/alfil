@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [4.1]
+
+### Added
+
+**`--format=agent-hook`, the stop-hook format under a name that fits every agent that reads it.** The protocol `--format=claude-code` emits — an empty stdout when the run passes, `{"decision":"block","reason":…}` when it fails, exit 0 either way — is no longer read by Claude Code alone: GitHub Copilot CLI accepts it unchanged. `agent-hook` is now the documented name on `flow`, `flows` and `job`. `claude-code` is the same format and stays for good: no deprecation, no warning, and a hook command that already uses it needs no change. [AI Agent Hooks](how-to/ai-hooks.md) now lists the agents Alfil has been run with as a real stop hook, with the version tested.
+
 ## [4.0]
 
 ### Changed

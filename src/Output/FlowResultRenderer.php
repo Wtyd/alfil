@@ -286,7 +286,7 @@ class FlowResultRenderer
 
         // FEAT-15: the AI stop-hook payload is stdout-only and never produces
         // report files — emit it (silent on success) and return early.
-        if ($format === OutputFormats::CLAUDE_CODE) {
+        if (OutputFormats::isAgentHook($format)) {
             $payload = (new ClaudeCodeResultFormatter())->format($result);
             if ($payload !== '') {
                 $output->writeln($payload);

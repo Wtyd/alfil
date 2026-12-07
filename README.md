@@ -107,7 +107,7 @@ alfil flow qa --fast                                # Only staged files (acceler
 alfil flow qa --fast-branch                         # Only files changed vs the base branch
 alfil flow qa --fast-dirty                          # Unified working tree (ideal for AI agents)
 alfil flow qa --fast-dirty --format=json --no-reports  # AI-agent friendly: clean JSON, no side-effect files
-alfil flow qa --fast-dirty --format=claude-code     # Stop hook for AI agents (Claude Code, Copilot CLI): blocks the agent on failures
+alfil flow qa --fast-dirty --format=agent-hook      # Stop hook for AI agents (Claude Code, Copilot CLI): blocks the agent on failures
 alfil flow qa --only-jobs=phpstan_src               # Run specific jobs from a flow
 alfil flow tests --repeat=10                         # Run 10 times and report the flaky tests (reads each job's junit file)
 alfil flow qa --dry-run                             # Show commands without executing

@@ -1,6 +1,6 @@
 # Output Formats
 
-Alfil supports six output formats: `text` (default), `json`, `junit`, `codeclimate`, `sarif` and `claude-code`. All are available on the `flow`, `flows` and `job` commands via `--format=FORMAT`.
+Alfil supports six output formats: `text` (default), `json`, `junit`, `codeclimate`, `sarif` and `agent-hook`. All are available on the `flow`, `flows` and `job` commands via `--format=FORMAT`.
 
 ## Text (default)
 
@@ -420,8 +420,8 @@ Emission follows the same factors table as the conditions header:
 | Environment | Format | `--show-progress` | Diagnostics block |
 |---|---|---|---|
 | CI (auto-detected) | text | – | **stdout**, multiline |
-| CI | structured / claude-code | on | **stderr**, multiline |
-| CI | structured / claude-code | off | suppressed (clean stdout) |
+| CI | structured / agent-hook | on | **stderr**, multiline |
+| CI | structured / agent-hook | off | suppressed (clean stdout) |
 | local + `--diag` | text | – | **stdout**, compact (1 line) |
 | local + `--diag` | structured | on | **stderr**, compact |
 | local + `--diag` | structured | off | suppressed |
@@ -556,17 +556,19 @@ Upload to GitHub Code Scanning — the `--output` path must match the `sarif_fil
     sarif_file: alfil-results.sarif
 ```
 
-## Claude Code stop-hook
+## Agent stop-hook
 
-`--format=claude-code` emits the Claude Code AI agent *stop-hook* protocol: empty stdout
-and exit 0 on success, a `{"decision":"block","reason":…}` JSON on failure (also exit 0, by
-protocol). It replaces the per-repo bash wrapper that AI integrations used to need.
+`--format=agent-hook` emits the *stop-hook* protocol of AI coding agents (Claude Code, GitHub
+Copilot CLI): empty stdout and exit 0 on success, a `{"decision":"block","reason":…}` JSON on
+failure (also exit 0, by protocol). It replaces the per-repo bash wrapper that AI integrations
+used to need. `--format=claude-code`, the name the format shipped under, is the same format
+and keeps working.
 
 ```bash
-alfil flow qa --fast-dirty --format=claude-code
+alfil flow qa --fast-dirty --format=agent-hook
 ```
 
-See the dedicated guide: [AI Agent Hooks (Claude Code)](ai-hooks.md).
+See the dedicated guide: [AI Agent Hooks](ai-hooks.md).
 
 ## Single job output
 

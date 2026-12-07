@@ -22,7 +22,7 @@ Practical recipes for common scenarios. Each guide stands alone — read the one
 | [CI/CD Integration](ci-cd.md) | You are wiring Alfil into GitHub Actions, GitLab CI, or any pipeline. Includes JUnit / SARIF / Code Climate report integration and CI annotations. |
 | [Output Formats](output-formats.md) | You need JSON v2, JUnit, SARIF or Code Climate output for an automation, IDE or CI dashboard. |
 | [Finding Flaky Tests](flaky-tests.md) | A test suite goes red now and then with no code change, and you want to know *which* tests flip — with `flow --repeat`. |
-| [AI Agent Hooks (Claude Code)](ai-hooks.md) | You want to wire Alfil as the *stop hook* of an AI coding agent so failing QA blocks the agent with a readable reason instead of shipping broken code. |
+| [AI Agent Hooks](ai-hooks.md) | You want to wire Alfil as the *stop hook* of an AI coding agent so failing QA blocks the agent with a readable reason instead of shipping broken code. |
 
 ## Sharing configuration across environments
 

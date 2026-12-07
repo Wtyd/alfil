@@ -17,7 +17,7 @@ Most flags below are CLI overrides for keys declared under `flows.options` or in
 | `--fail-fast` | Forwarded to the flow-preparer infrastructure; for a single-job run it only affects re-stage behaviour on fix jobs. See [Options: Fail-fast and ignore-errors-on-exit](../configuration/options.md#fail-fast-and-ignore-errors-on-exit). |
 | `--ignore-errors-on-exit` | Return exit code 0 even if the job fails (useful for advisory checks). See [Options: Fail-fast and ignore-errors-on-exit](../configuration/options.md#fail-fast-and-ignore-errors-on-exit). |
 | `--dry-run` | Show command without executing. |
-| `--format=FORMAT` | Output format: `text` (default), `json`, `junit`, `codeclimate`, `sarif`. See [How-To: Output Formats](../how-to/output-formats.md). |
+| `--format=FORMAT` | Output format: `text` (default), `json`, `junit`, `codeclimate`, `sarif`, `agent-hook`. See [How-To: Output Formats](../how-to/output-formats.md). |
 | `--output=PATH` | Write the structured payload to `PATH` (only for `json` / `junit` / `codeclimate` / `sarif`). Default: stdout. See [Writing a report to a file](../how-to/output-formats.md#writing-a-report-to-a-file). |
 | `--report-FORMAT=PATH` | Emit an extra report file alongside `--format`. One flag per format: `--report-json`, `--report-junit`, `--report-sarif`, `--report-codeclimate`. CLI overrides config entry by entry. See [Multi-report](../configuration/options.md#multi-report). |
 | `--no-reports` | Ignore the `reports` section from config (CLI `--report-*` flags still apply). |

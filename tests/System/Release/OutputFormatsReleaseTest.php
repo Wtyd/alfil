@@ -181,6 +181,35 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         $this->assertSame('', trim($this->getActualOutput()), 'stdout must be empty on success');
     }
 
+    /**
+     * 4.1 — `agent-hook` is the documented name of the same format. From the
+     * embedded .phar both spellings must print the same bytes and exit 0 on a
+     * failing flow: a build that knew only one of them would send the other to
+     * the text report and exit 1, which a stop hook reads as an unexplained block.
+     *
+     * @test
+     */
+    public function agent_hook_format_is_the_same_format_as_claude_code(): void
+    {
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['fail_job']]])
+            ->setV3Jobs([
+                'fail_job' => ['type' => 'custom', 'script' => 'echo "boom" && exit 1'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $runs = [];
+        foreach (['agent-hook', 'claude-code'] as $format) {
+            $stdout = [];
+            exec("$this->alfil flow qa --format=$format --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+            $runs[$format] = ['stdout' => implode("\n", $stdout), 'exitCode' => $exitCode];
+        }
+
+        $this->assertSame($runs['claude-code'], $runs['agent-hook']);
+        $this->assertSame(0, $runs['agent-hook']['exitCode'], 'agent-hook must exit 0 even when a job fails');
+        $this->assertSame('{"decision":"block","reason":"## fail_job\nboom"}', $runs['agent-hook']['stdout']);
+    }
+
     /** @test */
     public function codeclimate_format_emits_valid_json_array_to_stdout(): void
     {

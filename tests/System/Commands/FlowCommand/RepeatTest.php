@@ -205,7 +205,13 @@ PHP);
      */
     public function singleRunFormats(): array
     {
-        return ['junit' => ['junit'], 'sarif' => ['sarif'], 'codeclimate' => ['codeclimate'], 'claude-code' => ['claude-code']];
+        return [
+            'junit'       => ['junit'],
+            'sarif'       => ['sarif'],
+            'codeclimate' => ['codeclimate'],
+            'agent-hook'  => ['agent-hook'],
+            'claude-code' => ['claude-code'],
+        ];
     }
 
     /** @test */

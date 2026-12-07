@@ -157,7 +157,7 @@ class FlowResultRendererTest extends UnitTestCase
         // half cannot tell a well-formed message from a scrambled one.
         $this->assertStringContainsString(
             "Unknown format 'csv'. Using text output. "
-            . 'Valid formats: text, json, junit, sarif, codeclimate, claude-code.',
+            . 'Valid formats: text, json, junit, sarif, codeclimate, agent-hook, claude-code.',
             $stderr->fetch()
         );
         $this->assertStringNotContainsString('Unknown format', $stdout->fetch());
@@ -252,6 +252,7 @@ class FlowResultRendererTest extends UnitTestCase
             'clean-stdout json → Progress'                  => ['json', 8, 8, ProgressOutputHandler::class],
             'clean-stdout sarif → Progress'                 => ['sarif', 8, 8, ProgressOutputHandler::class],
             'clean-stdout claude-code → Progress'           => ['claude-code', 8, 8, ProgressOutputHandler::class],
+            'clean-stdout agent-hook → Progress'            => ['agent-hook', 8, 8, ProgressOutputHandler::class],
             'text · processes=1 (boundary) → Streaming'     => ['text', 1, 8, StreamingTextOutputHandler::class],
             'text · jobs=1 (boundary) → Streaming'          => ['text', 8, 1, StreamingTextOutputHandler::class],
             'text · parallel (8 proc, 8 jobs) → Dashboard'  => ['text', 8, 8, DashboardOutputHandler::class],
@@ -416,20 +417,38 @@ class FlowResultRendererTest extends UnitTestCase
         return $output;
     }
 
-    /** @test */
-    public function claude_code_is_silent_on_success()
+    /**
+     * @test
+     * @dataProvider agentHookSpellings
+     */
+    public function agent_hook_format_is_silent_on_success(string $format)
     {
-        $output = $this->render($this->successResult(), 'claude-code');
+        $output = $this->render($this->successResult(), $format);
 
         $this->assertSame([], $output->lines);
     }
 
-    /** @test */
-    public function claude_code_emits_a_block_payload_on_failure()
+    /**
+     * The exact line, not "something was written": a spelling the renderer does
+     * not recognise falls through to the text summary, which also writes lines.
+     *
+     * @test
+     * @dataProvider agentHookSpellings
+     */
+    public function agent_hook_format_emits_a_block_payload_on_failure(string $format)
     {
-        $output = $this->render($this->failureResult(), 'claude-code');
+        $output = $this->render($this->failureResult(), $format);
 
-        $this->assertNotEmpty($output->lines);
+        $this->assertSame(['{"decision":"block","reason":"## phpstan_src\\nboom"}'], $output->lines);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public function agentHookSpellings(): array
+    {
+        return [
+            'documented name' => ['agent-hook'],
+            'original name'   => ['claude-code'],
+        ];
     }
 
     /** @test */

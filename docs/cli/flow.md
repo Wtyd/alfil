@@ -19,7 +19,7 @@ Most flags below are CLI overrides for keys declared under `flows.options` or pe
 | `--exclude-jobs=a,b` | Comma-separated list of jobs to skip. |
 | `--only-jobs=a,b` | Comma-separated list of jobs to run (others skipped). Cannot combine with `--exclude-jobs`. |
 | `--dry-run` | Show the **full plan** without executing — the jobs that would run (with their resolved command) **and** the ones the mode discards (as `skipped` with a reason), with parity to a real run. The payload is marked `dryRun: true`. Combine with `--fast`/`--fast-branch`/`--fast-dirty` to preview "what would this flow run in that mode?". Works with all `--format` options. |
-| `--format=FORMAT` | Output format: `text` (default), `json`, `junit`, `codeclimate`, `sarif`. See [How-To: Output Formats](../how-to/output-formats.md). |
+| `--format=FORMAT` | Output format: `text` (default), `json`, `junit`, `codeclimate`, `sarif`, `agent-hook`. See [How-To: Output Formats](../how-to/output-formats.md). |
 | `--output=PATH` | Write the structured payload to `PATH` (only for `json` / `junit` / `codeclimate` / `sarif`). Default: stdout. See [Writing a report to a file](../how-to/output-formats.md#writing-a-report-to-a-file). |
 | `--report-FORMAT=PATH` | Emit an extra report file alongside whatever `--format` writes. One flag per format: `--report-json`, `--report-junit`, `--report-sarif`, `--report-codeclimate`. CLI overrides config entry by entry. See [Multi-report](../configuration/options.md#multi-report). |
 | `--no-reports` | Ignore the `reports` section from config (CLI `--report-*` flags still apply). PHPUnit `--no-coverage` style. |

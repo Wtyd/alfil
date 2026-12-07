@@ -150,7 +150,7 @@ nav:
     - Job Inheritance: how-to/job-inheritance.md
     - Output Formats: how-to/output-formats.md
     - Finding Flaky Tests: how-to/flaky-tests.md
-    - AI Agent Hooks (Claude Code): how-to/ai-hooks.md
+    - AI Agent Hooks: how-to/ai-hooks.md
     - Docker & Local Override: how-to/docker-local-override.md
     - Automating Hook Installation: how-to/automate-install.md
   - Migration:

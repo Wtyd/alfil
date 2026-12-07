@@ -103,7 +103,7 @@ jq -r '.tests[] | select(.class == "flaky") | .test' reports/flaky.json
 }
 ```
 
-`tests` lists every test with its counts; `anomalies` lists the passes left out (`missing`, `corrupt`, or `stale` when the previous file could not be removed). The other formats (`junit`, `sarif`, `codeclimate`, `claude-code`) describe a single run and are refused with `--repeat`.
+`tests` lists every test with its counts; `anomalies` lists the passes left out (`missing`, `corrupt`, or `stale` when the previous file could not be removed). The other formats (`junit`, `sarif`, `codeclimate`, `agent-hook`) describe a single run and are refused with `--repeat`.
 
 ## What `--repeat` ignores
 
