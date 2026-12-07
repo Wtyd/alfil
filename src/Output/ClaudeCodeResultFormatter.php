@@ -23,11 +23,23 @@ use Wtyd\Alfil\Output\Concerns\StripsAnsi;
  * parseable JSON line. When the flow fails purely on a time/memory budget (every
  * job passed), the reason carries the budget explanation instead.
  *
+ * The hook event (`--hook-event`) changes the envelope, never the reason: Stop
+ * and PostToolUse take the block decision above, PreToolUse takes
+ * `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",
+ * "permissionDecisionReason":"…"}}`.
+ *
  * @see OutputFormats::exitCodeFor() for why this format always exits 0.
  */
 class ClaudeCodeResultFormatter implements ResultFormatter
 {
     use StripsAnsi;
+
+    private string $hookEvent;
+
+    public function __construct(string $hookEvent = RenderOptions::HOOK_EVENT_STOP)
+    {
+        $this->hookEvent = $hookEvent;
+    }
 
     public function format(FlowResult $result): string
     {
@@ -45,16 +57,36 @@ class ClaudeCodeResultFormatter implements ResultFormatter
             }
         }
 
-        $payload = [
-            'decision' => 'block',
-            'reason'   => implode("\n\n", $sections),
-        ];
+        $json = json_encode(
+            $this->payload(implode("\n\n", $sections)),
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+        );
 
-        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
+        // json_encode refuses invalid UTF-8, which a tool's output can carry.
+        // The stand-in keeps the event's shape: the agent must still be stopped.
         return $json !== false
             ? $json
-            : '{"decision":"block","reason":"alfil: JSON encoding failed"}';
+            : (string) json_encode($this->payload('alfil: JSON encoding failed'));
+    }
+
+    /**
+     * The envelope the agent expects for the hook event.
+     *
+     * @return array<string, mixed>
+     */
+    private function payload(string $reason): array
+    {
+        if ($this->hookEvent === RenderOptions::HOOK_EVENT_PRE_TOOL_USE) {
+            return [
+                'hookSpecificOutput' => [
+                    'hookEventName'            => 'PreToolUse',
+                    'permissionDecision'       => 'deny',
+                    'permissionDecisionReason' => $reason,
+                ],
+            ];
+        }
+
+        return ['decision' => 'block', 'reason' => $reason];
     }
 
     /**

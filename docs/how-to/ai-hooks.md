@@ -199,6 +199,58 @@ alfil job phpstan_src --fast-dirty --format=agent-hook
 alfil flows pre-commit --fast-dirty --format=agent-hook
 ```
 
+## Run around a tool call: PreToolUse and PostToolUse
+
+A stop hook reviews the work once, when the turn ends. Claude Code can also run a hook around
+each tool call — before it, to prevent it, or after it, to comment on what it did.
+`--hook-event` makes `--format=agent-hook` answer in the shape that event expects:
+
+| `--hook-event` | Claude Code event | stdout when a job fails |
+|---|---|---|
+| `stop` (default) | `Stop` | `{"decision":"block","reason":"…"}` |
+| `post-tool-use` | `PostToolUse` | `{"decision":"block","reason":"…"}` |
+| `pre-tool-use` | `PreToolUse` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"…"}}` |
+
+Only the envelope changes. The reason is the same text under every event, a passing run prints
+nothing, and the exit code is `0` either way.
+
+A PreToolUse hook that runs the flow before every Bash command of the agent:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "vendor/bin/alfil",
+            "args": ["flow", "qa", "--fast-dirty", "--format=agent-hook", "--hook-event=pre-tool-use"]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+When a job fails, the command is **not** run and the agent reads the reason instead. The same
+entry under `"PostToolUse"`, with `--hook-event=post-tool-use`, runs the flow after the tool: the
+tool has already run, and the agent receives the reason next to its result. Both were tested
+with Claude Code 2.1.334. A hook like this runs on every matching tool call, so point it at a
+fast flow or a single job.
+
+!!! note "A PreToolUse hook without `--hook-event`"
+    Claude Code still accepts the Stop shape on PreToolUse — it maps the deprecated top-level
+    `"decision": "block"` to `"deny"` — so a PreToolUse hook written without the option blocks
+    too. Pass `--hook-event=pre-tool-use` anyway: it is the shape the
+    [hooks reference](https://code.claude.com/docs/en/hooks) documents for that event.
+
+`--hook-event` belongs to `--format=agent-hook`. A value that is not one of the three events, or
+the option together with any other format, is an invocation error: a message on stderr, exit
+`1`, and no job is run.
+
 ## Other agents
 
 OpenAI Codex CLI (`Stop`) and Gemini CLI (`AfterAgent`) document the same JSON shape, but

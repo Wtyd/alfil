@@ -18,6 +18,12 @@ class RenderOptions
     public const STATS_SORT_TYPE = 'type';
     public const STATS_SORTS = [self::STATS_SORT_EXEC, self::STATS_SORT_NAME, self::STATS_SORT_TYPE];
 
+    /** Agent events the `agent-hook` format can answer (`--hook-event`). */
+    public const HOOK_EVENT_STOP = 'stop';
+    public const HOOK_EVENT_PRE_TOOL_USE = 'pre-tool-use';
+    public const HOOK_EVENT_POST_TOOL_USE = 'post-tool-use';
+    public const HOOK_EVENTS = [self::HOOK_EVENT_STOP, self::HOOK_EVENT_PRE_TOOL_USE, self::HOOK_EVENT_POST_TOOL_USE];
+
     public string $format;
 
     public ?string $outputPath;
@@ -37,6 +43,9 @@ class RenderOptions
     /** Stats table sort mode (FEAT-4): one of STATS_SORTS. Default `exec` (completion order). */
     public string $statsSort;
 
+    /** Agent event the `agent-hook` payload is shaped for: one of HOOK_EVENTS. Default `stop`. */
+    public string $hookEvent;
+
     /**
      * @param array<string, string> $cliReports
      *
@@ -50,7 +59,8 @@ class RenderOptions
         bool $showProgress,
         array $cliReports,
         bool $diag = false,
-        string $statsSort = self::STATS_SORT_EXEC
+        string $statsSort = self::STATS_SORT_EXEC,
+        string $hookEvent = self::HOOK_EVENT_STOP
     ) {
         $this->format = $format;
         $this->outputPath = $outputPath;
@@ -60,5 +70,6 @@ class RenderOptions
         $this->cliReports = $cliReports;
         $this->diag = $diag;
         $this->statsSort = in_array($statsSort, self::STATS_SORTS, true) ? $statsSort : self::STATS_SORT_EXEC;
+        $this->hookEvent = $hookEvent;
     }
 }

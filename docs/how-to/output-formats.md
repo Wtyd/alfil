@@ -568,6 +568,9 @@ and keeps working.
 alfil flow qa --fast-dirty --format=agent-hook
 ```
 
+`--hook-event=pre-tool-use|post-tool-use` shapes the payload for a hook that runs around a tool
+call instead of at the end of the turn.
+
 See the dedicated guide: [AI Agent Hooks](ai-hooks.md).
 
 ## Single job output

@@ -9,6 +9,7 @@ use Wtyd\Alfil\App\Commands\Concerns\AssertsExecutionModeFlagsExclusive;
 use Wtyd\Alfil\App\Commands\Concerns\BuildsRenderOptions;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesAllocatorFlag;
+use Wtyd\Alfil\App\Commands\Concerns\ResolvesHookEventFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesInputFiles;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesMemoryBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesProcessesFlag;
@@ -31,6 +32,7 @@ class FlowCommand extends Command
     use BuildsRenderOptions;
     use EmitsStderr;
     use ResolvesAllocatorFlag;
+    use ResolvesHookEventFlag;
     use ResolvesInputFiles;
     use ResolvesMemoryBudgetFlags;
     use ResolvesProcessesFlag;
@@ -46,6 +48,7 @@ class FlowCommand extends Command
                             {--exclude-jobs= : Comma-separated list of jobs to skip}
                             {--only-jobs= : Comma-separated list of jobs to run (others skipped)}
                             {--format= : Output format (text, json, junit, codeclimate, sarif, agent-hook)}
+                            {--hook-event= : With --format=agent-hook: the agent event the hook runs on (stop, pre-tool-use, post-tool-use). Default: stop}
                             {--output= : Write the structured payload to PATH (default: stdout)}
                             {--report-json= : Also write a JSON v2 report to PATH}
                             {--report-junit= : Also write a JUnit XML report to PATH}
@@ -112,6 +115,11 @@ class FlowCommand extends Command
             return 1;
         }
 
+        $hookEvent = $this->resolveHookEventFlag();
+        if ($hookEvent === null) {
+            return 1;
+        }
+
         try {
             $request = $this->buildRunRequest($repeatFlags);
         } catch (AlfilExceptionInterface $e) {
@@ -128,10 +136,10 @@ class FlowCommand extends Command
 
         // FEAT-25: a dry run only shows commands, so it has nothing to repeat.
         if ($request->repeat >= 2 && !$request->dryRun) {
-            return $runner->runRepeated($request, $this->output, $this->buildRenderOptions());
+            return $runner->runRepeated($request, $this->output, $this->buildRenderOptions($hookEvent));
         }
 
-        return $runner->run($request, $this->output, $this->buildRenderOptions());
+        return $runner->run($request, $this->output, $this->buildRenderOptions($hookEvent));
     }
 
     /**

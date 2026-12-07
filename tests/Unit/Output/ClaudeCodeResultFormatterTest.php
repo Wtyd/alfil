@@ -154,4 +154,76 @@ class ClaudeCodeResultFormatterTest extends UnitTestCase
         // No literal newline outside the JSON-escaped string.
         $this->assertStringNotContainsString("\n", $json);
     }
+
+    // ---- hook event: the shape of the payload ----
+
+    private const BLOCK = '{"decision":"block","reason":%s}';
+    private const DENY = '{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
+        . '"permissionDecision":"deny","permissionDecisionReason":%s}}';
+
+    /**
+     * @test The event decides the envelope and nothing else: the reason is the
+     *       same text under every event, and so is the silence of a passing run.
+     * @dataProvider payloadShapes
+     */
+    function it_wraps_the_reason_in_the_shape_of_the_hook_event(
+        ?string $hookEvent,
+        string $outcome,
+        string $expected
+    ) {
+        $formatter = $hookEvent === null
+            ? new ClaudeCodeResultFormatter()
+            : new ClaudeCodeResultFormatter($hookEvent);
+
+        $this->assertSame($expected, $formatter->format($this->resultFor($outcome)));
+    }
+
+    /** @return array<string, array{0: ?string, 1: string, 2: string}> */
+    public function payloadShapes(): array
+    {
+        $reasons = [
+            'job fails'        => '"## phpstan_src\\nboom"',
+            'budget only'      => '"Flow time-budget exceeded: total job time 45.0s, limit 30s"',
+            // json_encode refuses invalid UTF-8: the stand-in has to keep the shape too.
+            'cannot be encoded' => '"alfil: JSON encoding failed"',
+        ];
+        $envelopes = [
+            'no event'      => [null, self::BLOCK],
+            'stop'          => ['stop', self::BLOCK],
+            'post-tool-use' => ['post-tool-use', self::BLOCK],
+            'pre-tool-use'  => ['pre-tool-use', self::DENY],
+        ];
+
+        $cases = [];
+        foreach ($envelopes as $eventLabel => [$hookEvent, $envelope]) {
+            $cases["$eventLabel · passes"] = [$hookEvent, 'passes', ''];
+            foreach ($reasons as $outcome => $reason) {
+                $cases["$eventLabel · $outcome"] = [$hookEvent, $outcome, sprintf($envelope, $reason)];
+            }
+        }
+
+        return $cases;
+    }
+
+    private function resultFor(string $outcome): FlowResult
+    {
+        switch ($outcome) {
+            case 'passes':
+                return new FlowResult('qa', [
+                    new JobResult('phpstan_src', true, 'ok', '1s', false, null, 'phpstan', 0),
+                ], '1s');
+            case 'budget only':
+                return new FlowResult('qa', [
+                    new JobResult('phpstan_src', true, 'ok', '45s', false, null, 'phpstan', 0),
+                ], '45s', 0, 0, 'full', null, null, null, new TimeBudgetState(null, 30, 45.0, false, true));
+            case 'cannot be encoded':
+                return new FlowResult('qa', [
+                    new JobResult('phpstan_src', false, "bad byte \xB1 here", '1s', false, null, 'phpstan', 1),
+                ], '1s');
+            default:
+                return new FlowResult('qa', [
+                    new JobResult('phpstan_src', false, 'boom', '1s', false, null, 'phpstan', 1),
+                ], '1s');
+        }
+    }
 }

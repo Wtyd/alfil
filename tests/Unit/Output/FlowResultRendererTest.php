@@ -442,6 +442,30 @@ class FlowResultRendererTest extends UnitTestCase
         $this->assertSame(['{"decision":"block","reason":"## phpstan_src\\nboom"}'], $output->lines);
     }
 
+    /**
+     * The renderer is the only thing between the parsed flag and the formatter:
+     * if it drops the event, `--hook-event=pre-tool-use` prints the Stop shape.
+     *
+     * @test
+     */
+    public function agent_hook_format_hands_the_hook_event_to_the_formatter()
+    {
+        $output = new RoutingBufferedOutput();
+        (new FlowResultRenderer(new Container()))->renderFormattedResult(
+            $this->failureResult(),
+            null,
+            new RenderOptions('agent-hook', null, true, true, false, [], false, RenderOptions::STATS_SORT_EXEC, 'pre-tool-use'),
+            $output
+        );
+
+        $this->assertSame(
+            ['{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",'
+                . '"permissionDecisionReason":"## phpstan_src\\nboom"}}'
+            ],
+            $output->lines
+        );
+    }
+
     /** @return array<string, array{0: string}> */
     public function agentHookSpellings(): array
     {

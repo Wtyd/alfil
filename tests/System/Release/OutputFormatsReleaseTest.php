@@ -210,6 +210,48 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         $this->assertSame('{"decision":"block","reason":"## fail_job\nboom"}', $runs['agent-hook']['stdout']);
     }
 
+    /**
+     * 4.1 — `--hook-event=pre-tool-use` answers a PreToolUse hook in its own
+     * shape. A .phar that declared the option without carrying it to the
+     * payload would print the Stop shape and still exit 0, so only the exact
+     * stdout tells the two apart. A value that is not an event must stop the
+     * binary before the job runs.
+     *
+     * @test
+     */
+    public function hook_event_shapes_the_agent_hook_payload(): void
+    {
+        $marker = self::TESTS_PATH . '/job-ran.marker';
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['fail_job']]])
+            ->setV3Jobs([
+                'fail_job' => ['type' => 'custom', 'script' => "touch $marker; echo boom; exit 1"],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $stdout = [];
+        exec("$this->alfil flow qa --format=agent-hook --hook-event=pre-tool-use --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(
+            '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",'
+                . '"permissionDecisionReason":"## fail_job\nboom"}}',
+            implode("\n", $stdout)
+        );
+        $this->assertFileExists($marker);
+
+        unlink($marker);
+        $stdout = [];
+        exec("$this->alfil flow qa --format=agent-hook --hook-event=PreToolUse --config=$this->configPath 2>&1", $stdout, $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString(
+            "--hook-event expects one of: stop, pre-tool-use, post-tool-use; got 'PreToolUse'.",
+            implode("\n", $stdout)
+        );
+        $this->assertFileDoesNotExist($marker, 'a refused invocation must not run the job');
+    }
+
     /** @test */
     public function codeclimate_format_emits_valid_json_array_to_stdout(): void
     {

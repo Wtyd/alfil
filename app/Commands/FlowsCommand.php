@@ -9,6 +9,7 @@ use Wtyd\Alfil\App\Commands\Concerns\AssertsExecutionModeFlagsExclusive;
 use Wtyd\Alfil\App\Commands\Concerns\BuildsRenderOptions;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesAllocatorFlag;
+use Wtyd\Alfil\App\Commands\Concerns\ResolvesHookEventFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesInputFiles;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesMemoryBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesProcessesFlag;
@@ -35,6 +36,7 @@ class FlowsCommand extends Command
     use BuildsRenderOptions;
     use EmitsStderr;
     use ResolvesAllocatorFlag;
+    use ResolvesHookEventFlag;
     use ResolvesInputFiles;
     use ResolvesMemoryBudgetFlags;
     use ResolvesProcessesFlag;
@@ -49,6 +51,7 @@ class FlowsCommand extends Command
                             {--exclude-jobs= : Comma-separated list of jobs to skip}
                             {--only-jobs= : Comma-separated list of jobs to run (others skipped)}
                             {--format= : Output format (text, json, junit, codeclimate, sarif, agent-hook)}
+                            {--hook-event= : With --format=agent-hook: the agent event the hook runs on (stop, pre-tool-use, post-tool-use). Default: stop}
                             {--output= : Write the structured payload to PATH (default: stdout)}
                             {--report-json= : Also write a JSON v2 report to PATH}
                             {--report-junit= : Also write a JUnit XML report to PATH}
@@ -108,6 +111,11 @@ class FlowsCommand extends Command
             return 1;
         }
 
+        $hookEvent = $this->resolveHookEventFlag();
+        if ($hookEvent === null) {
+            return 1;
+        }
+
         try {
             $request = $this->buildRunRequest();
         } catch (AlfilExceptionInterface $e) {
@@ -118,7 +126,7 @@ class FlowsCommand extends Command
         // Lazy runner resolution (see FlowCommand) so test container rebinds of
         // FileUtilsInterface reach FlowsRunner's FileUtils at execution time.
         return $this->getLaravel()->make(FlowsRunner::class)
-            ->run($request, $this->output, $this->buildRenderOptions());
+            ->run($request, $this->output, $this->buildRenderOptions($hookEvent));
     }
 
     private function buildRunRequest(): FlowsRunRequest

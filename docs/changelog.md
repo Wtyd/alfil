@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 
 **`--format=agent-hook`, the stop-hook format under a name that fits every agent that reads it.** The protocol `--format=claude-code` emits — an empty stdout when the run passes, `{"decision":"block","reason":…}` when it fails, exit 0 either way — is no longer read by Claude Code alone: GitHub Copilot CLI accepts it unchanged. `agent-hook` is now the documented name on `flow`, `flows` and `job`. `claude-code` is the same format and stays for good: no deprecation, no warning, and a hook command that already uses it needs no change. [AI Agent Hooks](how-to/ai-hooks.md) now lists the agents Alfil has been run with as a real stop hook, with the version tested.
 
+**`--hook-event` answers a hook that runs around a tool call.** A stop hook reviews the work once, when the turn ends. With `--format=agent-hook --hook-event=pre-tool-use` Alfil answers a Claude Code PreToolUse hook in that event's own shape — `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":…}}` — so a failing job prevents the tool call and the agent reads why. `--hook-event=post-tool-use` runs after the tool and hands the agent the reason next to its result. The default, `stop`, is the output of every hook already written. The option is available on `flow`, `flows` and `job`; a value that is not an event, or the option with another format, is an invocation error (stderr, exit 1, nothing runs). See [AI Agent Hooks](how-to/ai-hooks.md#run-around-a-tool-call-pretooluse-and-posttooluse).
+
 ## [4.0]
 
 ### Changed
