@@ -70,7 +70,14 @@
     "config": {
         "preferred-install": "dist",
         "sort-packages": true,
-        "optimize-autoloader": true
+        "optimize-autoloader": true,
+        "policy": {
+            "advisories": {
+                "ignore-id": {
+                    "PKSA-w9tt-7782-78jx": "Accepted 2026-12-07. Low severity, and league/flysystem 1.x has no fixed release: it is the only line laravel-zero/framework 8 (the PHP 7.4/8.0 build) accepts. Alfil only hands the local adapter its own fixed paths and the developer's files, never remote input."
+                }
+            }
+        }
     },
     "minimum-stability": "dev",
     "prefer-stable": true,
