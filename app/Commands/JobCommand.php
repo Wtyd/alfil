@@ -10,6 +10,7 @@ use Wtyd\Alfil\App\Commands\Concerns\BuildsRenderOptions;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesAllocatorFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesHookEventFlag;
+use Wtyd\Alfil\App\Commands\Concerns\ResolvesHookInput;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesInputFiles;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesMemoryBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesStatsFlag;
@@ -37,6 +38,7 @@ class JobCommand extends Command
     use EmitsStderr;
     use ResolvesAllocatorFlag;
     use ResolvesHookEventFlag;
+    use ResolvesHookInput;
     use ResolvesInputFiles;
     use ResolvesMemoryBudgetFlags;
     use ResolvesStatsFlag;
@@ -49,6 +51,7 @@ class JobCommand extends Command
                             {--ignore-errors-on-exit : Continue even if the job fails}
                             {--format= : Output format (text, json, junit, codeclimate, sarif, agent-hook)}
                             {--hook-event= : With --format=agent-hook: the agent event the hook runs on (stop, pre-tool-use, post-tool-use). Default: stop}
+                            {--hook-input : With --format=agent-hook: read the hook event the agent sends (JSON) from stdin. Skips the run when the agent is already continuing from a stop hook, checks only the edited file, and takes the event from it}
                             {--output= : Write the structured payload to PATH (default: stdout)}
                             {--report-json= : Also write a JSON v2 report to PATH}
                             {--report-junit= : Also write a JUnit XML report to PATH}
@@ -102,9 +105,12 @@ class JobCommand extends Command
             return 1;
         }
 
-        $hookEvent = $this->resolveHookEventFlag();
-        if ($hookEvent === null) {
+        $agentHook = $this->resolveAgentHook();
+        if ($agentHook === null) {
             return 1;
+        }
+        if ($agentHook['silent']) {
+            return 0;
         }
 
         try {
@@ -120,7 +126,7 @@ class JobCommand extends Command
         // Lazy runner resolution (see FlowCommand) so test container rebinds of
         // FileUtilsInterface reach JobRunner's FileUtils at execution time.
         return $this->getLaravel()->make(JobRunner::class)
-            ->run($request, $this->output, $this->buildRenderOptions($hookEvent));
+            ->run($request, $this->output, $this->buildRenderOptions($agentHook['event']));
     }
 
     private function buildRunRequest(): JobRunRequest
@@ -131,7 +137,7 @@ class JobCommand extends Command
             strval($this->argument('name')),
             strval($this->option('config')),
             $this->getCliExtraArguments(),
-            $this->resolveInputFilesFlags(),
+            $this->resolveInputFilesFlags() ?? $this->hookInputFiles(),
             $this->resolveInvocationModeFromCli(),
             $timeBudget['warnAfter'],
             $timeBudget['failAfter'],

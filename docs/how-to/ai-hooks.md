@@ -100,8 +100,8 @@ blocked again, and Claude Code only ends the turn after **8 consecutive continua
 counter resets each time Claude calls a tool, and `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises it.
 
 Claude Code sends the hook event as JSON on stdin, and for the Stop event it includes
-`stop_hook_active: true` when the agent is already continuing because of a stop hook. Check
-it to block once and then let the agent stop:
+`stop_hook_active: true` when the agent is already continuing because of a stop hook.
+`--hook-input` makes Alfil read that event, so it blocks once and then lets the agent stop:
 
 ```json
 {
@@ -111,7 +111,8 @@ it to block once and then let the agent stop:
         "hooks": [
           {
             "type": "command",
-            "command": "grep -q '\"stop_hook_active\": *true' && exit 0; vendor/bin/alfil flow qa --fast-dirty --format=agent-hook"
+            "command": "vendor/bin/alfil",
+            "args": ["flow", "qa", "--fast-dirty", "--format=agent-hook", "--hook-input"]
           }
         ]
       }
@@ -121,11 +122,15 @@ it to block once and then let the agent stop:
 ```
 
 The first stop runs the flow and, if a job fails, blocks with its output. The next consecutive
-stop finds `stop_hook_active: true` and exits silently, so the turn ends — **whether or not the
-agent fixed everything**: on that second stop the flow does not run at all. The agent gets one
+stop arrives with `stop_hook_active: true`: Alfil prints nothing, runs nothing and exits `0`, so
+the turn ends — **whether or not the agent fixed everything**. The agent gets one
 round of fixes per turn; whatever is left is for you to see, and the git `pre-commit` hook still
-stops it from being committed. Drop the guard if you prefer the agent to keep working until the
-flow passes, and accept that a problem it cannot fix will cost it up to 8 rounds.
+stops it from being committed. Leave `--hook-input` out if you prefer the agent to keep working
+until the flow passes, and accept that a problem it cannot fix will cost it up to 8 rounds.
+
+Before `--hook-input` existed the same guard was a line of shell in front of the command
+(`grep -q '"stop_hook_active": *true' && exit 0; …`). It still works, and it is why the next
+section matters.
 
 ### Claude Code runs hook commands under `sh -c`
 
@@ -250,6 +255,58 @@ fast flow or a single job.
 `--hook-event` belongs to `--format=agent-hook`. A value that is not one of the three events, or
 the option together with any other format, is an invocation error: a message on stderr, exit
 `1`, and no job is run.
+
+### Check only the file that was edited
+
+An Edit or Write event names the file it touched. With `--hook-input` that file becomes the
+input of the run, as if it had been passed with `--files`, and the event tells Alfil which
+shape to answer in — no `--hook-event` needed:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "vendor/bin/alfil",
+            "args": ["job", "phpcs_src", "--format=agent-hook", "--hook-input"]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+After each edit the job runs on that one file. When the file is outside the job's `paths` the
+job is skipped and the hook says nothing; the same happens when the file is not on disk, which
+is the case of a PreToolUse hook on a `Write` that creates it. As with `--files`, only
+[accelerable](../execution-modes.md#which-jobs-are-accelerable) jobs narrow down to the file — any other job in a flow runs
+in full — so a single job, or a flow of accelerable ones, is what belongs in this hook.
+
+## What `--hook-input` reads
+
+`--hook-input` reads the hook event the agent writes to stdin, and only with the option is
+stdin read at all. Three fields have an effect:
+
+| Field of the event | Effect |
+|---|---|
+| `stop_hook_active: true` | Nothing runs and nothing is printed; exit `0`. |
+| `tool_input.file_path` | The run checks that file, as `--files=<path>` would. A path that is not a file on disk leaves nothing to run: no output, exit `0`. |
+| `hook_event_name` | `PreToolUse` and `PostToolUse` select the payload of `--hook-event=pre-tool-use` and `post-tool-use`. Any other event is answered as `stop`. |
+
+What you type wins over what the agent sends: `--files`, `--files-from` or a `--fast*` mode on
+the command line is the set that runs and the file of the event is ignored, and an explicit
+`--hook-event` is the event whatever `hook_event_name` says.
+
+The fields are read strictly: `stop_hook_active` counts only as the boolean `true`, and a
+`file_path` that is not a non-empty string is treated as absent. An empty stdin, or one that is
+not a JSON object, is an invocation error (stderr, exit `1`, no job runs), and so is
+`--hook-input` with a format other than `agent-hook`. The stop hook and the edited-file hook
+above were run with Claude Code 2.1.334.
 
 ## Other agents
 

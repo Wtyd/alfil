@@ -252,6 +252,50 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         $this->assertFileDoesNotExist($marker, 'a refused invocation must not run the job');
     }
 
+    /**
+     * 4.1 — `--hook-input` reads the agent's hook event from stdin. Only the
+     * binary can prove the real pipe: every other test serves the event through
+     * a stand-in. The same failing flow is run three times — once the agent is
+     * continuing from a stop hook (nothing runs, nothing is said), on a first
+     * stop (the job runs and blocks), and with nothing piped (refused).
+     *
+     * @test
+     */
+    public function hook_input_reads_the_agent_event_from_a_real_pipe(): void
+    {
+        $marker = self::TESTS_PATH . '/job-ran.marker';
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['fail_job']]])
+            ->setV3Jobs([
+                'fail_job' => ['type' => 'custom', 'script' => "touch $marker; echo boom; exit 1"],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $command = "$this->alfil flow qa --format=agent-hook --hook-input --config=$this->configPath";
+
+        $stdout = [];
+        exec("echo '{\"hook_event_name\":\"Stop\",\"stop_hook_active\":true}' | $command 2>/dev/null", $stdout, $exitCode);
+
+        $this->assertSame([0, ''], [$exitCode, implode("\n", $stdout)]);
+        $this->assertFileDoesNotExist($marker, 'an agent already continuing from a stop hook must not trigger a run');
+
+        $stdout = [];
+        exec("echo '{\"hook_event_name\":\"Stop\",\"stop_hook_active\":false}' | $command 2>/dev/null", $stdout, $exitCode);
+
+        $this->assertSame([0, '{"decision":"block","reason":"## fail_job\nboom"}'], [$exitCode, implode("\n", $stdout)]);
+        $this->assertFileExists($marker);
+
+        unlink($marker);
+        $stdout = [];
+        exec("$command < /dev/null 2>&1", $stdout, $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString(
+            "--hook-input expects the agent's hook event as JSON on stdin, but stdin is empty.",
+            implode("\n", $stdout)
+        );
+        $this->assertFileDoesNotExist($marker);
+    }
+
     /** @test */
     public function codeclimate_format_emits_valid_json_array_to_stdout(): void
     {

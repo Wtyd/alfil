@@ -9,7 +9,8 @@ use Wtyd\Alfil\Output\RenderOptions;
 
 /**
  * Reads `--hook-event`: the agent event the hook runs on, which decides the
- * shape of the `--format=agent-hook` payload. Absent or empty means `stop`.
+ * shape of the `--format=agent-hook` payload. Absent or empty means the event
+ * the agent's hook input named (`--hook-input`), and `stop` when there is none.
  *
  * A value that is not an event, or an event given with a format that has no
  * hook payload to shape, is an error and not a warning: the command runs
@@ -21,11 +22,11 @@ use Wtyd\Alfil\Output\RenderOptions;
  */
 trait ResolvesHookEventFlag
 {
-    private function resolveHookEventFlag(): ?string
+    private function resolveHookEventFlag(?string $eventOfHookInput = null): ?string
     {
         $raw = $this->hasOption('hook-event') ? $this->option('hook-event') : null;
         if ($raw === null || $raw === '') {
-            return RenderOptions::HOOK_EVENT_STOP;
+            return $eventOfHookInput ?? RenderOptions::HOOK_EVENT_STOP;
         }
 
         $event = strval($raw);

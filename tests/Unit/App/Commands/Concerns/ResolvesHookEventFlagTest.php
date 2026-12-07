@@ -61,6 +61,53 @@ class ResolvesHookEventFlagTest extends UnitTestCase
 
     /**
      * @test
+     * @dataProvider hookInputCases
+     *
+     * The event the agent's hook input named fills in for an option that was
+     * not typed, and never overrides one that was.
+     *
+     * @param mixed $option
+     */
+    public function the_event_of_the_hook_input_applies_only_when_the_option_was_not_typed(
+        $option,
+        ?string $eventOfHookInput,
+        string $expected
+    ): void {
+        $double = new ResolvesHookEventFlagCommandDouble();
+        $double->options = ['format' => 'agent-hook', 'hook-event' => $option];
+
+        $this->assertSame($expected, $double->call($eventOfHookInput));
+        $this->assertSame([], $double->errLines);
+    }
+
+    /**
+     * @return array<string, array{0: mixed, 1: ?string, 2: string}>
+     */
+    public function hookInputCases(): array
+    {
+        return [
+            'absent · no hook input'            => [null, null, 'stop'],
+            'absent · hook input pre-tool-use'  => [null, 'pre-tool-use', 'pre-tool-use'],
+            'absent · hook input post-tool-use' => [null, 'post-tool-use', 'post-tool-use'],
+            'empty · hook input pre-tool-use'   => ['', 'pre-tool-use', 'pre-tool-use'],
+            'stop typed · hook input pre'       => ['stop', 'pre-tool-use', 'stop'],
+            'pre typed · hook input post'       => ['pre-tool-use', 'post-tool-use', 'pre-tool-use'],
+            'post typed · hook input stop'      => ['post-tool-use', 'stop', 'post-tool-use'],
+        ];
+    }
+
+    /** @test A typed value that is not an event is refused whatever the hook input named. */
+    public function an_invalid_typed_event_is_not_rescued_by_the_hook_input(): void
+    {
+        $double = new ResolvesHookEventFlagCommandDouble();
+        $double->options = ['format' => 'agent-hook', 'hook-event' => 'PreToolUse'];
+
+        $this->assertNull($double->call('pre-tool-use'));
+        $this->assertSame([sprintf(self::NOT_AN_EVENT, 'PreToolUse')], $double->errLines);
+    }
+
+    /**
+     * @test
      * @dataProvider refusedCases
      *
      * @param array<string, mixed> $options

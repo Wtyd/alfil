@@ -10,6 +10,7 @@ use Wtyd\Alfil\App\Commands\Concerns\BuildsRenderOptions;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesAllocatorFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesHookEventFlag;
+use Wtyd\Alfil\App\Commands\Concerns\ResolvesHookInput;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesInputFiles;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesMemoryBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesProcessesFlag;
@@ -33,6 +34,7 @@ class FlowCommand extends Command
     use EmitsStderr;
     use ResolvesAllocatorFlag;
     use ResolvesHookEventFlag;
+    use ResolvesHookInput;
     use ResolvesInputFiles;
     use ResolvesMemoryBudgetFlags;
     use ResolvesProcessesFlag;
@@ -49,6 +51,7 @@ class FlowCommand extends Command
                             {--only-jobs= : Comma-separated list of jobs to run (others skipped)}
                             {--format= : Output format (text, json, junit, codeclimate, sarif, agent-hook)}
                             {--hook-event= : With --format=agent-hook: the agent event the hook runs on (stop, pre-tool-use, post-tool-use). Default: stop}
+                            {--hook-input : With --format=agent-hook: read the hook event the agent sends (JSON) from stdin. Skips the run when the agent is already continuing from a stop hook, checks only the edited file, and takes the event from it}
                             {--output= : Write the structured payload to PATH (default: stdout)}
                             {--report-json= : Also write a JSON v2 report to PATH}
                             {--report-junit= : Also write a JUnit XML report to PATH}
@@ -115,9 +118,12 @@ class FlowCommand extends Command
             return 1;
         }
 
-        $hookEvent = $this->resolveHookEventFlag();
-        if ($hookEvent === null) {
+        $agentHook = $this->resolveAgentHook();
+        if ($agentHook === null) {
             return 1;
+        }
+        if ($agentHook['silent']) {
+            return 0;
         }
 
         try {
@@ -136,10 +142,10 @@ class FlowCommand extends Command
 
         // FEAT-25: a dry run only shows commands, so it has nothing to repeat.
         if ($request->repeat >= 2 && !$request->dryRun) {
-            return $runner->runRepeated($request, $this->output, $this->buildRenderOptions($hookEvent));
+            return $runner->runRepeated($request, $this->output, $this->buildRenderOptions($agentHook['event']));
         }
 
-        return $runner->run($request, $this->output, $this->buildRenderOptions($hookEvent));
+        return $runner->run($request, $this->output, $this->buildRenderOptions($agentHook['event']));
     }
 
     /**
@@ -158,7 +164,7 @@ class FlowCommand extends Command
             $this->resolveProcessesFlag(),
             $this->csvOption('exclude-jobs'),
             $this->csvOption('only-jobs'),
-            $this->resolveInputFilesFlags(true),
+            $this->resolveInputFilesFlags(true) ?? $this->hookInputFiles(),
             $this->resolveInvocationModeFromCli(),
             $timeBudget['warnAfter'],
             $timeBudget['failAfter'],

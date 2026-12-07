@@ -61,8 +61,8 @@ class ResolvesHookEventFlagCommandDouble
         };
     }
 
-    public function call(): ?string
+    public function call(?string $eventOfHookInput = null): ?string
     {
-        return $this->resolveHookEventFlag();
+        return $this->resolveHookEventFlag($eventOfHookInput);
     }
 }

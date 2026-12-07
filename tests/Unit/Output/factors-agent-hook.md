@@ -104,3 +104,75 @@ Casi-acierto con formato también erróneo: se informa del valor, no del formato
 Mutaciones comprobadas a mano al implementar (cada una pone ≥ 1 test en rojo): no propagar el
 evento en `flow`, en `flows` y en `job`; no validarlo en `job`; el renderer sin pasarlo; el
 sustituto de codificación con la forma de Stop; aceptar un formato no-hook.
+
+---
+
+# `--hook-input` — el evento del hook leído de stdin
+
+Componentes: `AgentHookInput::fromJson()` (parser, `src/Execution`) y
+`ResolvesHookInput::resolveAgentHook()` (precedencias y guardas, `app/`).
+
+Invariantes:
+
+- (a) sin `--hook-input` nunca se lee stdin;
+- (b) con `stop_hook_active: true` no se ejecuta ningún job, en ningún comando;
+- (c) un evento que no se puede interpretar nunca se convierte en una ejecución normal;
+- (d) lo que se teclea gana a lo que trae el evento.
+
+Clases patógenas: (1) leer stdin sin la opción (bloquearía una ejecución en terminal);
+(2) la guarda del Stop ausente en uno de los tres comandos; (3) un fichero que aún no existe
+(PreToolUse de `Write`) convertido en el error «all input files are invalid»; (4) una ruta con
+coma partida como CSV de `--files`; (5) el JSON `[]` aceptado como objeto vacío
+(`json_decode(..., true)` no los distingue).
+
+## A. Parser
+
+| Factor | Clases | Valores |
+|---|---|---|
+| A1 — texto | vacío, blancos, JSON inválido, JSON válido no-objeto, objeto vacío, objeto | `''`, blancos, `{`, `{"stop_hook_active":`, `nope`, objeto + basura, `[]`, `[{…}]`, `"s"`, `42`, `null`, `true`, `{}`, `{…}` |
+| A2 — `stop_hook_active` | ausente, `true`, `false`, casi-verdadero, mal situado | —, `true`, `false`, `"true"`, `1`, `null`, dentro de `tool_input`, `stopHookActive` |
+| A3 — `hook_event_name` | ausente, los tres conocidos, otro, casi-acierto, tipo erróneo | —, `Stop`, `PreToolUse`, `PostToolUse`, `SubagentStop`, `pretooluse`, `pre-tool-use`, `PreToolUse␠`, `''`, `123`, lista, `hookEventName` |
+| A4 — `tool_input.file_path` | sin `tool_input`, `tool_input` no-objeto, sin `file_path`, mal situado, cadena, vacía, tipo erróneo, con NUL, con coma/espacio/no-ASCII | —, cadena, lista, `null`, `{command}`, `file_path` arriba, absoluta, relativa, `''`, `123`, lista, `null`, `a,b ñ.php`, con espacios alrededor, `\/`, Windows, `\u0000` |
+
+Reglas: A1 vacío/blancos → «stdin is empty»; resto de no-objetos → «not a JSON object».
+A2 solo cuenta el booleano `true`. A3 solo los tres nombres exactos; cualquier otro → sin evento
+(el comando usa `stop`). A4 se devuelve byte a byte, sin recortar; con NUL → ausente.
+
+## B. Resolución (`H` = `--hook-input`)
+
+| H | Formato | stdin | `--hook-event` | `stop_hook_active` | `file_path` | Flag de conjunto | Resultado |
+|---|---|---|---|---|---|---|---|
+| no | — | — | — | — | — | — | como sin la opción; stdin **no se lee** |
+| sí | no hook | — | — | — | — | — | exit 1, `--hook-input only applies to --format=agent-hook.`; stdin no se lee |
+| sí | hook | vacío / inválido / no-objeto | — | — | — | — | exit 1 con el mensaje del parser; ningún job |
+| sí | hook | válido | inválida | cualquiera | — | — | exit 1 (también con `stop_hook_active`) |
+| sí | hook | válido | — | `true` | cualquiera | cualquiera | vacío, exit 0, ningún job |
+| sí | hook | válido | — | no | es un fichero | ninguno | conjunto de entrada = ese fichero |
+| sí | hook | válido | — | no | no existe / es un directorio | ninguno | vacío, exit 0, ningún job |
+| sí | hook | válido | — | no | cualquiera | `--files` / `--files-from` / `--fast*` | manda el flag; el fichero se ignora, exista o no |
+| sí | hook | válido | — | no | ausente | cualquiera | se ejecuta según los flags |
+| sí | hook | válido | ausente / vacía | no | — | — | evento de `hook_event_name` (o `stop`) |
+| sí | hook | válido | dada | no | — | — | gana `--hook-event` |
+
+`--files=` vacío no define conjunto: el fichero del evento sigue aplicando.
+
+## Cobertura
+
+| Fila | Test |
+|---|---|
+| Tabla A completa | `AgentHookInputTest` |
+| Tabla B, con lector espía (lecturas de stdin) y ficheros reales | `ResolvesHookInputTest` |
+| Evento de stdin frente a `--hook-event` | `ResolvesHookEventFlagTest` (`hookInputCases`) |
+| Los tres comandos de extremo a extremo; el log de argumentos del job dice qué recibió y si corrió | `HookInputOptionTest` |
+| Fichero fuera de `paths`, directorio hermano con el mismo prefijo, fichero inexistente | `HookInputOptionTest::a_file_no_job_checks_ends_the_run_in_silence` |
+| Coma en el nombre | `HookInputOptionTest::a_comma_in_the_file_name_is_not_a_separator`, `ResolvesHookInputTest::the_file_of_the_event_becomes_the_input_set` |
+| Tubería real contra el binario | `OutputFormatsReleaseTest::hook_input_reads_the_agent_event_from_a_real_pipe` |
+
+Mutaciones comprobadas a mano al implementar (cada una pone ≥ 1 test en rojo): leer stdin
+siempre; ignorar `silent` en `flow`, en `flows` y en `job`; partir el fichero por comas; no
+comprobar que existe; dejar que el evento gane a los flags; no usar el fichero del evento en
+`flow`, en `flows` y en `job`; quitar la guarda del Stop; `stop_hook_active` con `==`; aceptar un
+formato no-hook; ignorar el evento de stdin.
+
+Límite conocido, ajeno a esta opción: los jobs unen sus rutas con espacios sin escapar, así que
+un fichero con espacios en el nombre se parte al llegar al shell — igual que con `--files`.
