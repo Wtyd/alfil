@@ -6,9 +6,13 @@ namespace Wtyd\Alfil\App\Commands\Concerns;
 
 use ReflectionClass;
 use ReflectionException;
+use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;
+use Symfony\Component\Console\Input\ArgvInput;
 
 /**
- * Validates that no unknown CLI options appear before the POSIX `--` separator.
+ * Validates that no unknown CLI options appear before the POSIX `--` separator,
+ * and that what is there binds to the command at all: a flag given a value or
+ * an argument too many is refused instead of silently cutting the line short.
  *
  * `JobCommand` keeps `ignoreValidationErrors()` enabled so that tokens after
  * `--` (passthrough to the underlying QA tool) survive Symfony's input
@@ -85,7 +89,7 @@ trait ValidatesUnknownOptionsBeforeDashDash
         $unknown = array_values(array_unique($unknown));
 
         if (empty($unknown)) {
-            return true;
+            return $this->assertInputBindsBeforeDashDash($args);
         }
 
         foreach ($unknown as $opt) {
@@ -93,6 +97,34 @@ trait ValidatesUnknownOptionsBeforeDashDash
         }
 
         return false;
+    }
+
+    /**
+     * Bind the tokens before `--` to the command's definition again, this time
+     * listening to Symfony. With validation errors ignored, the real binding
+     * stops at the first token it cannot place — a flag given a value
+     * (`--dry-run=1`), an argument the command has no slot for — and returns
+     * as if nothing had happened: that token and every option typed after it
+     * are never read, so the command would run on half a command line.
+     *
+     * @param string[] $args tokens before `--`, without the command name
+     */
+    private function assertInputBindsBeforeDashDash(array $args): bool
+    {
+        $tokens = $this->getInputTokens();
+        if (empty($tokens)) {
+            return true;
+        }
+
+        try {
+            // ArgvInput drops its first element (the binary name).
+            (new ArgvInput(array_merge(['', (string) $tokens[0]], $args)))->bind($this->getDefinition());
+        } catch (ConsoleException $e) {
+            $this->error($e->getMessage());
+            return false;
+        }
+
+        return true;
     }
 
     /**

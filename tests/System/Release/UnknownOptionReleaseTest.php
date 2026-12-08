@@ -106,4 +106,43 @@ class UnknownOptionReleaseTest extends ReleaseTestCase
         $this->assertEquals(0, $exitCode);
         $this->assertStringContainsString('--tool-flag', $this->getActualOutput());
     }
+
+    /**
+     * 4.1 — a flag given a value, or an argument too many, makes Symfony stop
+     * binding the command line. The binary used to carry on with what had been
+     * read: `--dry-run=1` at the end of the line ran the flow for real. The job
+     * leaves a marker, so "refused" is told apart from "ran anyway".
+     *
+     * @test
+     * @dataProvider linesThatDoNotBind
+     */
+    public function a_command_line_that_does_not_bind_is_refused_without_running(string $line, string $expectedError): void
+    {
+        $marker = self::TESTS_PATH . '/job-ran.marker';
+        $this->configurationFileBuilder
+            ->setV3Jobs(['echo_job' => ['type' => 'custom', 'script' => "touch $marker"]]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $output = [];
+        exec("$this->alfil " . str_replace('{config}', "--config=$this->configPath", $line) . ' 2>&1', $output, $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString($expectedError, implode("\n", $output));
+        $this->assertFileDoesNotExist($marker, 'no job may run on a command line that was not understood');
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function linesThatDoNotBind(): array
+    {
+        return [
+            'flow · flag with a value, last'   => ['flow qa {config} --dry-run=1', '"--dry-run" option does not accept a value.'],
+            'flow · flag with a value, first'  => ['flow qa --fail-fast=1 {config}', '"--fail-fast" option does not accept a value.'],
+            'flows · flag with a value, last'  => ['flows qa {config} --dry-run=1', '"--dry-run" option does not accept a value.'],
+            'job · flag with a value, last'    => ['job echo_job {config} --dry-run=1', '"--dry-run" option does not accept a value.'],
+            'flow · argument too many'         => ['flow qa {config} extra', 'Too many arguments'],
+            'job · argument too many'          => ['job echo_job {config} extra', 'Too many arguments'],
+        ];
+    }
 }

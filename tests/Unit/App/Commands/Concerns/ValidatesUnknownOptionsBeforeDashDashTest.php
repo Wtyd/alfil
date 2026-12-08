@@ -167,17 +167,107 @@ class ValidatesUnknownOptionsBeforeDashDashTest extends UnitTestCase
     }
 
     /**
-     * Adversarial — positional args (no leading `-`) are not validated by the
-     * concern. They are the host command's responsibility (e.g. the job name).
+     * An argument the command has no place for used to pass ("positional args
+     * are the host command's responsibility"), but no host command looked at
+     * it: Symfony stopped binding there and every option typed after it was
+     * dropped without a word.
      *
      * @test
      */
-    public function positional_arguments_are_not_validated(): void
+    public function an_argument_the_command_has_no_place_for_is_refused(): void
     {
-        $double = new ValidatesUnknownOptionsBeforeDashDashCommandDouble();
+        $double = new ValidatesUnknownOptionsBeforeDashDashCommandDouble(['config' => null]);
 
-        $this->assertTrue($double->call(array_merge(self::BIN, ['extra_positional'])));
+        $this->assertFalse($double->call(array_merge(self::BIN, ['extra_positional', '--config=/tmp/x.php'])));
+        $this->assertCount(1, $double->errLines);
+        $this->assertStringStartsWith('Too many arguments', $double->errLines[0]);
+    }
+
+    /**
+     * @test
+     * @dataProvider linesThatDoNotBind
+     *
+     * Everything Symfony cannot bind before `--` is refused with Symfony's own
+     * message — whatever the position of the token, because what comes after
+     * it is exactly what used to get lost.
+     *
+     * @param string[] $args
+     */
+    public function a_line_that_does_not_bind_is_refused(array $args, string $expectedError, bool $variadic = false): void
+    {
+        $double = new ValidatesUnknownOptionsBeforeDashDashCommandDouble(
+            ['config' => null, 'format' => null],
+            ['dry-run', 'fail-fast'],
+            $variadic
+        );
+
+        $this->assertFalse($double->call(array_merge(self::BIN, $args)));
+        $this->assertSame([$expectedError], $double->errLines);
+    }
+
+    /**
+     * @return array<string, array{0: string[], 1: string, 2?: bool}>
+     */
+    public function linesThatDoNotBind(): array
+    {
+        $noValue = 'The "--dry-run" option does not accept a value.';
+        $tooMany = 'Too many arguments to "job" command, expected arguments "name".';
+
+        return [
+            'flag=1 · alone'                => [['--dry-run=1'], $noValue],
+            'flag=1 · first'                => [['--dry-run=1', '--config=x.php', '--format=json'], $noValue],
+            'flag=1 · middle'               => [['--config=x.php', '--dry-run=1', '--format=json'], $noValue],
+            'flag=1 · last'                 => [['--config=x.php', '--format=json', '--dry-run=1'], $noValue],
+            'flag=true'                     => [['--dry-run=true'], $noValue],
+            'flag=0'                        => [['--dry-run=0'], $noValue],
+            'flag= (empty value)'           => [['--dry-run='], $noValue],
+            'flag=1 with a variadic argument' => [['other', '--dry-run=1'], $noValue, true],
+            'second flag is the offender'   => [['--dry-run', '--fail-fast=1'], 'The "--fail-fast" option does not accept a value.'],
+            'only the first is reported'    => [['--dry-run=1', '--fail-fast=1'], $noValue],
+            'extra argument · first'        => [['extra', '--config=x.php'], $tooMany],
+            'extra argument · last'         => [['--config=x.php', 'extra'], $tooMany],
+            'flag followed by a value'      => [['--dry-run', '1', '--config=x.php'], $tooMany],
+            'flag=1 before the separator'   => [['--dry-run=1', '--', '--anything'], $noValue],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider linesThatBind
+     *
+     * @param string[] $args
+     */
+    public function a_line_that_binds_passes(array $args, bool $variadic = false): void
+    {
+        $double = new ValidatesUnknownOptionsBeforeDashDashCommandDouble(
+            ['config' => null, 'format' => null],
+            ['dry-run', 'fail-fast'],
+            $variadic
+        );
+
+        $this->assertTrue($double->call(array_merge(self::BIN, $args)));
         $this->assertSame([], $double->errLines);
+    }
+
+    /**
+     * @return array<string, array{0: string[], 1?: bool}>
+     */
+    public function linesThatBind(): array
+    {
+        return [
+            'nothing'                               => [[]],
+            'flag'                                  => [['--dry-run']],
+            'two flags'                             => [['--dry-run', '--fail-fast']],
+            'value option with ='                   => [['--config=x.php']],
+            'value option, value as next token'     => [['--config', 'x.php']],
+            'value option with an empty value'      => [['--format=']],
+            'value option with no value, then flag' => [['--format', '--dry-run']],
+            'value that looks like a flag value'    => [['--config=--dry-run=1']],
+            'several names on a variadic argument'  => [['other', 'third', '--dry-run'], true],
+            // After `--` nothing is ours: a flag with a value there is the tool's business.
+            'flag=1 after the separator'            => [['--config=x.php', '--', '--dry-run=1', 'extra']],
+            'extra argument after the separator'    => [['--', 'extra', 'more']],
+        ];
     }
 
     /** @test */

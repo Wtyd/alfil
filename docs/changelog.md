@@ -12,6 +12,10 @@ All notable changes to this project are documented here.
 
 **`--hook-input` reads the hook event, so the hook line needs no shell.** An agent pipes the event of the hook to the command as JSON, and using it meant writing shell inside `settings.json` — a `grep` for `stop_hook_active` in front of a stop hook, a `grep | sed` to dig the edited file out for `--files`. With `--format=agent-hook --hook-input` Alfil reads it itself. A stop hook becomes `alfil flow qa --fast-dirty --format=agent-hook --hook-input`: it blocks once, and when the agent comes back already continuing from that block (`stop_hook_active`) it runs nothing and lets the turn end. A PostToolUse hook on Edit and Write becomes `alfil job phpcs_src --format=agent-hook --hook-input`: the job checks the file that was just edited, says nothing when the file is outside its `paths`, and answers in the shape of the event without `--hook-event`. What is typed wins over what the agent sends — an explicit `--files`, `--fast*` or `--hook-event` is never overridden — and stdin is read only when the option is given. See [AI Agent Hooks](how-to/ai-hooks.md#what-hook-input-reads).
 
+### Fixed
+
+- **A flag given a value, or an argument too many, cut the command line short without a word.** `flow`, `flows` and `job` stopped reading at the first token they could not place and ran with whatever came before it. `alfil flow qa --dry-run=1` executed the flow for real; `alfil flow qa --fail-fast=true --format=json --config=ci.php` lost `--format` and `--config` as well, and looked for the default configuration file instead. Both are now invocation errors (`The "--dry-run" option does not accept a value.`, `Too many arguments to "flow" command…`) with exit `1`, before any job runs. In `job`, what follows `--` is still passed to the tool untouched.
+
 ## [4.0]
 
 ### Changed
