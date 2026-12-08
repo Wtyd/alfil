@@ -143,7 +143,7 @@ class FlowRunner
             $this->persistHistory($result, $plan->getOptions()->getHistorySize(), $request->saveHistory, $request->dryRun, $startedAt);
 
             if ($request->monitor) {
-                $this->renderer->renderMonitorReport($result, $output);
+                $this->renderer->renderMonitorReport($result, $renderOptions, $output);
             }
 
             return OutputFormats::exitCodeFor($renderOptions->format, $result->isSuccess());

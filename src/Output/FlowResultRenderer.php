@@ -587,15 +587,24 @@ class FlowResultRenderer
     /**
      * Render the thread monitor report (only invoked when `--monitor` is set).
      *
+     * Under a format whose stdout is a single parseable document the report
+     * goes to stderr: written after the payload it left `--format=json
+     * --monitor` with a stdout no parser accepts. A stream with no error side
+     * keeps receiving it, as the warnings do.
+     *
      * @param OutputInterface $output
      */
-    public function renderMonitorReport(FlowResult $result, OutputInterface $output): void
+    public function renderMonitorReport(FlowResult $result, RenderOptions $options, OutputInterface $output): void
     {
         $peak = $result->getPeakEstimatedThreads();
         $budget = $result->getThreadBudget();
 
         if ($peak === 0 && $budget === 0) {
             return;
+        }
+
+        if (OutputFormats::hasCleanStdout($options->format)) {
+            $output = $this->resolveErrorStream($output) ?? $output;
         }
 
         $output->writeln('');

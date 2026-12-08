@@ -15,6 +15,7 @@ All notable changes to this project are documented here.
 ### Fixed
 
 - **A flag given a value, or an argument too many, cut the command line short without a word.** `flow`, `flows` and `job` stopped reading at the first token they could not place and ran with whatever came before it. `alfil flow qa --dry-run=1` executed the flow for real; `alfil flow qa --fail-fast=true --format=json --config=ci.php` lost `--format` and `--config` as well, and looked for the default configuration file instead. Both are now invocation errors (`The "--dry-run" option does not accept a value.`, `Too many arguments to "flow" command…`) with exit `1`, before any job runs. In `job`, what follows `--` is still passed to the tool untouched.
+- **`--monitor` broke the payload of every structured format.** The `Thread monitor: peak ~N threads (budget: M)` line was written to stdout after the payload, so `--format=json --monitor` (and `junit`, `sarif`, `codeclimate`, `agent-hook`) produced a stdout no parser accepted. Under those formats the report now goes to stderr, like the other advisories; in text output it stays where it was.
 
 ## [4.0]
 

@@ -199,7 +199,12 @@ class FlowRunnerTest extends UnitTestCase
         $executor->method('execute')->willReturn($this->successfulResult());
 
         $renderer = $this->createMock(FlowResultRenderer::class);
-        $renderer->expects($this->once())->method('renderMonitorReport');
+        // The render options carry the format, which decides the channel of the
+        // report: a runner that did not hand them over would put it on stdout.
+        $renderOptions = $this->renderOpts();
+        $renderer->expects($this->once())
+            ->method('renderMonitorReport')
+            ->with($this->anything(), $this->identicalTo($renderOptions), $this->anything());
 
         $runner = new FlowRunner(
             $parser,
@@ -214,7 +219,7 @@ class FlowRunnerTest extends UnitTestCase
         $runner->run(
             $this->req(['flowName' => 'qa', 'monitor' => true]),
             new RoutingBufferedOutput(),
-            $this->renderOpts()
+            $renderOptions
         );
     }
 

@@ -252,6 +252,58 @@ class FlowReleaseTest extends ReleaseTestCase
         $this->assertStringContainsString('Thread monitor', $this->getActualOutput());
     }
 
+    /**
+     * 4.1 — under a format whose stdout is one parseable document, the monitor
+     * report goes to stderr. It used to be appended to stdout after the payload,
+     * and `--format=json --monitor` no longer parsed. Measured on the real
+     * streams of the binary, which is the only place they are two.
+     *
+     * @test
+     * @dataProvider commandsWithAPayloadOnStdout
+     */
+    public function monitor_report_leaves_the_stdout_payload_parseable(string $command, string $format): void
+    {
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['fail-fast' => false, 'processes' => 2])
+            ->setV3Flows(['qa' => ['jobs' => ['job_a', 'job_b']]])
+            ->setV3Jobs([
+                'job_a' => ['type' => 'custom', 'script' => 'true'],
+                'job_b' => ['type' => 'custom', 'script' => 'true'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $stderrFile = (string) tempnam(sys_get_temp_dir(), 'alfil-monitor-');
+
+        try {
+            $stdout = [];
+            exec("$this->alfil $command qa --format=$format --monitor --config=$this->configPath 2> $stderrFile", $stdout, $exitCode);
+            $payload = implode("\n", $stdout);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertStringNotContainsString('Thread monitor', $payload);
+            $this->assertStringContainsString('Thread monitor: peak', (string) file_get_contents($stderrFile));
+            if ($format === 'junit') {
+                $this->assertNotFalse(@simplexml_load_string($payload), 'stdout must be well-formed XML');
+            } else {
+                $this->assertIsArray(json_decode($payload, true), 'stdout must be a single JSON document');
+            }
+        } finally {
+            @unlink($stderrFile);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function commandsWithAPayloadOnStdout(): array
+    {
+        return [
+            'flow · json'   => ['flow', 'json'],
+            'flow · junit'  => ['flow', 'junit'],
+            'flow · sarif'  => ['flow', 'sarif'],
+            'flows · json'  => ['flows', 'json'],
+        ];
+    }
+
     /** @test */
     public function it_applies_processes_override()
     {

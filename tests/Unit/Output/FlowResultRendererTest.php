@@ -389,6 +389,67 @@ class FlowResultRendererTest extends UnitTestCase
         $this->assertFalse($this->decoratedAfterApplyFormat(true));
     }
 
+    // ---- monitor report: never on a stdout that carries a payload ----
+
+    /**
+     * @test
+     * @dataProvider monitorReportChannels
+     *
+     * `--monitor` asks for a line of text. Under a format whose stdout is one
+     * parseable document that line goes to stderr: appended after the payload
+     * it turned `--format=json --monitor` into something no parser accepts.
+     */
+    public function monitor_report_keeps_out_of_a_stdout_that_carries_a_payload(string $format, bool $onStdout): void
+    {
+        $stderr = new BufferedOutput();
+        $stdout = $this->consoleOutputWithErrorStream($stderr);
+
+        (new FlowResultRenderer(new Container()))->renderMonitorReport(
+            new FlowResult('qa', [], '1s', 3, 8),
+            new RenderOptions($format, null, true, true, false, []),
+            $stdout
+        );
+
+        $report = "\nThread monitor: peak ~3 threads (budget: 8)\n";
+        $this->assertSame($onStdout ? $report : '', $stdout->fetch());
+        $this->assertSame($onStdout ? '' : $report, $stderr->fetch());
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: bool}>
+     */
+    public function monitorReportChannels(): array
+    {
+        return [
+            'no format (text)'            => ['', true],
+            'text'                        => ['text', true],
+            'unknown format (falls back to text)' => ['csv', true],
+            'json'                        => ['json', false],
+            'junit'                       => ['junit', false],
+            'sarif'                       => ['sarif', false],
+            'codeclimate'                 => ['codeclimate', false],
+            'agent-hook'                  => ['agent-hook', false],
+            'claude-code'                 => ['claude-code', false],
+        ];
+    }
+
+    /**
+     * @test A stream with no error side (a plain buffer) still gets the report:
+     *       dropping it would lose what `--monitor` asked for.
+     */
+    public function monitor_report_stays_on_a_stream_that_has_no_error_side(): void
+    {
+        $output = new BufferedOutput();
+
+        (new FlowResultRenderer(new Container()))->renderMonitorReport(
+            new FlowResult('qa', [], '1s', 3, 8),
+            new RenderOptions('json', null, true, true, false, []),
+            $output
+        );
+
+        $this->assertStringContainsString('Thread monitor: peak ~3 threads (budget: 8)', $output->fetch());
+    }
+
     // ---- renderFormattedResult dispatch ----
 
     private function successResult(): FlowResult
