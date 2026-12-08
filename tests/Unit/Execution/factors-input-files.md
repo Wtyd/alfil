@@ -115,3 +115,43 @@ comandos × los tres tipos de enlace), `…a_file_reached_through_a_link_inside_
 y `FilesModeReleaseTest::phar_runs_files_mode_with_a_symlink_inside_the_paths` (los dos tiers
 embeben majors distintas de flysystem).
 
+
+## Camino del `$path` del job
+
+La ampliación de arriba resolvió el fichero y el CWD, y dejó sin resolver el tercer operando: el
+`$path` del job. Un path que no estaba escrito «por el camino canónico» no casaba con ningún
+fichero, y el job se saltaba con exit 0 en todos los modos que filtran ficheros mientras el modo
+completo analizaba ese mismo directorio. Con un path que es un symlink a un directorio fue además
+una regresión de la 4.1: en 4.0 `link/Foo.php` casaba con `link` como cadena, y al canonizar solo
+el fichero dejó de hacerlo.
+
+Invariante: `fileIsInPaths` depende del directorio (o fichero) al que apunta `$path`, no de cómo
+esté escrito.
+
+| Factor | Clases de equivalencia | Valores |
+|---|---|---|
+| Camino de `$path` | directo, con `./`, con `/` final, con `..`, absoluto, absoluto por symlink al proyecto, symlink a un directorio (relativo y absoluto), fichero, fichero absoluto, symlink a un fichero, raíz del proyecto (`.`, absoluta, por symlink), otro directorio (directo, absoluto, por symlink), otro fichero, proyecto hermano con el mismo prefijo, no existe | `src`, `./src`, `src/`, `tests/../src`, `/proj/src`, `/link/src`, `src-link`, `/proj/src-link`, `src/Foo.php`, `/proj/src/Foo.php`, `foo-link.php`, `.`, `/proj`, `/link`, `tests`, `/proj/tests`, `tests-link`, `tests/Bar.php`, `/proj-other/src`, `ghost` |
+| Camino del CWD | físico, lógico (symlink) | `/proj`, `/link` |
+| Camino de `$file` | relativo, absoluto, a través del symlink del path | `src/Foo.php`, `/proj/src/Foo.php`, `src-link/Foo.php` |
+
+| # | `$path` | Esperado | Estado pre-fix (binario) |
+|---|---|---|---|
+| 21 | `./src`, `src/`, `tests/../src` | `true` | OK (lo normalizaba flysystem) |
+| 22 | absoluto, absoluto por symlink al proyecto | `true` | **FAIL** (también en 4.0) |
+| 23 | symlink a un directorio, fichero nombrado por el enlace | `true` | **FAIL — regresión 4.1** |
+| 24 | symlink a un directorio, fichero por su nombre real o absoluto | `true` | **FAIL** (también en 4.0) |
+| 25 | fichero absoluto, symlink a un fichero | `true` | **FAIL** |
+| 26 | raíz del proyecto absoluta o por symlink | `true` | **FAIL** |
+| 27 | otro directorio / otro fichero, en cualquiera de las grafías | `false` | OK |
+| 28 | proyecto hermano con el mismo prefijo | `false` | OK |
+| 29 | no existe | `false` | OK |
+
+Fix: `fileIsInPaths()` pasa también `$path` por `normaliseToCwdRelative()`, que devuelve `.`
+cuando el nombre canónico es el propio CWD. Al job le sigue llegando el fichero como se escribió,
+y en modo completo el path como está en la configuración.
+
+Cobertura: `ExecutionContextTest::fileIsInPaths_matches_a_job_path_whatever_route_names_it`
+(22 filas sobre un directorio real; el colaborador solo responde «dentro» para el par canónico),
+`FilesCanonicalPathTest::a_job_path_is_matched_whatever_route_names_it` y
+`…a_roundabout_job_path_still_leaves_other_files_out` (con el `FileUtils` real) y
+`FilesModeReleaseTest::phar_matches_a_job_path_named_by_a_roundabout_route`.

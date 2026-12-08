@@ -76,7 +76,7 @@ class FilesCanonicalPathTest extends SystemTestCase
     protected function tearDown(): void
     {
         @unlink($this->link);
-        foreach (['src/linked-dir', 'src/linked-file.php', 'src/broken-link'] as $inside) {
+        foreach (['src/linked-dir', 'src/linked-file.php', 'src/broken-link', 'src-link'] as $inside) {
             @unlink($this->root . '/' . $inside);
         }
 
@@ -247,6 +247,91 @@ class FilesCanonicalPathTest extends SystemTestCase
             ->notContainsStringInOutput('Unable to list contents');
 
         $this->assertFileDoesNotExist($this->logPath);
+    }
+
+    /**
+     * Rewrite the configuration with the job's `paths` spelled another way.
+     */
+    private function jobPathIs(string $path): void
+    {
+        $this->configurationFileBuilder
+            ->setV3Jobs([
+                'lint_src' => [
+                    'type'        => 'custom',
+                    'script'      => 'sh ' . self::TESTS_PATH . '/lint.sh',
+                    'paths'       => [$path],
+                    'accelerable' => true,
+                ],
+            ])
+            ->buildInFileSystem();
+    }
+
+    /**
+     * @test
+     * @dataProvider jobPathsAndRoutesInside
+     *
+     * The other side of the comparison: the job's own path. Written absolute,
+     * or as a symlink to the directory, it never matched a file — the file was
+     * reduced to its canonical name and the path was not — and the job was
+     * skipped with exit 0 although the full run checked that very directory.
+     */
+    public function a_job_path_is_matched_whatever_route_names_it(string $jobPath, string $route): void
+    {
+        symlink($this->root . '/src', $this->root . '/src-link');
+        $this->jobPathIs($this->fill($jobPath));
+        $file = $this->fill($route);
+
+        $this->artisan("job lint_src --files=$file --config=$this->configPath")
+            ->assertExitCode(1)
+            ->notContainsStringInOutput('no input files match its paths');
+
+        $this->assertSame([$file], $this->jobArguments());
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function jobPathsAndRoutesInside(): array
+    {
+        return [
+            // job path as written,                              file as named
+            'relative (control)'                              => ['{rel}/src', '{rel}/src/Ok.php'],
+            'leading dot'                                     => ['./{rel}/src', '{rel}/src/Ok.php'],
+            'trailing slash'                                  => ['{rel}/src/', '{rel}/src/Ok.php'],
+            'absolute · relative file'                        => ['{root}/src', '{rel}/src/Ok.php'],
+            'absolute · absolute file'                        => ['{root}/src', '{root}/src/Ok.php'],
+            'absolute through the project symlink'            => ['{link}/src', '{rel}/src/Ok.php'],
+            'symlink to the directory · file under the link'  => ['{rel}/src-link', '{rel}/src-link/Ok.php'],
+            'symlink to the directory · file by its real name' => ['{rel}/src-link', '{rel}/src/Ok.php'],
+            'symlink to the directory · absolute file'        => ['{rel}/src-link', '{root}/src/Ok.php'],
+            'the file itself, absolute'                       => ['{root}/src/Ok.php', '{rel}/src/Ok.php'],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider jobPathsThatDoNotHoldTheFile
+     */
+    public function a_roundabout_job_path_still_leaves_other_files_out(string $jobPath): void
+    {
+        symlink($this->root . '/src', $this->root . '/src-link');
+        $this->jobPathIs($this->fill($jobPath));
+
+        $this->artisan('job lint_src --files=' . self::TESTS_PATH . "/docs/readme.md --config=$this->configPath")
+            ->assertExitCode(0);
+
+        $this->assertFileDoesNotExist($this->logPath);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function jobPathsThatDoNotHoldTheFile(): array
+    {
+        return [
+            'absolute'                 => ['{root}/src'],
+            'symlink to the directory' => ['{rel}/src-link'],
+        ];
     }
 
     /** @test The manifest of `--files-from` goes through the same matcher. */

@@ -754,6 +754,106 @@ class ExecutionContextTest extends UnitTestCase
         ];
     }
 
+    /**
+     * @test
+     * @dataProvider roundaboutJobPathsCases
+     *
+     * The other side of the comparison. A job's path can be named in more than
+     * one way too — absolute, with a trailing slash, as a symlink to the
+     * directory — and the file was only resolved against the working
+     * directory: a path that was not written the canonical way never matched,
+     * and the job was skipped in every mode that filters files.
+     *
+     * The collaborator answers "inside" only for the canonical pair
+     * (`src`, `src/Foo.php`) or the project root, so a match proves that both
+     * names were reduced.
+     */
+    function fileIsInPaths_matches_a_job_path_whatever_route_names_it(
+        string $jobPath,
+        string $cwd,
+        bool $matches
+    ): void {
+        $project = (string) realpath(sys_get_temp_dir()) . '/alfil-jobpath-' . getmypid();
+        $link = $project . '-link';
+        $sibling = $project . '-other';
+        foreach (["$project/src", "$project/tests", "$sibling/src"] as $dir) {
+            mkdir($dir, 0777, true);
+        }
+        file_put_contents("$project/src/Foo.php", '<?php');
+        file_put_contents("$project/tests/Bar.php", '<?php');
+        symlink($project, $link);
+        symlink("$project/src", "$project/src-link");
+        symlink("$project/tests", "$project/tests-link");
+        symlink("$project/src/Foo.php", "$project/foo-link.php");
+        $fill = static fn(string $path): string => str_replace(
+            ['{project}', '{link}', '{sibling}'],
+            [$project, $link, $sibling],
+            $path
+        );
+        $previousCwd = (string) getcwd();
+
+        try {
+            // `is_file()` on a job path is resolved by the process, as in a real run.
+            chdir($project);
+            $fileUtils = $this->createMock(FileUtilsInterface::class);
+            $fileUtils->method('getModifiedFiles')->willReturn(['src/Foo.php']);
+            $fileUtils->method('isSameFile')->willReturnCallback(
+                static fn(string $one, string $other): bool => $one === $other
+            );
+            $fileUtils->method('directoryContainsFile')->willReturnCallback(
+                static fn(string $directory, string $file): bool
+                    => in_array($directory, ['src', '.'], true) && $file === 'src/Foo.php'
+            );
+
+            $context = ExecutionContext::forFastMode($fileUtils)->withCwd($fill($cwd));
+
+            $this->assertSame($matches ? ['src/Foo.php'] : [], $context->filterFilesForPaths([$fill($jobPath)]));
+        } finally {
+            chdir($previousCwd);
+            foreach (["$project/foo-link.php", "$project/tests-link", "$project/src-link", $link] as $symlink) {
+                unlink($symlink);
+            }
+            unlink("$project/src/Foo.php");
+            unlink("$project/tests/Bar.php");
+            foreach (["$project/src", "$project/tests", $project, "$sibling/src", $sibling] as $dir) {
+                rmdir($dir);
+            }
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: bool}>
+     */
+    public function roundaboutJobPathsCases(): array
+    {
+        return [
+            // job path as written,                              working directory, contains src/Foo.php?
+            'plain (control)'                                 => ['src', '{project}', true],
+            'leading dot'                                     => ['./src', '{project}', true],
+            'trailing slash'                                  => ['src/', '{project}', true],
+            'dot-dot'                                         => ['tests/../src', '{project}', true],
+            'absolute'                                        => ['{project}/src', '{project}', true],
+            'absolute, through a symlink to the project'      => ['{link}/src', '{project}', true],
+            'absolute, working directory is the symlink'      => ['{project}/src', '{link}', true],
+            'a symlink to the directory'                      => ['src-link', '{project}', true],
+            'a symlink to the directory, absolute'            => ['{project}/src-link', '{project}', true],
+            'a symlink to the directory, cwd is the symlink'  => ['src-link', '{link}', true],
+            'the file itself (control)'                       => ['src/Foo.php', '{project}', true],
+            'the file itself, absolute'                       => ['{project}/src/Foo.php', '{project}', true],
+            'a symlink to the file'                           => ['foo-link.php', '{project}', true],
+            'the project root, as a dot (control)'            => ['.', '{project}', true],
+            'the project root, absolute'                      => ['{project}', '{project}', true],
+            'the project root, through the symlink'           => ['{link}', '{project}', true],
+            // The same spellings, naming somewhere the file is not.
+            'another directory (control)'                     => ['tests', '{project}', false],
+            'another directory, absolute'                     => ['{project}/tests', '{project}', false],
+            'a symlink to another directory'                  => ['tests-link', '{project}', false],
+            'another file'                                    => ['tests/Bar.php', '{project}', false],
+            'sibling project with the same prefix'            => ['{sibling}/src', '{project}', false],
+            'a path that does not exist'                      => ['ghost', '{project}', false],
+        ];
+    }
+
     /** @test */
     function withCwd_returns_clone_without_mutating_the_original_context()
     {

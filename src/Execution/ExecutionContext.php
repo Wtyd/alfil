@@ -375,6 +375,11 @@ class ExecutionContext
         $normalised = $this->normaliseToCwdRelative($file);
 
         foreach ($paths as $path) {
+            // Both sides under their canonical name: a job path written
+            // absolute, or as a symlink to the directory, is still that
+            // directory.
+            $path = $this->normaliseToCwdRelative($path);
+
             if ($this->fileUtils !== null && is_file($path) && $this->fileUtils->isSameFile($normalised, $path)) {
                 return true;
             }
@@ -409,6 +414,10 @@ class ExecutionContext
         $fileNormalised = str_replace('\\', '/', $canonicalFile);
         if (strncmp($fileNormalised, $cwdNormalised, strlen($cwdNormalised)) === 0) {
             return substr($fileNormalised, strlen($cwdNormalised));
+        }
+        // The working directory itself — a job path, never a file.
+        if (rtrim($fileNormalised, '/') . '/' === $cwdNormalised) {
+            return '.';
         }
         return $file;
     }

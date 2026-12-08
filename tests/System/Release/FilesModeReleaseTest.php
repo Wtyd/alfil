@@ -171,6 +171,68 @@ class FilesModeReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * 4.1 — the job's own path is matched under its canonical name too. A path
+     * written absolute, or as a symlink to the directory, never matched a file:
+     * the job was skipped with exit 0 in every mode that filters files although
+     * the full run checked that very directory. With the symlink this was a
+     * regression of 4.1: 4.0 matched `link/User.php` against `link` as strings.
+     *
+     * @test
+     * @dataProvider roundaboutJobPaths
+     */
+    public function phar_matches_a_job_path_named_by_a_roundabout_route(string $jobPath, string $route): void
+    {
+        $root = (string) realpath(self::TESTS_PATH);
+        $link = "$root/src-link";
+        @unlink($link);
+        symlink("$root/src", $link);
+        $fill = static fn(string $path): string => str_replace(['{rel}', '{root}'], [self::TESTS_PATH, $root], $path);
+
+        $this->configurationFileBuilder->setV3Jobs([
+            'lint_src' => [
+                'type'        => 'custom',
+                'script'      => 'true',
+                'paths'       => [$fill($jobPath)],
+                'accelerable' => true,
+            ],
+        ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        try {
+            $file = $fill($route);
+            $stdout = [];
+            exec("$this->alfil flow qa --files=$file --format=json --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+            $decoded = json_decode(implode("\n", $stdout), true);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertIsArray($decoded);
+            $this->assertSame(
+                ['lint_src', false, null, [$file]],
+                [
+                    $decoded['jobs'][0]['name'],
+                    $decoded['jobs'][0]['skipped'],
+                    $decoded['jobs'][0]['skipReason'],
+                    $decoded['jobs'][0]['paths'],
+                ]
+            );
+        } finally {
+            @unlink($link);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function roundaboutJobPaths(): array
+    {
+        return [
+            'absolute path'                                => ['{root}/src', '{rel}/src/User.php'],
+            'symlink to the directory, file under the link' => ['{rel}/src-link', '{rel}/src-link/User.php'],
+            'symlink to the directory, file by its real name' => ['{rel}/src-link', '{rel}/src/User.php'],
+        ];
+    }
+
+    /**
      * @return array<string, array{0: string}>
      */
     public function linkKinds(): array
