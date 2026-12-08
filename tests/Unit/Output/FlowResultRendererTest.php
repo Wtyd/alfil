@@ -20,6 +20,7 @@ use Wtyd\Alfil\Execution\MemoryBudgetState;
 use Wtyd\Alfil\Execution\TimeBudgetState;
 use Wtyd\Alfil\Output\CI\GitHubActionsDecorator;
 use Wtyd\Alfil\Output\CI\GitLabCIDecorator;
+use Wtyd\Alfil\Output\ClaudeCodeResultFormatter;
 use Wtyd\Alfil\Output\DashboardOutputHandler;
 use Wtyd\Alfil\Output\FlowResultRenderer;
 use Wtyd\Alfil\Output\ProgressOutputHandler;
@@ -553,6 +554,104 @@ class FlowResultRendererTest extends UnitTestCase
         $decoded = json_decode($payload, true);
         $this->assertIsArray($decoded);
         $this->assertSame('qa', $decoded['flow']);
+    }
+
+    // ---- the payload on stdout is data, not console markup ----
+
+    /**
+     * What a tool prints can read like console markup (`<info>`, `<fg=red>`) or
+     * carry an escaped angle bracket (`Foo\<T\>`, a regex `/\<\?php/`). Written
+     * as a console message the first lost its tags and the second its
+     * backslash, which inside a JSON string is an illegal escape: stdout was
+     * no longer the document the formatter built.
+     */
+    private const TOOL_OUTPUT_THAT_READS_LIKE_MARKUP =
+        "<info>verde</info> <error>rojo</error> <fg=red>x</> Foo\\Bar\\<T\\> /\\<\\?php/";
+
+    private function failureWithMarkupInItsOutput(): FlowResult
+    {
+        return new FlowResult('qa', [
+            new JobResult('lint', false, self::TOOL_OUTPUT_THAT_READS_LIKE_MARKUP, '1s', false, null, 'custom', 1, ['src']),
+        ], '1s');
+    }
+
+    private function payloadTheFormatterBuilds(string $format, FlowResult $result): string
+    {
+        if (in_array($format, ['agent-hook', 'claude-code'], true)) {
+            return (new ClaudeCodeResultFormatter())->format($result);
+        }
+
+        return (new FlowResultRenderer(new Container()))->formatterFor($format)->format($result);
+    }
+
+    /**
+     * @test
+     * @dataProvider formatsWithAPayloadOnStdout
+     */
+    public function the_payload_reaches_stdout_exactly_as_the_formatter_built_it(string $format): void
+    {
+        $result = $this->failureWithMarkupInItsOutput();
+        $output = new BufferedOutput();
+
+        (new FlowResultRenderer(new Container()))->renderFormattedResult(
+            $result,
+            null,
+            new RenderOptions($format, null, true, true, false, []),
+            $output
+        );
+
+        $this->assertSame($this->payloadTheFormatterBuilds($format, $result) . "\n", $output->fetch());
+    }
+
+    /**
+     * `-q` silences messages. The payload is what the command was run for: a
+     * quiet `--format=agent-hook` printed nothing and exited 0, so the hook
+     * never blocked.
+     *
+     * @test
+     * @dataProvider formatsWithAPayloadOnStdout
+     */
+    public function the_payload_is_written_on_a_quiet_stream(string $format): void
+    {
+        $result = $this->failureWithMarkupInItsOutput();
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_QUIET);
+
+        (new FlowResultRenderer(new Container()))->renderFormattedResult(
+            $result,
+            null,
+            new RenderOptions($format, null, true, true, false, []),
+            $output
+        );
+
+        $this->assertSame($this->payloadTheFormatterBuilds($format, $result) . "\n", $output->fetch());
+    }
+
+    /** @return array<string, array{0: string}> */
+    public function formatsWithAPayloadOnStdout(): array
+    {
+        return [
+            'agent-hook'  => ['agent-hook'],
+            'claude-code' => ['claude-code'],
+            'json'        => ['json'],
+            'junit'       => ['junit'],
+            'sarif'       => ['sarif'],
+            'codeclimate' => ['codeclimate'],
+        ];
+    }
+
+    /** @test A quiet text run stays quiet: only a payload is exempt. */
+    public function the_text_summary_is_not_written_on_a_quiet_stream(): void
+    {
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_QUIET);
+
+        (new FlowResultRenderer(new Container()))->renderFormattedResult(
+            $this->failureResult(),
+            null,
+            new RenderOptions('text', null, true, true, false, []),
+            $output
+        );
+
+        $this->assertSame('', $output->fetch());
     }
 
     // ---- collectReportTargets: precedencia CLI vs config vs --no-reports ----

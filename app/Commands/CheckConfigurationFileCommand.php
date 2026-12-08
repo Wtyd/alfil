@@ -5,6 +5,7 @@ namespace Wtyd\Alfil\App\Commands;
 use LaravelZero\Framework\Commands\Command;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesDiagnosticFormat;
+use Wtyd\Alfil\App\Commands\Concerns\WritesPayload;
 use Wtyd\Alfil\Configuration\ConfigurationChecker;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Configuration\ConfigurationResult;
@@ -21,6 +22,7 @@ class CheckConfigurationFileCommand extends Command
     use EmitsStderr;
     use RelativizesFilePath;
     use ResolvesDiagnosticFormat;
+    use WritesPayload;
 
     protected $signature = 'conf:check
                             {--config= : Path to configuration file}
@@ -75,7 +77,7 @@ class CheckConfigurationFileCommand extends Command
         }
 
         $result = $this->buildResult($config);
-        $this->output->writeln((new ConfigCheckJsonFormatter())->format($result));
+        $this->writePayload((new ConfigCheckJsonFormatter())->format($result));
 
         return $result->isValid() ? 0 : 1;
     }
@@ -86,7 +88,7 @@ class CheckConfigurationFileCommand extends Command
      */
     private function emitJsonError(string $message): int
     {
-        $this->output->writeln((string) json_encode([
+        $this->writePayload((string) json_encode([
             'version' => 2,
             'valid' => false,
             'errors' => [$message],

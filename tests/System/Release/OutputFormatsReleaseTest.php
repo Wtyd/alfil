@@ -336,6 +336,53 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         $this->assertSame("$root/src/Ok.php", trim((string) file_get_contents($log)));
     }
 
+    /**
+     * 4.1 — stdout carries the payload byte for byte. A job's output can read
+     * like console markup (`<info>`) or carry an escaped bracket (`Foo\<T\>`):
+     * written as a console message it lost the tags and the backslash, and
+     * `…Bar\<T\>…` inside a JSON string is an illegal escape — no parser
+     * accepted stdout, and an agent's hook failed open. `-q` swallowed the
+     * payload altogether, and `-vv` put Box's requirements report before it.
+     *
+     * @test
+     * @dataProvider payloadsAndVerbosity
+     */
+    public function stdout_is_the_payload_whatever_the_job_prints_and_the_verbosity(string $format, string $flag): void
+    {
+        $said = '<info>verde</info> <fg=red>x</> Foo\\Bar\\<T\\> /\\<\\?php/';
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['noisy']]])
+            ->setV3Jobs([
+                'noisy' => ['type' => 'custom', 'script' => "printf '%s\\n' " . escapeshellarg($said) . '; exit 1'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $stdout = [];
+        exec("$this->alfil flow qa --format=$format $flag --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+        $decoded = json_decode(implode("\n", $stdout), true);
+
+        $this->assertIsArray($decoded, "stdout must be one JSON document, got:\n" . implode("\n", $stdout));
+        $this->assertSame(
+            $format === 'json' ? $said : "## noisy\n$said",
+            $format === 'json' ? trim($decoded['jobs'][0]['output']) : $decoded['reason']
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function payloadsAndVerbosity(): array
+    {
+        return [
+            'json'                    => ['json', ''],
+            'agent-hook'              => ['agent-hook', ''],
+            'json, quiet'             => ['json', '-q'],
+            'agent-hook, quiet'       => ['agent-hook', '-q'],
+            'json, very verbose'      => ['json', '-vv'],
+            'agent-hook, debug'       => ['agent-hook', '-vvv'],
+        ];
+    }
+
     /** @test */
     public function codeclimate_format_emits_valid_json_array_to_stdout(): void
     {

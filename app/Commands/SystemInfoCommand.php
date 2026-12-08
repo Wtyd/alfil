@@ -7,6 +7,7 @@ namespace Wtyd\Alfil\App\Commands;
 use LaravelZero\Framework\Commands\Command;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesDiagnosticFormat;
+use Wtyd\Alfil\App\Commands\Concerns\WritesPayload;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Output\Inspection\SystemInfo;
 use Wtyd\Alfil\Output\Inspection\SystemInfoJsonFormatter;
@@ -16,6 +17,7 @@ class SystemInfoCommand extends Command
 {
     use EmitsStderr;
     use ResolvesDiagnosticFormat;
+    use WritesPayload;
 
     protected $signature = 'system:info
                             {--config= : Path to configuration file}
@@ -43,7 +45,7 @@ class SystemInfoCommand extends Command
         $info = new SystemInfo($cpus, $processes);
 
         if ($format === 'json') {
-            $this->output->writeln((new SystemInfoJsonFormatter())->format($info));
+            $this->writePayload((new SystemInfoJsonFormatter())->format($info));
             return 0;
         }
 

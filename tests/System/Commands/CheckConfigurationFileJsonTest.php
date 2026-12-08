@@ -259,6 +259,59 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
 
     /**
      * @test
+     * A job's command is free text. Written as a console message, `\<TODO\>`
+     * lost its backslashes — an illegal escape inside a JSON string — and
+     * `<info>` its tags: stdout was not the document the formatter built.
+     */
+    public function it_keeps_a_command_that_reads_like_console_markup_intact()
+    {
+        $script = "grep -rE '\\<TODO\\>' <info>src</info>";
+        file_put_contents($this->configPath, '<?php return ' . var_export([
+            'flows' => ['qa' => ['jobs' => ['todo']]],
+            'jobs'  => ['todo' => ['type' => 'custom', 'script' => $script]],
+        ], true) . ';');
+
+        $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
+
+        $this->assertSame($script, $payload['jobs'][0]['command']);
+    }
+
+    /** @test The error payload is written the same way: the path is free text too. */
+    public function it_keeps_an_error_message_that_reads_like_console_markup_intact()
+    {
+        $missing = getcwd() . '/' . self::TESTS_PATH . '/<info>no-such</info>.php';
+
+        $payload = $this->runJsonCommand("conf:check --format=json --config=$missing");
+
+        $this->assertSame(["Configuration file not found: $missing"], $payload['errors']);
+    }
+
+    /** @test `-q` silences messages; the payload is what the command was run for. */
+    public function it_writes_the_payload_on_a_quiet_run()
+    {
+        $this->configurationFileBuilder->enableV3Mode()->buildInFileSystem();
+
+        try {
+            $payload = $this->runJsonCommand("conf:check --format=json -q --config=$this->configPath");
+        } finally {
+            $this->forgetQuietVerbosity();
+        }
+
+        $this->assertTrue($payload['valid']);
+    }
+
+    /**
+     * Symfony exports `-q` to the process environment (`SHELL_VERBOSITY`), where
+     * it would silence every command the tests run afterwards.
+     */
+    private function forgetQuietVerbosity(): void
+    {
+        putenv('SHELL_VERBOSITY');
+        unset($_ENV['SHELL_VERBOSITY'], $_SERVER['SHELL_VERBOSITY']);
+    }
+
+    /**
+     * @test
      * BUG-33: a typo in a pest job's `runner` used to pass conf:check without a
      * word while the job silently ran the binary runner. Like every other
      * JobConfiguration validation warning it lands in the top-level

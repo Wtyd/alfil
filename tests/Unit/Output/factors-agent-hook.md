@@ -183,3 +183,26 @@ formato no-hook; ignorar el evento de stdin.
 
 Límite conocido, ajeno a esta opción: los jobs unen sus rutas con espacios sin escapar, así que
 un fichero con espacios en el nombre se parte al llegar al shell — igual que con `--files`.
+
+---
+
+# El payload en stdout es dato, no mensaje de consola
+
+Componentes: `FlowResultRenderer::writePayload()` y el trait `WritesPayload` de `conf:check`,
+`status` y `system:info`.
+
+Invariante: **lo que llega a stdout son los bytes que construyó el formateador**, con cualquier
+verbosidad distinta de `--silent`.
+
+| Factor | Clases de equivalencia | Efecto pre-fix |
+|---|---|---|
+| Texto dentro del payload | plano, etiqueta de estilo (`<info>`, `<fg=red>`, `</>`), etiqueta que no es de estilo (`<b>`), corchete escapado (`\<`, `\>`) | las de estilo desaparecían; `\<` perdía la barra → escape ilegal en JSON |
+| Verbosidad | normal, `-q`, `-v`…`-vvv` | con `-q` no se escribía nada |
+| Formato | `agent-hook`, `claude-code`, `json`, `junit`, `sarif`, `codeclimate`, y el JSON de los tres comandos de diagnóstico | todos por el mismo `writeln()` |
+
+Cobertura: `FlowResultRendererTest::the_payload_reaches_stdout_exactly_as_the_formatter_built_it`,
+`…the_payload_is_written_on_a_quiet_stream` (los seis formatos), `CheckConfigurationFileJsonTest`
+y `StatusCommandJsonTest` (comando y mensaje de error con marcado, `-q`),
+`OutputFormatsReleaseTest::stdout_is_the_payload_whatever_the_job_prints_and_the_verbosity`
+(incluye `-vv`/`-vvv`, que solo el binario puede probar: el informe lo imprimía Box) y
+`ConfCheckJsonReleaseTest::payload_survives_a_command_that_reads_like_console_markup`.

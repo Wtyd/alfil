@@ -111,6 +111,32 @@ class StatusCommandJsonTest extends SystemTestCase
         $this->assertStringContainsString('not supported since 4.0', $payload['error']);
     }
 
+    /** @test The message is free text: tags in it are data, not console markup. */
+    public function it_keeps_an_error_message_that_reads_like_console_markup_intact()
+    {
+        $missing = getcwd() . '/' . self::TESTS_PATH . '/<info>no-such</info>.php';
+
+        $payload = $this->runJsonCommand("status --format=json --config=$missing");
+
+        $this->assertSame(1, $this->lastExit);
+        $this->assertSame("Configuration file not found: $missing", $payload['error']);
+    }
+
+    /** @test `-q` silences messages; the payload is what the command was run for. */
+    public function it_writes_the_payload_on_a_quiet_run()
+    {
+        try {
+            $payload = $this->runJsonCommand("status --format=json -q --config=$this->configPath");
+        } finally {
+            // Symfony exports `-q` to the process environment, where it would
+            // silence every command the tests run afterwards.
+            putenv('SHELL_VERBOSITY');
+            unset($_ENV['SHELL_VERBOSITY'], $_SERVER['SHELL_VERBOSITY']);
+        }
+
+        $this->assertSame(1, $payload['version']);
+    }
+
     /** @test AC-005 — invalid format warns and falls back to text */
     public function invalid_format_falls_back_to_text_output()
     {

@@ -253,9 +253,15 @@ php7.4 tools/composer update        # 'install' no devuelve las dev
   "compression": "GZ",
   "compactors": ["KevinGH\\Box\\Compactor\\Php", "KevinGH\\Box\\Compactor\\Json"],
   "exclude-composer-files": false,
+  "check-requirements": false,
   "exclude-dev-files": false
 }
 ```
+
+`check-requirements: false` deja fuera del `.phar` el «requirements checker» de Box. Con `-vv` o
+`-vvv` escribía su informe en **stdout** antes de que arrancara Alfil, y `--format=json -vv` dejaba
+de ser un JSON. No protegía de nada: su única regla (`php >= 7.4`) es la misma en los dos tiers,
+así que el binario 8.1+ pasaba la comprobación en PHP 7.4 y moría después con un parse error.
 
 Box copia solo los `directories` a un temporal y ejecuta ahí `composer dump-autoload`. **Cualquier
 directorio nuevo con autoload tiene que estar en `directories`**, o el classmap no lo encuentra y

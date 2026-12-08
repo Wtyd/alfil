@@ -173,4 +173,28 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
         // The fallback itself is unchanged: the job still runs the binary.
         $this->assertStringNotContainsString('artisan', $decoded['jobs'][0]['command']);
     }
+
+    /**
+     * 4.1 — the payload is written as data. A job's command is free text:
+     * `grep '\<TODO\>'` lost its backslashes on the way to stdout — an illegal
+     * escape inside a JSON string — and `<info>` its tags.
+     *
+     * @test
+     */
+    public function payload_survives_a_command_that_reads_like_console_markup(): void
+    {
+        $script = "grep -rE '\\<TODO\\>' <info>src</info>";
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => ['todo']]])
+            ->setV3Jobs(['todo' => ['type' => 'custom', 'script' => $script]]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $stdout = [];
+        exec("$this->alfil conf:check --format=json -q --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+        $decoded = json_decode(implode("\n", $stdout), true);
+
+        $this->assertIsArray($decoded, "stdout must be one JSON document, got:\n" . implode("\n", $stdout));
+        $this->assertSame($script, $decoded['jobs'][0]['command']);
+    }
 }

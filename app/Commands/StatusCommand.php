@@ -7,6 +7,7 @@ namespace Wtyd\Alfil\App\Commands;
 use LaravelZero\Framework\Commands\Command;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesDiagnosticFormat;
+use Wtyd\Alfil\App\Commands\Concerns\WritesPayload;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Hooks\HookEventStatus;
 use Wtyd\Alfil\Hooks\HookStatusInspector;
@@ -17,6 +18,7 @@ class StatusCommand extends Command
 {
     use EmitsStderr;
     use ResolvesDiagnosticFormat;
+    use WritesPayload;
 
     protected $signature = 'status
                             {--config= : Path to configuration file}
@@ -49,7 +51,7 @@ class StatusCommand extends Command
         }
 
         if ($format === 'json') {
-            $this->output->writeln((new StatusJsonFormatter())->format($report));
+            $this->writePayload((new StatusJsonFormatter())->format($report));
             return 0;
         }
 
@@ -118,7 +120,7 @@ class StatusCommand extends Command
     private function fail(string $format, string $message): int
     {
         if ($format === 'json') {
-            $this->output->writeln(
+            $this->writePayload(
                 (string) json_encode(['version' => 1, 'error' => $message], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
             );
         } else {

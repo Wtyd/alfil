@@ -289,7 +289,7 @@ class FlowResultRenderer
         if (OutputFormats::isAgentHook($format)) {
             $payload = (new ClaudeCodeResultFormatter($options->hookEvent))->format($result);
             if ($payload !== '') {
-                $output->writeln($payload);
+                $this->writePayload($payload, $output);
             }
             return;
         }
@@ -519,12 +519,29 @@ class FlowResultRenderer
     public function writeStructuredPayload(string $content, RenderOptions $options, OutputInterface $output): void
     {
         if ($options->outputPath === null || $options->outputPath === '') {
-            $output->writeln($content);
+            $this->writePayload($content, $output);
             return;
         }
 
         $this->writeContentToFile($content, $options->outputPath);
         $this->emitReportWrittenNotice($options->outputPath, $output);
+    }
+
+    /**
+     * Put a payload on stdout as the bytes its formatter built.
+     *
+     * Raw, because a payload is data and not a console message: a tool's
+     * output can read like markup (`<info>`, `<fg=red>`) or carry an escaped
+     * bracket (`Foo\<T\>`), and the console formatter would drop the tags and
+     * the backslash — inside a JSON string, an illegal escape. At quiet
+     * verbosity, because `-q` silences messages and the payload is what the
+     * command was run for.
+     *
+     * @param OutputInterface $output
+     */
+    private function writePayload(string $payload, OutputInterface $output): void
+    {
+        $output->writeln($payload, OutputInterface::OUTPUT_RAW | OutputInterface::VERBOSITY_QUIET);
     }
 
     /**
