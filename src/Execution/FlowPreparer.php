@@ -366,7 +366,7 @@ class FlowPreparer
                 }
                 return null;
             }
-            return $jobConfig->withPaths($filteredFiles);
+            return $jobConfig->withInputFiles($filteredFiles);
         }
 
         if (empty($filteredFiles)) {
@@ -377,7 +377,7 @@ class FlowPreparer
             return null;
         }
 
-        return $jobConfig->withPaths($filteredFiles);
+        return $jobConfig->withInputFiles($filteredFiles);
     }
 
     /**

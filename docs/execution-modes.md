@@ -183,6 +183,8 @@ alfil flow qa --files-from=/tmp/changed.txt \
 - **`--files-from=PATH`** — manifest with one path per line. Tolerates comments (`#`), blanks, CRLF and UTF-8 BOM. Use it to bypass shell `ARG_MAX` limits.
 - **`--exclude-pattern=glob1,glob2`** — drop matching paths from the input list (post-expansion). Same glob syntax as hook config (`*`, `**`, `?`).
 
+Every file reaches the tool as one argument, whatever its name carries — a space, a quote, a `$`. This holds for the files of `--fast`, `--fast-branch` and `--fast-dirty` too. A job's `paths` in the configuration file is different: it is passed to the shell as you wrote it, so a glob there still expands.
+
 `--files` and `--files-from` are mutually exclusive. Combining files mode with `--fast`, `--fast-branch` or `--fast-dirty` is rejected with a precise error (`--files and --fast-dirty are mutually exclusive`) and exits 1. `conf:check` rejects `files` / `files-from` declared in `flow.options` or in a job — they are CLI-only by design (volatile per invocation).
 
 When files mode is active, JSON v2 sets `executionMode: "files"` and adds a root `inputFiles` block plus a per-job `inputFiles` slice on accelerable jobs. See [How-To: --files / --files-from](how-to/files-flag.md) for the full reference and [Output formats: Input files block](how-to/output-formats.md#input-files-block) for the JSON shape.

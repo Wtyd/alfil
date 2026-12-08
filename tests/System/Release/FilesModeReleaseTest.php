@@ -233,6 +233,72 @@ class FilesModeReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * 4.1 — the name of a file of the run enters the job's command line as one
+     * quoted argument. It used to go in as it came: a file called
+     * `q$(touch x).php` ran `touch x`, and one with a space or a parenthesis
+     * broke the command. The job logs its arguments; the witness is what an
+     * executed name would leave behind.
+     *
+     * @test
+     * @dataProvider hostileFileNames
+     */
+    public function phar_hands_a_hostile_file_name_to_the_tool_as_one_argument(string $name): void
+    {
+        $root = (string) realpath(self::TESTS_PATH);
+        $log = "$root/job-args.log";
+        $witness = getcwd() . '/alfil-release-file-name-witness';
+        $file = self::TESTS_PATH . '/src/' . str_replace('{witness}', basename($witness), $name);
+        file_put_contents($file, '<?php');
+        file_put_contents("$root/lint.sh", "for arg in \"\$@\"; do printf '%s\\n' \"\$arg\" >> $log; done\n");
+        $this->configurationFileBuilder->setV3Jobs([
+            'lint_src' => [
+                'type'        => 'custom',
+                'script'      => 'sh ' . self::TESTS_PATH . '/lint.sh',
+                'paths'       => [self::TESTS_PATH . '/src'],
+                'accelerable' => true,
+            ],
+        ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $output = [];
+
+        try {
+            // As `--files` and as the file of an agent's hook event.
+            exec(
+                "$this->alfil job lint_src --files=" . escapeshellarg($file) . " --config=$this->configPath 2>&1",
+                $output,
+                $exitCode
+            );
+            $event = (string) json_encode(['tool_input' => ['file_path' => getcwd() . "/$file"]]);
+            exec(
+                'echo ' . escapeshellarg($event)
+                    . " | $this->alfil job lint_src --format=agent-hook --hook-input --config=$this->configPath 2>&1",
+                $output,
+                $hookExitCode
+            );
+
+            $this->assertSame([0, 0], [$exitCode, $hookExitCode], implode("\n", $output));
+            $this->assertSame([$file, getcwd() . "/$file"], explode("\n", trim((string) file_get_contents($log))));
+            $this->assertFileDoesNotExist($witness, 'The file name was executed by the shell.');
+        } finally {
+            @unlink($witness);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function hostileFileNames(): array
+    {
+        return [
+            'command substitution' => ['q$(touch {witness}).php'],
+            'semicolons'           => ['a;touch {witness};b.php'],
+            'space and parentheses' => ['Foo (copy).php'],
+            'single quote'         => ["it's.php"],
+        ];
+    }
+
+    /**
      * @return array<string, array{0: string}>
      */
     public function linkKinds(): array

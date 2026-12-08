@@ -54,8 +54,7 @@ class PhpmdJob extends JobAbstract
         $command = $this->getEffectiveExecutable();
 
         // Positional: paths (comma-separated), format, rules
-        $paths = $this->args['paths'] ?? [];
-        $command .= ' ' . (is_array($paths) ? implode(',', $paths) : $paths);
+        $command .= ' ' . implode(',', $this->pathsForCommand());
         $format = $this->useJsonFormat ? 'json' : 'ansi';
         $command .= ' ' . $format;
         $command .= ' ' . ($this->args['rules'] ?? 'cleancode,codesize,design,naming,unusedcode');

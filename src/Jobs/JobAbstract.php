@@ -10,6 +10,7 @@ use Wtyd\Alfil\Configuration\MemoryThreshold;
 use Wtyd\Alfil\Execution\ExecutionContext;
 use Wtyd\Alfil\Execution\JobResult;
 use Wtyd\Alfil\Execution\ThreadCapability;
+use Wtyd\Alfil\Utils\ShellArgument;
 
 /**
  * Base class for all job types. Subclasses declare ARGUMENT_MAP and the base
@@ -31,6 +32,8 @@ use Wtyd\Alfil\Execution\ThreadCapability;
  * @SuppressWarnings(PHPMD.TooManyPublicMethods) Base for every job type: the public surface is the
  *   job contract (build/run + the CLI-override appliers for time/memory/ignore-errors); each is a
  *   distinct capability the scheduler and runner need, not an accidental accretion.
+ * @SuppressWarnings(PHPMD.TooManyFields) One field per job setting read from the configuration
+ *   (executable, args, thresholds, memory, junit, origin of the paths): the job's own state.
  */
 abstract class JobAbstract
 {
@@ -48,6 +51,9 @@ abstract class JobAbstract
     protected bool $ignoreErrorsOnExit;
 
     protected bool $failFast;
+
+    /** Whether `paths` holds the files of the run (quoted in the command) and not the configured paths. */
+    protected bool $pathsAreInputFiles;
 
     protected string $executablePrefix = '';
 
@@ -73,6 +79,7 @@ abstract class JobAbstract
         $this->name = $config->getName();
         $this->type = $config->getType();
         $this->args = $config->getConfig();
+        $this->pathsAreInputFiles = $config->pathsAreInputFiles();
         $this->executable = $this->args['executable-path'] ?? $this->resolveExecutable();
         unset($this->args['executable-path']);
         $this->ignoreErrorsOnExit = (bool) ($this->args['ignore-errors-on-exit'] ?? false);
@@ -219,7 +226,7 @@ abstract class JobAbstract
             }
             $result = $this->buildArgumentPart($key, $this->args[$key], $spec);
             if ($result === null) {
-                $pathsPart = is_array($this->args[$key]) ? implode(' ', $this->args[$key]) : $this->args[$key];
+                $pathsPart = implode(' ', $this->pathsForCommand());
             } else {
                 array_push($parts, ...$result);
             }
@@ -238,6 +245,26 @@ abstract class JobAbstract
         }
 
         return implode(' ', $parts);
+    }
+
+    /**
+     * The job's paths as they enter the command line.
+     *
+     * Paths declared in the configuration file are the user's own text for the
+     * shell (a glob, a variable) and go in as written. The files a run narrows
+     * the job down to come from outside — git, `--files`, an agent's hook
+     * event — and each goes in as one quoted argument: left bare, a name with
+     * `$(…)` or `;` in it was a command the shell executed.
+     *
+     * @return string[]
+     */
+    protected function pathsForCommand(): array
+    {
+        $paths = (array) ($this->args['paths'] ?? []);
+
+        return $this->pathsAreInputFiles
+            ? array_map([ShellArgument::class, 'quote'], $paths)
+            : $paths;
     }
 
     /**

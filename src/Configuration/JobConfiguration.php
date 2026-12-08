@@ -56,6 +56,9 @@ class JobConfiguration
     /** @var array<string, mixed> Tool-specific arguments (everything except 'type') */
     private array $config;
 
+    /** Whether `paths` holds the files of the run instead of what the configuration declares. */
+    private bool $pathsAreInputFiles = false;
+
     /** @param array<string, mixed> $config */
     public function __construct(string $name, string $type, array $config)
     {
@@ -735,6 +738,27 @@ class JobConfiguration
         $newConfig['paths'] = $paths;
 
         return new self($this->name, $this->type, $newConfig);
+    }
+
+    /**
+     * Return a new instance whose paths are the files the run narrowed the
+     * job down to (`--files`, `--fast*`, a hook event). Unlike the paths of
+     * the configuration file, which are the user's own text for the shell,
+     * these names come from outside and enter the command line quoted.
+     *
+     * @param string[] $files
+     */
+    public function withInputFiles(array $files): self
+    {
+        $narrowed = $this->withPaths($files);
+        $narrowed->pathsAreInputFiles = true;
+
+        return $narrowed;
+    }
+
+    public function pathsAreInputFiles(): bool
+    {
+        return $this->pathsAreInputFiles;
     }
 
     public function getName(): string

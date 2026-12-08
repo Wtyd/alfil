@@ -155,3 +155,43 @@ Cobertura: `ExecutionContextTest::fileIsInPaths_matches_a_job_path_whatever_rout
 `FilesCanonicalPathTest::a_job_path_is_matched_whatever_route_names_it` y
 `…a_roundabout_job_path_still_leaves_other_files_out` (con el `FileUtils` real) y
 `FilesModeReleaseTest::phar_matches_a_job_path_named_by_a_roundabout_route`.
+
+## Nombres de fichero con metacaracteres de shell
+
+Los ficheros a los que una ejecución reduce un job los nombra otro: git (`--fast*`), quien escribe
+la lista (`--files`, `--files-from`) o un agente (`--hook-input`). Entraban en la línea de comandos
+del job tal cual: `q$(touch x).php` ejecutaba `touch x`, `Foo (copy).php` era un error de sintaxis
+de `sh` y un nombre con espacio eran dos argumentos.
+
+Invariante: la herramienta recibe cada fichero de la ejecución como **un** argumento, byte a byte,
+y la shell no ejecuta nada más.
+
+Componentes: `ShellArgument::quote()`, `JobAbstract::pathsForCommand()` (y los `buildCommand()` de
+`CustomJob` y `PhpmdJob`), `JobConfiguration::withInputFiles()`, `FlowPreparer`.
+
+| Factor | Clases de equivalencia | Valores |
+|---|---|---|
+| F1 — carácter | solo caracteres planos, vacío, blanco (espacio, tab, salto), sustitución (`$(…)`, `` ` ``), variable, separadores (`;` `&` `\|`), redirección, paréntesis/llaves/corchetes, glob, `~` y `#` iniciales, `!`, comilla doble, barra invertida, comilla simple, no ASCII, todo junto | ver `ShellArgumentTest::hostileNames` |
+| F2 — posición de la comilla simple | inicio, medio, final, solo comillas | `'a`, `it's`, `a'`, `'''` |
+| F3 — origen de los paths | configuración (`paths`), ejecución | `JobConfiguration`, `->withInputFiles()` |
+| F4 — forma del comando | genérica (paths al final, separados por espacio), custom (tras el script), phpmd (un posicional separado por comas) | `PhpcsJob`, `CustomJob`, `PhpmdJob` |
+| F5 — vía de entrada | `--files`, `--files-from`, `--hook-input`, `--fast` | los cuatro |
+
+| F1 | F3 | En el comando |
+|---|---|---|
+| plano | cualquiera | tal cual (el comando generado no cambia) |
+| cualquier otro | ejecución | entre comillas simples; una comilla simple como `'\''` |
+| cualquier otro | configuración | tal cual: es texto del usuario para la shell (glob, variable, sus propias comillas) |
+
+Clase patógena: la comilla simple, que cierra el entrecomillado (`'; touch x; '`), y el nombre que
+combina comilla y sustitución. No se usa `escapeshellarg()`: con un locale que no es UTF-8 elimina
+los bytes de un nombre multibyte.
+
+Fuera de alcance: un nombre relativo que empieza por `-` sigue llegando a la herramienta como una
+opción (no es la shell quien lo interpreta). Solo se da con ficheros en la raíz del proyecto y un
+job cuyo `paths` la incluye; con `--hook-input` la ruta es siempre absoluta.
+
+Cobertura: `ShellArgumentTest` (formas exactas y viaje de ida y vuelta por `sh` real: un argumento,
+los mismos bytes, sin testigo), `InputFilesInCommandTest` (F3 × F4),
+`InputFileNamesTest` (F1 × F5 de extremo a extremo, con testigo) y
+`FilesModeReleaseTest::phar_hands_a_hostile_file_name_to_the_tool_as_one_argument`.

@@ -66,7 +66,7 @@ class CustomJob extends JobAbstract
                     : $this->script;
             }
             $parts = [$base];
-            $parts[] = is_array($paths) ? implode(' ', $paths) : $paths;
+            $parts[] = implode(' ', $this->pathsForCommand());
 
             if (!empty($this->args['other-arguments'])) {
                 $parts[] = $this->args['other-arguments'];
