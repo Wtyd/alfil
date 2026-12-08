@@ -413,6 +413,44 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         );
     }
 
+    /**
+     * 4.1 — a stdin that cannot be read (here, a directory) is an empty stdin:
+     * refused with its message on stderr. The failed read used to surface as an
+     * uncaught exception, with its trace on stdout.
+     *
+     * @test
+     */
+    public function hook_input_refuses_a_stdin_that_cannot_be_read(): void
+    {
+        $marker = self::TESTS_PATH . '/job-ran.marker';
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['fail_job']]])
+            ->setV3Jobs([
+                'fail_job' => ['type' => 'custom', 'script' => "touch $marker; echo boom; exit 1"],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $stderrFile = (string) tempnam(sys_get_temp_dir(), 'alfil-stdin-');
+
+        try {
+            $stdout = [];
+            exec(
+                "$this->alfil flow qa --format=agent-hook --hook-input --config=$this->configPath < "
+                    . escapeshellarg(sys_get_temp_dir()) . " 2> $stderrFile",
+                $stdout,
+                $exitCode
+            );
+
+            $this->assertSame([1, ''], [$exitCode, implode("\n", $stdout)]);
+            $this->assertStringContainsString(
+                "--hook-input expects the agent's hook event as JSON on stdin, but stdin is empty.",
+                (string) file_get_contents($stderrFile)
+            );
+            $this->assertFileDoesNotExist($marker);
+        } finally {
+            @unlink($stderrFile);
+        }
+    }
+
     /** @test */
     public function codeclimate_format_emits_valid_json_array_to_stdout(): void
     {
