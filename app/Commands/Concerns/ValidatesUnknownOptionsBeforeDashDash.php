@@ -66,7 +66,10 @@ trait ValidatesUnknownOptionsBeforeDashDash
                 if ($equalsPos !== false) {
                     $name = substr($name, 0, $equalsPos);
                 }
-                if ($name === '' || $this->getDefinition()->hasOption($name)) {
+                // A negation (`--no-ansi`) is not an option of its own in the
+                // definition: it is known through the option it negates.
+                $definition = $this->getDefinition();
+                if ($name === '' || $definition->hasOption($name) || $definition->hasNegation($name)) {
                     continue;
                 }
                 $unknown[] = '--' . $name;

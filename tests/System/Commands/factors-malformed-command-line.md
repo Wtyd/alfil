@@ -33,6 +33,9 @@ incluido, y el comando busca la config por defecto) y en última posición (se i
 | argumento de más, o flag seguido de un valor suelto | antes (`flow`, `job`) | exit 1, `Too many arguments…`; ningún job |
 | varios nombres | antes (`flows`) | se ejecuta (el argumento es variádico) |
 | opción desconocida | antes | exit 1, `The "--X" option does not exist.` (todas las desconocidas, como antes) |
+| negación de una opción negable (`--no-ansi`) | antes | se ejecuta |
+| negación con valor (`--no-ansi=1`) | antes | exit 1, `The "--no-ansi" option does not accept a value.` |
+| negación de una opción no negable o inexistente (`--no-dry-run`, `--no-config`, `--no-`) | antes | exit 1, `…does not exist.` |
 | cualquiera | después | no se toca: es para la herramienta |
 
 Las tres posiciones de F2 dan el mismo resultado. Se informa del primer token que Symfony no puede
@@ -52,6 +55,9 @@ El flow y el job de `MalformedCommandLineTest` se llaman `guard` y `witness` a p
 en la config real del proyecto. Sin el fix, perder `--config` hace que el comando lea `qa/alfil.php`,
 y un flow `qa` lanzaría phpunit dentro de phpunit.
 
-Fuera de esta tabla, visto al implementar: `--no-ansi` se rechaza como opción desconocida en los
-tres comandos, porque el bucle de nombres usa `hasOption()` y Symfony la define como negación de
-`--ansi`.
+Negaciones: Symfony define `--no-ansi` como negación de `--ansi` (`VALUE_NEGATABLE`), no como
+opción propia. El bucle de nombres preguntaba solo `hasOption()` y rechazaba `--no-ansi` en los
+tres comandos; ahora pregunta también `hasNegation()`. Cobertura:
+`ValidatesUnknownOptionsBeforeDashDashTest::a_negation_is_an_option_only_where_the_option_is_negatable`,
+filas `--no-ansi` de `MalformedCommandLineTest` y
+`UnknownOptionReleaseTest::no_ansi_is_accepted_by_the_execution_commands`.

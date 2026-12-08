@@ -108,6 +108,36 @@ class UnknownOptionReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * 4.1 — `--no-ansi` is a global option, the negation of `--ansi`, and the
+     * three execution commands refused it as unknown.
+     *
+     * @test
+     * @dataProvider executionCommands
+     */
+    public function no_ansi_is_accepted_by_the_execution_commands(string $command): void
+    {
+        $output = [];
+        exec("$this->alfil $command --no-ansi --config=$this->configPath 2>&1", $output, $exitCode);
+        $text = implode("\n", $output);
+
+        $this->assertSame(0, $exitCode, $text);
+        $this->assertStringNotContainsString('does not exist', $text);
+        $this->assertStringNotContainsString("\033[", $text, '--no-ansi must leave the output without escapes');
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function executionCommands(): array
+    {
+        return [
+            'flow'  => ['flow qa'],
+            'flows' => ['flows qa'],
+            'job'   => ['job echo_job'],
+        ];
+    }
+
+    /**
      * 4.1 — a flag given a value, or an argument too many, makes Symfony stop
      * binding the command line. The binary used to carry on with what had been
      * read: `--dry-run=1` at the end of the line ran the flow for real. The job

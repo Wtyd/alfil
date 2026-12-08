@@ -270,6 +270,47 @@ class ValidatesUnknownOptionsBeforeDashDashTest extends UnitTestCase
         ];
     }
 
+    /**
+     * @test
+     * @dataProvider negations
+     *
+     * Symfony does not define `--no-ansi` as an option: it is the negation of
+     * `--ansi`. Asking only "is there an option called no-ansi" answers no, and
+     * the three execution commands refused a global option the help lists.
+     *
+     * @param string[] $args
+     */
+    public function a_negation_is_an_option_only_where_the_option_is_negatable(array $args, ?string $expectedError): void
+    {
+        $double = new ValidatesUnknownOptionsBeforeDashDashCommandDouble(
+            ['config' => null],
+            ['dry-run'],
+            false,
+            ['ansi']
+        );
+
+        $this->assertSame($expectedError === null, $double->call(array_merge(self::BIN, $args)));
+        $this->assertSame($expectedError === null ? [] : [$expectedError], $double->errLines);
+    }
+
+    /**
+     * @return array<string, array{0: string[], 1: ?string}>
+     */
+    public function negations(): array
+    {
+        return [
+            'the negation'                        => [['--no-ansi'], null],
+            'the option itself'                   => [['--ansi'], null],
+            'the negation among other options'    => [['--config=x.php', '--no-ansi', '--dry-run'], null],
+            'the negation given a value'          => [['--no-ansi=1'], 'The "--no-ansi" option does not accept a value.'],
+            'the option given a value'            => [['--ansi=1'], 'The "--ansi" option does not accept a value.'],
+            'negation of a flag that has none'    => [['--no-dry-run'], 'The "--no-dry-run" option does not exist.'],
+            'negation of an option with a value'  => [['--no-config'], 'The "--no-config" option does not exist.'],
+            'negation of nothing'                 => [['--no-such-thing'], 'The "--no-such-thing" option does not exist.'],
+            'a bare --no-'                        => [['--no-'], 'The "--no-" option does not exist.'],
+        ];
+    }
+
     /** @test */
     public function input_contains_dash_dash_separator_detects_token(): void
     {

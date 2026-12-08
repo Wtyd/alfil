@@ -76,6 +76,7 @@ class MalformedCommandLineTest extends SystemTestCase
             'flag with the value 0'          => ['--dry-run=0', '"--dry-run" ' . self::NO_VALUE],
             'flag with an empty value'       => ['--dry-run=', '"--dry-run" ' . self::NO_VALUE],
             'new flag with a value'          => ['--hook-input=1', '"--hook-input" ' . self::NO_VALUE],
+            'negation with a value'          => ['--no-ansi=1', '"--no-ansi" ' . self::NO_VALUE],
         ];
 
         $cases = [];
@@ -128,6 +129,11 @@ class MalformedCommandLineTest extends SystemTestCase
             'flows · several names'                 => ['flows guard guard --format=json {config}', true],
             'job · plain'                           => ['job witness {config}', true],
             'job · flag'                            => ['job witness --dry-run {config}', false],
+            // Global options of the application. `--no-ansi` is the negation of `--ansi`.
+            'flow · --no-ansi'                      => ['flow guard --no-ansi {config}', true],
+            'flow · --ansi'                         => ['flow guard --ansi {config}', true],
+            'flows · --no-ansi'                     => ['flows guard --no-ansi {config}', true],
+            'job · --no-ansi'                       => ['job witness --no-ansi {config}', true],
             // What follows `--` belongs to the tool: it is never parsed as ours.
             'job · anything after the separator'    => ['job witness {config} -- --dry-run=1 extra --unknown', true],
         ];

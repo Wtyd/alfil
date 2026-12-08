@@ -32,8 +32,9 @@ class ValidatesUnknownOptionsBeforeDashDashCommandDouble
      *
      * @param array<string,?string> $knownOptions name => shortcut|null
      * @param string[] $flags names of the options that accept no value
+     * @param string[] $negatable names of the flags that also exist as `--no-<name>`
      */
-    public function __construct(array $knownOptions = [], array $flags = [], bool $variadic = false)
+    public function __construct(array $knownOptions = [], array $flags = [], bool $variadic = false, array $negatable = [])
     {
         $this->definition = new InputDefinition();
         $this->definition->addArgument(new InputArgument('command', InputArgument::REQUIRED));
@@ -47,6 +48,9 @@ class ValidatesUnknownOptionsBeforeDashDashCommandDouble
         }
         foreach ($flags as $name) {
             $this->definition->addOption(new InputOption($name, null, InputOption::VALUE_NONE));
+        }
+        foreach ($negatable as $name) {
+            $this->definition->addOption(new InputOption($name, null, InputOption::VALUE_NEGATABLE));
         }
     }
 
