@@ -270,10 +270,68 @@ class FlowRunnerTest extends UnitTestCase
     }
 
     /**
-     * A flow whose only job declares a junit file that is never written.
+     * Under `--format=json` the per-pass line is an advisory for a person: it
+     * is written when someone is watching (stderr is a terminal) or when it
+     * was asked for (`--show-progress`). The buffer has no error side, so the
+     * line lands in it and can be counted.
+     *
+     * | --show-progress | stderr is a terminal | pass lines |
+     * |-----------------|----------------------|------------|
+     * | no              | no                   | none       |
+     * | no              | yes                  | one a pass |
+     * | yes             | no                   | one a pass |
+     * | yes             | yes                  | one a pass |
+     *
+     * @test
+     * @dataProvider passProgressCases
      */
-    private function makeRepeatRunner(FlowExecutor $executor, ConditionsHeaderEmitter $header, FlowResultRenderer $renderer): FlowRunner
+    public function run_repeated_in_json_reports_each_pass_only_to_someone_watching(
+        bool $showProgress,
+        bool $stderrIsTty,
+        bool $reported
+    ): void {
+        $executor = $this->createMock(FlowExecutor::class);
+        $executor->method('execute')->willReturn($this->successfulResult());
+        $output = new RoutingBufferedOutput();
+
+        $this->makeRepeatRunner(
+            $executor,
+            $this->createMock(ConditionsHeaderEmitter::class),
+            $this->createMock(FlowResultRenderer::class),
+            $stderrIsTty
+        )->runRepeated($this->req(['repeat' => 2]), $output, new RenderOptions('json', null, false, false, $showProgress, []));
+
+        $this->assertSame($reported ? ['Pass 1/2: ', 'Pass 2/2: '] : [], array_map(
+            static fn(string $line): string => substr($line, 0, 10),
+            $output->lines
+        ));
+    }
+
+    /** @return array<string, array{0: bool, 1: bool, 2: bool}> */
+    public function passProgressCases(): array
     {
+        return [
+            'nobody watching, not asked for' => [false, false, false],
+            'a terminal on stderr'           => [false, true, true],
+            '--show-progress'                => [true, false, true],
+            'both'                           => [true, true, true],
+        ];
+    }
+
+    /**
+     * A flow whose only job declares a junit file that is never written.
+     *
+     * Whether stderr is a terminal is pinned: left to the real stream, the
+     * runner writes its per-pass progress when the suite is launched from an
+     * interactive shell and keeps quiet under CI, and a test would pass or
+     * fail depending on who runs it.
+     */
+    private function makeRepeatRunner(
+        FlowExecutor $executor,
+        ConditionsHeaderEmitter $header,
+        FlowResultRenderer $renderer,
+        bool $stderrIsTty = false
+    ): FlowRunner {
         $config = new ConfigurationResult(
             '/tmp/githooks.php',
             new OptionsConfiguration(false, 1),
@@ -283,7 +341,7 @@ class FlowRunnerTest extends UnitTestCase
             new ValidationResult()
         );
 
-        return new FlowRunner(
+        $runner = new class (
             $this->fakeParser(fn() => $config),
             $this->preparer,
             $this->fileUtils,
@@ -291,7 +349,17 @@ class FlowRunnerTest extends UnitTestCase
             $renderer,
             $header,
             $this->createMock(ConfigWarningsEmitter::class)
-        );
+        ) extends FlowRunner {
+            public bool $stderrIsTty = false;
+
+            protected function stderrIsTty(): bool
+            {
+                return $this->stderrIsTty;
+            }
+        };
+        $runner->stderrIsTty = $stderrIsTty;
+
+        return $runner;
     }
 
     private function makeRunner(ConfigurationParser $parser, FlowExecutor $executor): FlowRunner

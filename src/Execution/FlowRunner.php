@@ -431,7 +431,12 @@ class FlowRunner
         return getcwd() . DIRECTORY_SEPARATOR . $path;
     }
 
-    private function stderrIsTty(): bool
+    /**
+     * Whether stderr is an interactive terminal. Protected so the progress
+     * decision of `--repeat` is unit-testable without one: under PHPUnit the
+     * answer is whatever the developer's shell happens to be.
+     */
+    protected function stderrIsTty(): bool
     {
         return defined('STDERR') && function_exists('stream_isatty') && stream_isatty(STDERR);
     }
