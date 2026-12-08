@@ -670,6 +670,90 @@ class ExecutionContextTest extends UnitTestCase
         ];
     }
 
+    /**
+     * @test
+     * @dataProvider roundaboutInputFilesCases
+     *
+     * The matcher compares names. A file can be named in more than one way —
+     * with `..` in the path, or through a symlink to the project, which is what
+     * a shell shows when PHP's working directory is the physical one — and all
+     * of them are the same file. Rows on a real directory: only a file that
+     * exists has a canonical name.
+     *
+     * The fake answers "inside `src`" for `src/Foo.php` and nothing else, so a
+     * match proves the name was reduced to exactly that.
+     */
+    function fileIsInPaths_matches_a_file_whatever_route_names_it(
+        string $inputFile,
+        string $cwd,
+        bool $matches
+    ): void {
+        $project = sys_get_temp_dir() . '/alfil-canonical-' . getmypid();
+        $link = $project . '-link';
+        $sibling = $project . '-other';
+        foreach (["$project/src", "$project/tests", "$sibling/src"] as $dir) {
+            mkdir($dir, 0777, true);
+        }
+        file_put_contents("$project/src/Foo.php", '<?php');
+        file_put_contents("$project/tests/Bar.php", '<?php');
+        file_put_contents("$sibling/src/Foo.php", '<?php');
+        symlink($project, $link);
+        $fill = static fn(string $path): string => str_replace(
+            ['{project}', '{link}', '{sibling}'],
+            [$project, $link, $sibling],
+            $path
+        );
+
+        try {
+            $inputFile = str_replace('SIBLING', basename($sibling), $fill($inputFile));
+            $fileUtils = new FileUtilsFake();
+            $fileUtils->setModifiedfiles([$inputFile]);
+            $fileUtils->setFilesThatShouldBeFoundInDirectories(['src/Foo.php']);
+
+            $context = ExecutionContext::forFastMode($fileUtils)->withCwd($fill($cwd));
+
+            // The file comes back as it was named: the canonical form is for matching only.
+            $this->assertSame($matches ? [$inputFile] : [], $context->filterFilesForPaths(['src']));
+        } finally {
+            unlink($link);
+            foreach (["$project/src/Foo.php", "$project/tests/Bar.php", "$sibling/src/Foo.php"] as $file) {
+                unlink($file);
+            }
+            foreach (["$project/src", "$project/tests", $project, "$sibling/src", $sibling] as $dir) {
+                rmdir($dir);
+            }
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: bool}>
+     */
+    public function roundaboutInputFilesCases(): array
+    {
+        return [
+            // file as named,                                working directory,  inside `src`?
+            'absolute, plain (control)'                   => ['{project}/src/Foo.php', '{project}', true],
+            'absolute, dot-dot inside the path'           => ['{project}/src/../src/Foo.php', '{project}', true],
+            'absolute, dot-dot coming from outside'       => ['{project}/tests/../src/Foo.php', '{project}', true],
+            'absolute, a single dot'                      => ['{project}/./src/Foo.php', '{project}', true],
+            'through a symlink to the project'            => ['{link}/src/Foo.php', '{project}', true],
+            'through the symlink, with dot-dot'           => ['{link}/tests/../src/Foo.php', '{project}', true],
+            'working directory is the symlink'            => ['{project}/src/Foo.php', '{link}', true],
+            'both named through the symlink'              => ['{link}/src/Foo.php', '{link}', true],
+            'relative, dot-dot inside the path'           => ['src/../src/Foo.php', '{project}', true],
+            'relative, a single dot'                      => ['./src/Foo.php', '{project}', true],
+            // The same routes, ending outside the job's path.
+            'absolute, dot-dot walking out'               => ['{project}/src/../tests/Bar.php', '{project}', false],
+            'through the symlink, outside the path'       => ['{link}/tests/Bar.php', '{project}', false],
+            'relative, dot-dot walking out'               => ['src/../tests/Bar.php', '{project}', false],
+            // A sibling directory that shares the project's name as a prefix.
+            'sibling project with the same prefix'        => ['{sibling}/src/Foo.php', '{project}', false],
+            'dot-dot into the sibling project'            => ['{project}/../' . 'SIBLING/src/Foo.php', '{project}', false],
+            // Not on disk: nothing to resolve, the name is compared as typed.
+            'dot-dot to a file that does not exist'       => ['{project}/src/../src/Ghost.php', '{project}', false],
+        ];
+    }
+
     /** @test */
     function withCwd_returns_clone_without_mutating_the_original_context()
     {

@@ -47,3 +47,55 @@ devolviendo `false` porque la normalización no acorta paths fuera del CWD.
 
 Output del filtro: se preserva el `$file` original (lo que el usuario pasó).
 La normalización es solo para el cruce contra `paths`.
+
+---
+
+## Ampliación: forma de la ruta (rutas no canónicas)
+
+La tabla de arriba asume que `$file` y el CWD están escritos «por el mismo camino». No siempre:
+un fichero se puede nombrar con `..` en la ruta o a través de un symlink al proyecto — que es lo
+que muestra el shell cuando `getcwd()` de PHP devuelve la ruta física. Comparado como cadena, ese
+fichero quedaba fuera de `paths` y el job se saltaba con `no input files match its paths`.
+
+Invariante ampliado: `fileIsInPaths` depende del fichero al que apunta `$file`, no del camino
+por el que se le nombra.
+
+Factor nuevo:
+
+| Factor | Clases de equivalencia | Valores |
+|---|---|---|
+| Camino de `$file` | directo, con `..` hacia dentro de `$path`, con `..` desde fuera hacia dentro, con `.`, por symlink al proyecto, symlink + `..`, con `..` que sale de `$path`, proyecto hermano con el mismo prefijo, no existe en disco | `src/Foo.php`, `src/../src/Foo.php`, `tests/../src/Foo.php`, `./src/Foo.php`, `/link/src/Foo.php`, `/link/tests/../src/Foo.php`, `src/../tests/Bar.php`, `/proj-other/src/Foo.php`, `src/../src/Ghost.php` |
+| Camino del CWD | físico, lógico (symlink) | `/proj`, `/link` |
+
+| # | `$file` | CWD | Esperado | Estado pre-fix |
+|---|---|---|---|---|
+| 8 | abs con `..` hacia dentro | físico | `true` | **FAIL** |
+| 9 | abs con `..` desde fuera hacia dentro | físico | `true` | **FAIL** |
+| 10 | abs con `.` | físico | `true` | **FAIL** |
+| 11 | abs por symlink | físico | `true` | **FAIL** |
+| 12 | abs por symlink + `..` | físico | `true` | **FAIL** |
+| 13 | abs físico | lógico | `true` | **FAIL** |
+| 14 | abs por symlink | lógico | `true` | OK (accidental: mismo prefijo) |
+| 15 | rel con `..` hacia dentro | físico | `true` | **FAIL** |
+| 16 | rel con `.` | físico | `true` | **FAIL** |
+| 17 | `..` que sale de `$path` (abs y rel) | físico | `false` | OK |
+| 18 | por symlink, fuera de `$path` | físico | `false` | OK |
+| 19 | proyecto hermano con el mismo prefijo (directo y por `..`) | físico | `false` | OK |
+| 20 | `..` hacia un fichero que no existe | físico | `false` | OK |
+
+Fix: `normaliseToCwdRelative()` resuelve con `realpath()` el fichero **y** el CWD antes de quitar
+el prefijo (`canonicalPair()`). Se resuelven los dos o ninguno: comparar un nombre resuelto con
+uno sin resolver es justo el desajuste que se evita. Un fichero que no está en disco no tiene
+nombre canónico y se compara tal como se escribió, así que las filas 1-7 no cambian.
+
+Se mantiene la regla de salida: al job le llega `$file` como lo escribió el usuario.
+
+Cobertura: `ExecutionContextTest::fileIsInPaths_matches_a_file_whatever_route_names_it` (filas
+8-20, sobre un directorio real), `FilesCanonicalPathTest` (los tres comandos, `--files` y
+`--files-from`, con el `FileUtils` real) y
+`FilesModeReleaseTest::phar_matches_a_file_named_by_a_roundabout_route`.
+
+Fuera de esta tabla, visto al implementar: un symlink **dentro** de un `$path` (p. ej. `src/shared`
+→ `../shared`) hace que el modo files reviente con una excepción de flysystem al listar el
+directorio, en los dos tiers. Ya pasaba antes y no se ha tocado.
+

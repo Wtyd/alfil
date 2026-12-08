@@ -395,19 +395,46 @@ class ExecutionContext
      */
     private function normaliseToCwdRelative(string $file): string
     {
-        if (!$this->isAbsolutePath($file)) {
-            return $file;
-        }
         $cwd = $this->cwd ?? (string) getcwd();
         if ($cwd === '') {
             return $file;
         }
-        $cwdNormalised  = rtrim(str_replace('\\', '/', $cwd), '/') . '/';
-        $fileNormalised = str_replace('\\', '/', $file);
+
+        [$canonicalFile, $canonicalCwd] = $this->canonicalPair($file, $cwd);
+        if (!$this->isAbsolutePath($canonicalFile)) {
+            return $file;
+        }
+
+        $cwdNormalised  = rtrim(str_replace('\\', '/', $canonicalCwd), '/') . '/';
+        $fileNormalised = str_replace('\\', '/', $canonicalFile);
         if (strncmp($fileNormalised, $cwdNormalised, strlen($cwdNormalised)) === 0) {
             return substr($fileNormalised, strlen($cwdNormalised));
         }
         return $file;
+    }
+
+    /**
+     * The file and the working directory under their canonical names, so that
+     * one file has one name whatever route was typed: `..` in the path, or a
+     * symlink to the project (a shell shows the logical directory, PHP's
+     * working directory is the physical one). Both sides are resolved or
+     * neither is — comparing a resolved name with an unresolved one is the
+     * mismatch this avoids. A file that is not on disk has no canonical name
+     * and is compared as typed.
+     *
+     * @return array{0: string, 1: string} [file, cwd]
+     */
+    private function canonicalPair(string $file, string $cwd): array
+    {
+        $absolute = $this->isAbsolutePath($file) ? $file : rtrim($cwd, '/\\') . '/' . $file;
+        $realFile = realpath($absolute);
+        $realCwd  = realpath($cwd);
+
+        if ($realFile === false || $realCwd === false) {
+            return [$file, $cwd];
+        }
+
+        return [$realFile, $realCwd];
     }
 
     private function isAbsolutePath(string $path): bool

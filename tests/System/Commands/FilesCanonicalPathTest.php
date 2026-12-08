@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\System\Commands;
+
+use Tests\Utils\TestCase\SystemTestCase;
+use Wtyd\Alfil\Utils\FileUtils;
+use Wtyd\Alfil\Utils\FileUtilsInterface;
+
+/**
+ * `--files` and `--files-from` name files, and a file can be named by more
+ * than one path: with `..` in it, or through a symlink to the project. Matched
+ * as typed against a job's `paths`, such a file looked like it was outside
+ * them and the job was skipped ("no input files match its paths") although
+ * the file it was asked to check sat right there.
+ *
+ * The only job is a linter over `testsDir/src` that always fails and logs its
+ * arguments: the log says whether it ran and on what. The file reaches the
+ * job as it was typed — the canonical name is for matching only.
+ *
+ * Factor table: tests/Unit/Execution/factors-input-files.md.
+ */
+class FilesCanonicalPathTest extends SystemTestCase
+{
+    private string $root;
+
+    private string $configPath;
+
+    private string $logPath;
+
+    private string $link;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The real FileUtils: the fake does not walk the directory on disk.
+        $this->app->bind(FileUtilsInterface::class, FileUtils::class);
+
+        $this->root = getcwd() . '/' . self::TESTS_PATH;
+        $this->configPath = $this->root . '/githooks.php';
+        $this->logPath = $this->root . '/job-args.log';
+        $this->link = sys_get_temp_dir() . '/alfil-files-link-' . getmypid();
+
+        foreach (['src', 'docs'] as $dir) {
+            @mkdir($this->root . '/' . $dir, 0777, true);
+        }
+        file_put_contents($this->root . '/src/Ok.php', '<?php // ok');
+        file_put_contents($this->root . '/docs/readme.md', '# docs');
+        file_put_contents(
+            $this->root . '/lint.sh',
+            "for arg in \"\$@\"; do printf '%s\\n' \"\$arg\" >> $this->logPath; done\necho boom\nexit 1\n"
+        );
+        @unlink($this->link);
+        symlink($this->root, $this->link);
+
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Hooks([])
+            ->setV3Flows([
+                'options' => ['processes' => 1],
+                'lint'    => ['jobs' => ['lint_src']],
+            ])
+            ->setV3Jobs([
+                'lint_src' => [
+                    'type'        => 'custom',
+                    'script'      => 'sh ' . self::TESTS_PATH . '/lint.sh',
+                    'paths'       => [self::TESTS_PATH . '/src'],
+                    'accelerable' => true,
+                ],
+            ])
+            ->buildInFileSystem();
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->link);
+
+        parent::tearDown();
+    }
+
+    private function fill(string $route): string
+    {
+        return str_replace(
+            ['{root}', '{link}', '{rel}'],
+            [$this->root, $this->link, self::TESTS_PATH],
+            $route
+        );
+    }
+
+    /**
+     * @return string[]
+     */
+    private function jobArguments(): array
+    {
+        return is_file($this->logPath)
+            ? explode("\n", trim((string) file_get_contents($this->logPath)))
+            : [];
+    }
+
+    /**
+     * @test
+     * @dataProvider commandsAndRoutesInsideThePaths
+     */
+    public function a_file_inside_the_paths_is_checked_whatever_route_names_it(string $command, string $route): void
+    {
+        $file = $this->fill($route);
+
+        $this->artisan("$command --files=$file --config=$this->configPath")
+            ->assertExitCode(1)
+            ->notContainsStringInOutput('no input files match its paths');
+
+        $this->assertSame([$file], $this->jobArguments());
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function commandsAndRoutesInsideThePaths(): array
+    {
+        $routes = [
+            'relative (control)'                 => '{rel}/src/Ok.php',
+            'absolute (control)'                 => '{root}/src/Ok.php',
+            'relative with dot-dot'              => '{rel}/src/../src/Ok.php',
+            'relative, dot-dot from outside'     => '{rel}/docs/../src/Ok.php',
+            'absolute with dot-dot'              => '{root}/src/../src/Ok.php',
+            'through a symlink to the project'   => '{link}/src/Ok.php',
+            'symlink and dot-dot'                => '{link}/docs/../src/Ok.php',
+        ];
+
+        $cases = [];
+        foreach (['flow' => 'flow lint', 'flows' => 'flows lint', 'job' => 'job lint_src'] as $label => $command) {
+            foreach ($routes as $routeLabel => $route) {
+                $cases["$label · $routeLabel"] = [$command, $route];
+            }
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @test
+     * @dataProvider commandsAndRoutesOutsideThePaths
+     *
+     * The same routes, ending outside the job's path: the job is skipped.
+     */
+    public function a_file_outside_the_paths_is_still_outside(string $command, string $route): void
+    {
+        $file = $this->fill($route);
+
+        $this->artisan("$command --files=$file --config=$this->configPath")
+            ->assertExitCode(0);
+
+        $this->assertFileDoesNotExist($this->logPath);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function commandsAndRoutesOutsideThePaths(): array
+    {
+        $routes = [
+            'relative (control)'              => '{rel}/docs/readme.md',
+            'dot-dot walking out of the paths' => '{rel}/src/../docs/readme.md',
+            'through the symlink'             => '{link}/docs/readme.md',
+        ];
+
+        $cases = [];
+        foreach (['flow' => 'flow lint', 'flows' => 'flows lint', 'job' => 'job lint_src'] as $label => $command) {
+            foreach ($routes as $routeLabel => $route) {
+                $cases["$label · $routeLabel"] = [$command, $route];
+            }
+        }
+
+        return $cases;
+    }
+
+    /** @test The manifest of `--files-from` goes through the same matcher. */
+    public function files_from_matches_a_roundabout_route_too(): void
+    {
+        $manifest = $this->root . '/changed.txt';
+        $route = $this->fill('{link}/docs/../src/Ok.php');
+        file_put_contents($manifest, "$route\n");
+
+        $this->artisan("flow lint --files-from=$manifest --config=$this->configPath")
+            ->assertExitCode(1);
+
+        $this->assertSame([$route], $this->jobArguments());
+    }
+}

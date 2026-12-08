@@ -97,4 +97,52 @@ class FilesModeReleaseTest extends ReleaseTestCase
         $this->assertSame(1, $exitCode);
         $this->assertStringContainsString('--exclude-pattern requires --files or --files-from', $this->getActualOutput());
     }
+
+    /**
+     * 4.1 — a file inside a job's `paths` is matched whatever route names it.
+     * With `..` in the path, or through a symlink to the project, the name did
+     * not match the path as a string and the job was skipped with "no input
+     * files match its paths".
+     *
+     * @test
+     * @dataProvider roundaboutRoutes
+     */
+    public function phar_matches_a_file_named_by_a_roundabout_route(string $route): void
+    {
+        $link = sys_get_temp_dir() . '/alfil-release-link-' . getmypid();
+        @unlink($link);
+        symlink((string) realpath(self::TESTS_PATH), $link);
+
+        try {
+            $file = str_replace(['{rel}', '{link}'], [self::TESTS_PATH, $link], $route);
+            $stdout = [];
+            exec("$this->alfil flow qa --files=$file --format=json --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+            $decoded = json_decode(implode("\n", $stdout), true);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertIsArray($decoded);
+            $this->assertSame(
+                ['lint_src', false, null, [$file]],
+                [
+                    $decoded['jobs'][0]['name'],
+                    $decoded['jobs'][0]['skipped'],
+                    $decoded['jobs'][0]['skipReason'],
+                    $decoded['jobs'][0]['paths'],
+                ]
+            );
+        } finally {
+            @unlink($link);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function roundaboutRoutes(): array
+    {
+        return [
+            'dot-dot inside the path'          => ['{rel}/src/../src/User.php'],
+            'through a symlink to the project' => ['{link}/src/User.php'],
+        ];
+    }
 }
