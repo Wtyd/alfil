@@ -136,6 +136,52 @@ class FilesModeReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * 4.1 — a symlink under a job's `paths` used to break every run that
+     * filters files: matching lists the directory, and the listing threw on the
+     * link ("Links are not supported" with flysystem 1, "Unable to list
+     * contents" with flysystem 3). The two tiers embed different flysystem
+     * majors, so this is the test that has to pass on both builds.
+     *
+     * @test
+     * @dataProvider linkKinds
+     */
+    public function phar_runs_files_mode_with_a_symlink_inside_the_paths(string $kind): void
+    {
+        $src = (string) realpath(self::TESTS_PATH . '/src');
+        $link = "$src/a-link";
+        @unlink($link);
+        symlink($kind === 'directory' ? sys_get_temp_dir() : "$src/User.php", $link);
+
+        try {
+            $stdout = [];
+            exec(
+                sprintf('%s flow qa --files=%s/src/User.php --format=json --config=%s 2>&1', $this->alfil, self::TESTS_PATH, $this->configPath),
+                $stdout,
+                $exitCode
+            );
+            $output = implode("\n", $stdout);
+            $decoded = json_decode($output, true);
+
+            $this->assertSame(0, $exitCode, $output);
+            $this->assertIsArray($decoded, $output);
+            $this->assertSame(['lint_src', false], [$decoded['jobs'][0]['name'], $decoded['jobs'][0]['skipped']]);
+        } finally {
+            @unlink($link);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function linkKinds(): array
+    {
+        return [
+            'link to a directory' => ['directory'],
+            'link to a file'      => ['file'],
+        ];
+    }
+
+    /**
      * @return array<string, array{0: string}>
      */
     public function roundaboutRoutes(): array

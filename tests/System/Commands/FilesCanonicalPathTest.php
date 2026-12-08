@@ -76,8 +76,29 @@ class FilesCanonicalPathTest extends SystemTestCase
     protected function tearDown(): void
     {
         @unlink($this->link);
+        foreach (['src/linked-dir', 'src/linked-file.php', 'src/broken-link'] as $inside) {
+            @unlink($this->root . '/' . $inside);
+        }
 
         parent::tearDown();
+    }
+
+    /**
+     * Put a symlink inside the job's `paths` — the kind a project has without
+     * anyone thinking of QA: a shared directory, a published asset folder.
+     */
+    private function linkInsideThePaths(string $kind): void
+    {
+        switch ($kind) {
+            case 'directory':
+                symlink($this->root . '/docs', $this->root . '/src/linked-dir');
+                break;
+            case 'file':
+                symlink($this->root . '/src/Ok.php', $this->root . '/src/linked-file.php');
+                break;
+            default:
+                symlink($this->root . '/nowhere', $this->root . '/src/broken-link');
+        }
     }
 
     private function fill(string $route): string
@@ -174,6 +195,58 @@ class FilesCanonicalPathTest extends SystemTestCase
         }
 
         return $cases;
+    }
+
+    /**
+     * @test
+     * @dataProvider commandsAndLinkKinds
+     *
+     * Matching a file against a job's path lists that directory, and the listing
+     * used to throw on the first symlink it met: any run that filters files
+     * died with a filesystem exception, whichever file had been asked for.
+     */
+    public function a_symlink_inside_the_paths_does_not_break_the_run(string $command, string $kind): void
+    {
+        $this->linkInsideThePaths($kind);
+        $file = self::TESTS_PATH . '/src/Ok.php';
+
+        $this->artisan("$command --files=$file --config=$this->configPath")
+            ->assertExitCode(1)
+            ->notContainsStringInOutput('Links are not supported')
+            ->notContainsStringInOutput('Unable to list contents');
+
+        $this->assertSame([$file], $this->jobArguments());
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function commandsAndLinkKinds(): array
+    {
+        $cases = [];
+        foreach (['flow' => 'flow lint', 'flows' => 'flows lint', 'job' => 'job lint_src'] as $label => $command) {
+            foreach (['directory', 'file', 'broken'] as $kind) {
+                $cases["$label · link to a $kind"] = [$command, $kind];
+            }
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @test The link is skipped, not followed: a file reached only through it is
+     *       the file it points to, and that one lives outside the job's path.
+     */
+    public function a_file_reached_through_a_link_inside_the_paths_is_where_the_link_points(): void
+    {
+        $this->linkInsideThePaths('directory');
+
+        $this->artisan('flow lint --files=' . self::TESTS_PATH . "/src/linked-dir/readme.md --config=$this->configPath")
+            ->assertExitCode(0)
+            ->notContainsStringInOutput('Links are not supported')
+            ->notContainsStringInOutput('Unable to list contents');
+
+        $this->assertFileDoesNotExist($this->logPath);
     }
 
     /** @test The manifest of `--files-from` goes through the same matcher. */

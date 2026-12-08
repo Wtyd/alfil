@@ -95,7 +95,23 @@ Cobertura: `ExecutionContextTest::fileIsInPaths_matches_a_file_whatever_route_na
 `--files-from`, con el `FileUtils` real) y
 `FilesModeReleaseTest::phar_matches_a_file_named_by_a_roundabout_route`.
 
-Fuera de esta tabla, visto al implementar: un symlink **dentro** de un `$path` (p. ej. `src/shared`
-→ `../shared`) hace que el modo files reviente con una excepción de flysystem al listar el
-directorio, en los dos tiers. Ya pasaba antes y no se ha tocado.
+## Enlaces dentro de `$path`
+
+Un symlink **dentro** de un `$path` (p. ej. `src/shared` → `../shared`) hacía que cualquier modo
+que filtra ficheros reventara: `FileUtils::directoryContainsFile()` lista el directorio y el
+adaptador local de flysystem lanzaba al encontrar el enlace (`Links are not supported` en flysystem
+1, `Unable to list contents` en flysystem 3). Los discos de `config/filesystems.php` llevan ahora
+`'links' => 'skip'`.
+
+| Enlace bajo `$path` | `$file` pedido | Esperado | Estado pre-fix |
+|---|---|---|---|
+| a un directorio | un fichero normal de `$path` | `true`, sin excepción | **excepción** |
+| a un fichero | un fichero normal de `$path` | `true`, sin excepción | **excepción** |
+| roto | un fichero normal de `$path` | `true`, sin excepción | **excepción** |
+| a un directorio de fuera de `$path` | un fichero a través del enlace | `false`: el fichero es el de destino, que está fuera | **excepción** |
+
+Cobertura: `FilesCanonicalPathTest::a_symlink_inside_the_paths_does_not_break_the_run` (los tres
+comandos × los tres tipos de enlace), `…a_file_reached_through_a_link_inside_the_paths_is_where_the_link_points`
+y `FilesModeReleaseTest::phar_runs_files_mode_with_a_symlink_inside_the_paths` (los dos tiers
+embeben majors distintas de flysystem).
 
