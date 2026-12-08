@@ -30,7 +30,11 @@ Alfil closes this loop natively:
 
 The `reason` aggregates the plain-text output of **every** failed job under a Markdown
 `## <jobName>` heading, `\n\n`-separated. ANSI colours are stripped and the payload is a
-single valid JSON line, so the agent receives clean, readable feedback.
+single valid JSON line, so the agent receives clean, readable feedback. A job that did not fail
+by what it printed says so in its section: `Job time threshold exceeded: took 2.0s, fail-after 1s`
+when its own [`fail-after`](../configuration/jobs.md#per-job-time-threshold-warn-after-fail-after)
+flipped it, the equivalent line for a memory threshold, or `No output (exit code 1)` when the
+tool failed in silence.
 
 !!! note "`claude-code` is the same format"
     The format shipped as `--format=claude-code`, named after the first agent it was written

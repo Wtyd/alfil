@@ -383,6 +383,36 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         ];
     }
 
+    /**
+     * 4.1 — a job that fails without a word, or that only its own `fail-after`
+     * failed, still gives the agent a reason. The section was the bare heading:
+     * a block with nothing to act on.
+     *
+     * @test
+     */
+    public function agent_hook_explains_a_job_that_did_not_fail_by_what_it_printed(): void
+    {
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['processes' => 1, 'fail-fast' => false])
+            ->setV3Flows(['qa' => ['jobs' => ['mute', 'slow']]])
+            ->setV3Jobs([
+                'mute' => ['type' => 'custom', 'script' => 'exit 3'],
+                'slow' => ['type' => 'custom', 'script' => 'sleep 1', 'fail-after' => 1],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $stdout = [];
+        exec("$this->alfil flow qa --format=agent-hook --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+        $decoded = json_decode(implode("\n", $stdout), true);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertIsArray($decoded);
+        $this->assertMatchesRegularExpression(
+            '/^## mute\nNo output \(exit code 3\)\n\n## slow\nJob time threshold exceeded: took 1\.\ds, fail-after 1s$/',
+            $decoded['reason']
+        );
+    }
+
     /** @test */
     public function codeclimate_format_emits_valid_json_array_to_stdout(): void
     {

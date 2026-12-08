@@ -186,6 +186,38 @@ un fichero con espacios en el nombre se parte al llegar al shell — igual que c
 
 ---
 
+# Motivo de un job que no falla por lo que imprime
+
+Componente: `ClaudeCodeResultFormatter::section()` / `failureCauses()`.
+
+Invariante: **la sección de un job fallido nunca es solo su cabecera**. El agente al que se
+bloquea recibe siempre algo sobre lo que actuar.
+
+Clase patógena: el job cuya herramienta pasa (exit 0, quizá sin salida) y al que lo que falla es
+su propio umbral. `success` es `false`, la salida está vacía, y la sección era `## job\n`.
+
+| Factor | Clases de equivalencia |
+|---|---|
+| F1 — salida | con texto, vacía, solo blancos |
+| F2 — umbral de tiempo del job | ninguno, avisado (`warn-after`), fallado (`fail-after`) |
+| F3 — umbral de memoria del job | ninguno, avisado, fallado |
+| F4 — `killedReason` | ausente, presente |
+| F5 — exit code | `null`, `0`, `≠ 0` |
+
+| F1 | F2 / F3 fallado | F4 | Cuerpo de la sección |
+|---|---|---|---|
+| con texto | no | no | la salida (sin cambios) |
+| vacía / blancos | no | no | `No output (exit code N)`; `No output` si el exit code es `null` |
+| vacía | tiempo | no | `Job time threshold exceeded: took Xs, fail-after Ns` |
+| vacía | memoria | no | `Job memory threshold exceeded: peak P MB, fail-above M MB` |
+| vacía | ambos | no | las dos líneas, tiempo primero |
+| con texto | tiempo | no | la salida y, debajo, la línea del umbral (también si la herramienta falló por sí misma) |
+| cualquiera | — | sí | lo anterior y `Job killed: <motivo>` |
+| vacía | solo avisado | no | `No output (exit code N)`: un aviso no es un motivo |
+
+Cobertura: `ClaudeCodeResultFormatterTest::it_explains_a_failed_job_whatever_made_it_fail`
+(13 filas) y `OutputFormatsReleaseTest::agent_hook_explains_a_job_that_did_not_fail_by_what_it_printed`.
+
 # El payload en stdout es dato, no mensaje de consola
 
 Componentes: `FlowResultRenderer::writePayload()` y el trait `WritesPayload` de `conf:check`,

@@ -155,6 +155,113 @@ class ClaudeCodeResultFormatterTest extends UnitTestCase
         $this->assertStringNotContainsString("\n", $json);
     }
 
+    // ---- a failed job always comes with a reason the agent can act on ----
+
+    /**
+     * A job's own output is not the only way it fails: its `fail-after` or its
+     * memory `fail-above` flips a passing tool to KO, the scheduler kills it,
+     * or it simply exits non-zero without a word. The section used to be the
+     * bare heading, and the agent was blocked with nothing to act on.
+     *
+     * @test
+     * @dataProvider failedJobSections
+     */
+    function it_explains_a_failed_job_whatever_made_it_fail(JobResult $job, string $expectedSection)
+    {
+        $data = json_decode($this->formatter()->format(new FlowResult('qa', [$job], '1s')), true);
+
+        $this->assertSame($expectedSection, $data['reason']);
+    }
+
+    /** @return array<string, array{0: JobResult, 1: string}> */
+    public function failedJobSections(): array
+    {
+        $time = 'Job time threshold exceeded: took 2.0s, fail-after 1s';
+        $memory = 'Job memory threshold exceeded: peak 300 MB, fail-above 200 MB';
+
+        return [
+            'output, nothing else' => [
+                $this->failedJob('boom', 1),
+                "## lint\nboom",
+            ],
+            'no output, exit code known' => [
+                $this->failedJob('', 1),
+                "## lint\nNo output (exit code 1)",
+            ],
+            'blank output counts as none' => [
+                $this->failedJob(" \n\t", 2),
+                "## lint\nNo output (exit code 2)",
+            ],
+            'no output, exit code unknown' => [
+                $this->failedJob('', null),
+                "## lint\nNo output",
+            ],
+            'time threshold failed, tool passed in silence' => [
+                $this->failedJob('', 0, JobResult::THRESHOLD_FAILED),
+                "## lint\n$time",
+            ],
+            'time threshold failed, tool passed with output' => [
+                $this->failedJob('all good', 0, JobResult::THRESHOLD_FAILED),
+                "## lint\nall good\n$time",
+            ],
+            'time threshold failed on a tool that failed too' => [
+                $this->failedJob('boom', 1, JobResult::THRESHOLD_FAILED),
+                "## lint\nboom\n$time",
+            ],
+            'time threshold only warned: not a reason' => [
+                $this->failedJob('', 1, JobResult::THRESHOLD_WARNED),
+                "## lint\nNo output (exit code 1)",
+            ],
+            'memory threshold failed' => [
+                $this->failedJob('', 0)->withMemoryPeak(300)
+                    ->withMemoryThreshold(JobResult::MEMORY_THRESHOLD_FAILED, JobResult::MEMORY_REASON_FAIL, 100, 200),
+                "## lint\n$memory",
+            ],
+            'memory threshold only warned: not a reason' => [
+                $this->failedJob('', 1)->withMemoryPeak(150)
+                    ->withMemoryThreshold(JobResult::MEMORY_THRESHOLD_WARNED, JobResult::MEMORY_REASON_WARN, 100, 200),
+                "## lint\nNo output (exit code 1)",
+            ],
+            'both thresholds failed' => [
+                $this->failedJob('', 0, JobResult::THRESHOLD_FAILED)->withMemoryPeak(300)
+                    ->withMemoryThreshold(JobResult::MEMORY_THRESHOLD_FAILED, JobResult::MEMORY_REASON_FAIL, 100, 200),
+                "## lint\n$time\n$memory",
+            ],
+            'killed by the scheduler' => [
+                $this->failedJob('', null)->withKilled('flow memory-budget exceeded'),
+                "## lint\nJob killed: flow memory-budget exceeded",
+            ],
+            'killed after printing something' => [
+                $this->failedJob('half way', null)->withKilled('flow memory-budget exceeded'),
+                "## lint\nhalf way\nJob killed: flow memory-budget exceeded",
+            ],
+        ];
+    }
+
+    private function failedJob(string $output, ?int $exitCode, int $thresholdState = JobResult::THRESHOLD_NONE): JobResult
+    {
+        return new JobResult(
+            'lint',
+            false,
+            $output,
+            '2s',
+            false,
+            null,
+            'custom',
+            $exitCode,
+            [],
+            false,
+            null,
+            null,
+            null,
+            2.04,
+            $thresholdState,
+            $thresholdState === JobResult::THRESHOLD_NONE ? null : JobResult::THRESHOLD_REASON_FAIL,
+            1,
+            1
+        );
+    }
+
     // ---- hook event: the shape of the payload ----
 
     private const BLOCK = '{"decision":"block","reason":%s}';

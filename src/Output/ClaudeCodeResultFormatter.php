@@ -20,8 +20,10 @@ use Wtyd\Alfil\Output\Concerns\StripsAnsi;
  * The `reason` aggregates the plain-text output of every failed (non-skipped)
  * job under a Markdown `## <jobName>` heading. ANSI escapes are stripped and
  * `json_encode` escapes quotes/newlines/tabs, so the payload is always a single
- * parseable JSON line. When the flow fails purely on a time/memory budget (every
- * job passed), the reason carries the budget explanation instead.
+ * parseable JSON line. A job that did not fail by what it printed — a per-job
+ * threshold, a kill, a silent non-zero exit — says so in its section. When the
+ * flow fails purely on a time/memory budget (every job passed), the reason
+ * carries the budget explanation instead.
  *
  * The hook event (`--hook-event`) changes the envelope, never the reason: Stop
  * and PostToolUse take the block decision above, PreToolUse takes
@@ -109,9 +111,48 @@ class ClaudeCodeResultFormatter implements ResultFormatter
 
     private function section(JobResult $job): string
     {
-        $output = trim($this->stripAnsi($job->getOutput()));
+        $lines = $this->failureCauses($job);
 
-        return "## {$job->getJobName()}\n{$output}";
+        $output = trim($this->stripAnsi($job->getOutput()));
+        if ($output !== '') {
+            array_unshift($lines, $output);
+        }
+
+        if ($lines === []) {
+            $exitCode = $job->getExitCode();
+            $lines[] = $exitCode === null ? 'No output' : "No output (exit code $exitCode)";
+        }
+
+        return "## {$job->getJobName()}\n" . implode("\n", $lines);
+    }
+
+    /**
+     * What failed the job besides its own output: a per-job threshold that
+     * flipped a passing tool to KO, or the scheduler killing it. Without these
+     * the section of such a job is a bare heading and the agent is blocked
+     * with nothing to act on.
+     *
+     * @return string[]
+     */
+    private function failureCauses(JobResult $job): array
+    {
+        $causes = [];
+
+        if ($job->isThresholdFailed()) {
+            $took = number_format($job->getDurationSeconds(), 1);
+            $causes[] = "Job time threshold exceeded: took {$took}s, fail-after {$job->getConfiguredFailAfter()}s";
+        }
+
+        if ($job->isMemoryFailed()) {
+            $causes[] = "Job memory threshold exceeded: peak {$job->getMemoryPeak()} MB, "
+                . "fail-above {$job->getConfiguredMemoryFail()} MB";
+        }
+
+        if ($job->getKilledReason() !== null) {
+            $causes[] = "Job killed: {$job->getKilledReason()}";
+        }
+
+        return $causes;
     }
 
     /**
