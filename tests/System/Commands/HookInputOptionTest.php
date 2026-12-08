@@ -237,7 +237,78 @@ class HookInputOptionTest extends SystemTestCase
             ->assertExitCode(0)
             ->containsStringInOutput(self::BLOCK);
 
-        $this->assertSame([self::TESTS_PATH . '/src/Ok.php'], $this->jobArguments());
+        $this->assertSame([$this->path('src/Ok.php')], $this->jobArguments());
+    }
+
+    /**
+     * @test
+     * @dataProvider commandsAndRoundaboutPaths
+     *
+     * The agent names the file the way it sees the project: through a symlink,
+     * or with `..` in the middle. PHP's working directory is the physical path,
+     * so matching the name as sent would find the file outside every job's
+     * `paths` and the hook would say nothing, on every edit, for good.
+     */
+    public function a_file_named_through_a_symlink_or_dot_dot_is_still_the_file_it_is(
+        string $command,
+        string $route
+    ): void {
+        $link = sys_get_temp_dir() . '/alfil-hook-input-link-' . getmypid();
+        @unlink($link);
+        symlink($this->root, $link);
+        $filePath = str_replace(['{root}', '{link}'], [$this->root, $link], $route);
+
+        try {
+            $this->pipe(['tool_input' => ['file_path' => $filePath]]);
+
+            $this->artisan("$command --format=agent-hook --hook-input --config=$this->configPath")
+                ->assertExitCode(0)
+                ->containsStringInOutput(self::BLOCK);
+
+            $this->assertSame([$this->path('src/Ok.php')], $this->jobArguments());
+        } finally {
+            unlink($link);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function commandsAndRoundaboutPaths(): array
+    {
+        $routes = [
+            'through a symlink to the project'   => '{link}/src/Ok.php',
+            'dot-dot inside the paths'           => '{root}/src/../src/Ok.php',
+            'dot-dot from outside the paths'     => '{root}/docs/../src/Ok.php',
+            'symlink and dot-dot'                => '{link}/docs/../src/Ok.php',
+        ];
+
+        $cases = [];
+        foreach ($this->commands() as $label => [$command]) {
+            foreach ($routes as $routeLabel => $route) {
+                $cases["$label · $routeLabel"] = [$command, $route];
+            }
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @test
+     * @dataProvider commands
+     *
+     * The other direction: a name that starts inside the paths and walks out of
+     * them is a file outside the paths.
+     */
+    public function a_dot_dot_route_that_leaves_the_paths_is_outside_them(string $command): void
+    {
+        $this->pipe(['tool_input' => ['file_path' => $this->path('src/../docs/readme.md')]]);
+
+        $this->artisan("$command --format=agent-hook --hook-input --config=$this->configPath")
+            ->assertExitCode(0)
+            ->notContainsStringInOutput('decision');
+
+        $this->assertFileDoesNotExist($this->logPath);
     }
 
     /**

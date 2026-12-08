@@ -295,7 +295,7 @@ stdin read at all. Three fields have an effect:
 | Field of the event | Effect |
 |---|---|
 | `stop_hook_active: true` | Nothing runs and nothing is printed; exit `0`. |
-| `tool_input.file_path` | The run checks that file, as `--files=<path>` would. A path that is not a file on disk leaves nothing to run: no output, exit `0`. |
+| `tool_input.file_path` | The run checks that file, as `--files=<path>` would. The path is resolved first (symlinks and `..`), so it does not matter how the agent reaches the project. A path that is not a file on disk leaves nothing to run: no output, exit `0`. |
 | `hook_event_name` | `PreToolUse` and `PostToolUse` select the payload of `--hook-event=pre-tool-use` and `post-tool-use`. Any other event is answered as `stop`. |
 
 What you type wins over what the agent sends: `--files`, `--files-from` or a `--fast*` mode on

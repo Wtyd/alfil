@@ -16,7 +16,8 @@ use Wtyd\Alfil\Utils\StdinReader;
  *
  *  - `stop_hook_active: true` → nothing runs: the agent already had its block.
  *  - `tool_input.file_path`   → the run checks that file, as `--files=<path>`
- *    would; a path that is not a file on disk leaves nothing to run.
+ *    would, under its canonical path (symlinks and `..` resolved); a path
+ *    that is not a file on disk leaves nothing to run.
  *  - `hook_event_name`        → the event, when `--hook-event` was not typed.
  *
  * What is typed wins over what the event carries: a `--files`, `--files-from`
@@ -108,12 +109,16 @@ trait ResolvesHookInput
             return false;
         }
 
-        // A PreToolUse on a Write names a file that is not there yet.
-        if (!is_file($file)) {
+        // The canonical path, not the name as sent: the agent may reach the
+        // project through a symlink or put `..` in the path, while job paths
+        // are matched against the physical working directory. realpath() is
+        // false for a file that is not there yet (a PreToolUse on a Write).
+        $canonical = realpath($file);
+        if ($canonical === false || !is_file($canonical)) {
             return true;
         }
 
-        $this->hookInputFile = $file;
+        $this->hookInputFile = $canonical;
 
         return false;
     }

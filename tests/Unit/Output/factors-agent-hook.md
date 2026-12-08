@@ -147,7 +147,7 @@ A2 solo cuenta el booleano `true`. A3 solo los tres nombres exactos; cualquier o
 | sí | hook | vacío / inválido / no-objeto | — | — | — | — | exit 1 con el mensaje del parser; ningún job |
 | sí | hook | válido | inválida | cualquiera | — | — | exit 1 (también con `stop_hook_active`) |
 | sí | hook | válido | — | `true` | cualquiera | cualquiera | vacío, exit 0, ningún job |
-| sí | hook | válido | — | no | es un fichero | ninguno | conjunto de entrada = ese fichero |
+| sí | hook | válido | — | no | es un fichero | ninguno | conjunto de entrada = ese fichero, por su **ruta canónica** (`realpath`: symlinks y `..` resueltos) |
 | sí | hook | válido | — | no | no existe / es un directorio | ninguno | vacío, exit 0, ningún job |
 | sí | hook | válido | — | no | cualquiera | `--files` / `--files-from` / `--fast*` | manda el flag; el fichero se ignora, exista o no |
 | sí | hook | válido | — | no | ausente | cualquiera | se ejecuta según los flags |
@@ -155,6 +155,12 @@ A2 solo cuenta el booleano `true`. A3 solo los tres nombres exactos; cualquier o
 | sí | hook | válido | dada | no | — | — | gana `--hook-event` |
 
 `--files=` vacío no define conjunto: el fichero del evento sigue aplicando.
+
+Ruta canónica (bug encontrado en el pase de QA de la rc-4.1.0): el agente puede nombrar el fichero
+a través de un symlink al proyecto o con `..`, mientras que `getcwd()` da la ruta física y el
+matcher de `paths` compara cadenas. Sin `realpath()` el fichero quedaba «fuera de paths» y el hook
+callaba en cada edición. Clases: ruta directa, por symlink, con `..` hacia dentro de `paths`, con
+`..` desde fuera hacia dentro, symlink + `..`, y `..` que sale de `paths` (sigue fuera).
 
 ## Cobertura
 
@@ -166,6 +172,7 @@ A2 solo cuenta el booleano `true`. A3 solo los tres nombres exactos; cualquier o
 | Los tres comandos de extremo a extremo; el log de argumentos del job dice qué recibió y si corrió | `HookInputOptionTest` |
 | Fichero fuera de `paths`, directorio hermano con el mismo prefijo, fichero inexistente | `HookInputOptionTest::a_file_no_job_checks_ends_the_run_in_silence` |
 | Coma en el nombre | `HookInputOptionTest::a_comma_in_the_file_name_is_not_a_separator`, `ResolvesHookInputTest::the_file_of_the_event_becomes_the_input_set` |
+| Ruta por symlink o con `..` | `HookInputOptionTest::a_file_named_through_a_symlink_or_dot_dot_is_still_the_file_it_is`, `…a_dot_dot_route_that_leaves_the_paths_is_outside_them`, `ResolvesHookInputTest::the_file_enters_the_input_set_under_its_canonical_path`, `OutputFormatsReleaseTest::hook_input_checks_a_file_named_by_a_roundabout_path` |
 | Tubería real contra el binario | `OutputFormatsReleaseTest::hook_input_reads_the_agent_event_from_a_real_pipe` |
 
 Mutaciones comprobadas a mano al implementar (cada una pone ≥ 1 test en rojo): leer stdin

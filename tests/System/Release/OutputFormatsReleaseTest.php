@@ -296,6 +296,46 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         $this->assertFileDoesNotExist($marker);
     }
 
+    /**
+     * 4.1 — the file an agent names is matched against the job's `paths` under
+     * its canonical path. An agent that reaches the project through a symlink,
+     * or sends `..` in the path, used to get a hook that skipped the job and
+     * said nothing. The job logs its arguments: it must have run, on that file.
+     *
+     * @test
+     */
+    public function hook_input_checks_a_file_named_by_a_roundabout_path(): void
+    {
+        $root = getcwd() . '/' . self::TESTS_PATH;
+        $log = "$root/job-args.log";
+        @mkdir("$root/src", 0777, true);
+        file_put_contents("$root/src/Ok.php", '<?php // ok');
+        file_put_contents("$root/lint.sh", "for arg in \"\$@\"; do printf '%s\\n' \"\$arg\" >> $log; done\necho boom\nexit 1\n");
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['lint_src']]])
+            ->setV3Jobs([
+                'lint_src' => [
+                    'type'        => 'custom',
+                    'script'      => 'sh ' . self::TESTS_PATH . '/lint.sh',
+                    'paths'       => [self::TESTS_PATH . '/src'],
+                    'accelerable' => true,
+                ],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $event = (string) json_encode(['tool_input' => ['file_path' => "$root/src/../src/Ok.php"]]);
+        $stdout = [];
+        exec(
+            'echo ' . escapeshellarg($event)
+                . " | $this->alfil job lint_src --format=agent-hook --hook-input --config=$this->configPath 2>/dev/null",
+            $stdout,
+            $exitCode
+        );
+
+        $this->assertSame([0, '{"decision":"block","reason":"## lint_src\nboom"}'], [$exitCode, implode("\n", $stdout)]);
+        $this->assertSame("$root/src/Ok.php", trim((string) file_get_contents($log)));
+    }
+
     /** @test */
     public function codeclimate_format_emits_valid_json_array_to_stdout(): void
     {

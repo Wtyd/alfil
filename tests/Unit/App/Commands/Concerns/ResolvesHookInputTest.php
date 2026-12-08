@@ -233,8 +233,52 @@ class ResolvesHookInputTest extends UnitTestCase
         $files = $double->files();
         $this->assertNotNull($files);
         // One entry: the comma and the space are part of the name.
-        $this->assertSame([$this->existingFile], $files->getValid());
+        $this->assertSame([realpath($this->existingFile)], $files->getValid());
         $this->assertSame([[], [], 1], [$files->getInvalid(), $files->getExcluded(), $files->getTotalProvided()]);
+    }
+
+    /**
+     * @test
+     * @dataProvider roundaboutNames
+     *
+     * The input set carries the canonical path, whatever route the event took to
+     * name the file: the matcher compares it with the physical working directory.
+     */
+    public function the_file_enters_the_input_set_under_its_canonical_path(string $route): void
+    {
+        $link = $this->dir . '-link';
+        symlink($this->dir, $link);
+
+        try {
+            $double = $this->command(
+                ['hook-input' => true],
+                $this->event(str_replace(
+                    ['{dirname}', '{dir}', '{link}'],
+                    [basename($this->dir), $this->dir, $link],
+                    $route
+                ))
+            );
+
+            $this->assertSame(['event' => 'stop', 'silent' => false], $double->call());
+            $files = $double->files();
+            $this->assertNotNull($files);
+            $this->assertSame([realpath($this->existingFile)], $files->getValid());
+        } finally {
+            unlink($link);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function roundaboutNames(): array
+    {
+        return [
+            'plain'             => ['{dir}/a,b ñ.php'],
+            'through a symlink' => ['{link}/a,b ñ.php'],
+            'with dot-dot'      => ['{dir}/../' . '{dirname}/a,b ñ.php'],
+            'with a dot'        => ['{dir}/./a,b ñ.php'],
+        ];
     }
 
     /**
