@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands;
 
+use Tests\Support\OutsideCiTrait;
 use Tests\Utils\TestCase\SystemTestCase;
 
 /**
@@ -18,6 +19,8 @@ use Tests\Utils\TestCase\SystemTestCase;
  */
 class HookEventOptionTest extends SystemTestCase
 {
+    use OutsideCiTrait;
+
     private const BLOCK = '{"decision":"block","reason":"## ko\nboom"}';
     private const DENY = '{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
         . '"permissionDecision":"deny","permissionDecisionReason":"## ko\nboom"}}';
@@ -29,6 +32,10 @@ class HookEventOptionTest extends SystemTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Whole runs are compared below: on a CI runner each one would carry a
+        // diagnostics header with the time and the load of that instant.
+        $this->leaveCi();
 
         $this->configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
         $this->markerPath = getcwd() . '/' . self::TESTS_PATH . '/job-ran.marker';
@@ -45,6 +52,13 @@ class HookEventOptionTest extends SystemTestCase
                 'ok' => ['type' => 'custom', 'script' => "touch $this->markerPath"],
             ])
             ->buildInFileSystem();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->returnToCi();
+
+        parent::tearDown();
     }
 
     /**

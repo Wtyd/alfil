@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands;
 
+use Tests\Support\OutsideCiTrait;
 use Tests\Utils\TestCase\SystemTestCase;
 
 /**
@@ -20,6 +21,8 @@ use Tests\Utils\TestCase\SystemTestCase;
  */
 class AgentHookAliasEquivalenceTest extends SystemTestCase
 {
+    use OutsideCiTrait;
+
     private string $configPath;
 
     private string $reportPath;
@@ -27,6 +30,10 @@ class AgentHookAliasEquivalenceTest extends SystemTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Whole runs are compared below: on a CI runner each one would carry a
+        // diagnostics header with the time and the load of that instant.
+        $this->leaveCi();
 
         $this->configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
         $this->reportPath = getcwd() . '/' . self::TESTS_PATH . '/report.json';
@@ -52,6 +59,13 @@ class AgentHookAliasEquivalenceTest extends SystemTestCase
                 'ko_ansi'   => ['type' => 'custom', 'script' => 'printf \'\033[31mred\033[0m plain\n\' >&2; exit 2'],
             ])
             ->buildInFileSystem();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->returnToCi();
+
+        parent::tearDown();
     }
 
     /**
