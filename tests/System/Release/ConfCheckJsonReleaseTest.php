@@ -197,4 +197,30 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
         $this->assertIsArray($decoded, "stdout must be one JSON document, got:\n" . implode("\n", $stdout));
         $this->assertSame($script, $decoded['jobs'][0]['command']);
     }
+
+    /**
+     * 4.1 — an unknown key of any length is a warning. Suggesting a known key
+     * measures the distance to it, and before PHP 8.0 that function refuses a
+     * string over 255 bytes: the PHP 7.4 binary failed the whole configuration
+     * with `levenshtein(): Argument string(s) too long`.
+     *
+     * @test
+     */
+    public function an_unknown_key_longer_than_255_bytes_is_still_a_warning(): void
+    {
+        $key = str_repeat('k', 300);
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => ['noop']]])
+            ->setV3Jobs(['noop' => ['type' => 'custom', 'script' => 'true', $key => 1]]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $stdout = [];
+        exec("$this->alfil conf:check --format=json --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+        $decoded = json_decode(implode("\n", $stdout), true);
+
+        $this->assertSame(0, $exitCode, implode("\n", $stdout));
+        $this->assertIsArray($decoded);
+        $this->assertSame([[], ["Job 'noop': unknown key '$key' for type 'custom'."]], [$decoded['errors'], $decoded['warnings']]);
+    }
 }

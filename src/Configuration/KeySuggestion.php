@@ -17,12 +17,17 @@ final class KeySuggestion
 {
     private const MAX_DISTANCE = 2;
 
+    /** Longest string levenshtein() accepts before PHP 8.0; beyond it, a warning. */
+    private const MAX_LENGTH = 255;
+
     /**
      * @param string[] $known canonical keys to compare against
      */
     public static function suggestionFor(string $unknown, array $known): string
     {
-        if ($unknown === '' || $known === []) {
+        // A name longer than the limit is no typo of a known key, and asking
+        // would raise a warning that fails the whole configuration on PHP 7.4.
+        if ($unknown === '' || $known === [] || strlen($unknown) > self::MAX_LENGTH) {
             return '';
         }
 
@@ -36,7 +41,9 @@ final class KeySuggestion
             }
         }
 
-        if ($best === null || $bestDistance === 0 || $bestDistance > self::MAX_DISTANCE) {
+        // A candidate was kept only if it beat MAX_DISTANCE + 1, so $best is
+        // null exactly when nothing is close enough.
+        if ($best === null || $bestDistance === 0) {
             return '';
         }
 

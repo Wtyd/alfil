@@ -276,6 +276,31 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
         $this->assertSame($script, $payload['jobs'][0]['command']);
     }
 
+    /**
+     * @test
+     * Suggesting a known key for an unknown one measures the distance between
+     * the two, and before PHP 8.0 that function refuses a string over 255 bytes
+     * with a warning: on the PHP 7.4 build such a key failed the whole
+     * configuration with `levenshtein(): Argument string(s) too long`.
+     */
+    public function it_reports_an_unknown_key_of_any_length_as_a_warning()
+    {
+        $key = str_repeat('k', 300);
+        file_put_contents($this->configPath, '<?php return ' . var_export([
+            'flows' => ['options' => [$key => 1], 'qa' => ['jobs' => ['noop']]],
+            'jobs'  => ['noop' => ['type' => 'custom', 'script' => 'true', $key => 1]],
+        ], true) . ';');
+
+        $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
+
+        $this->assertSame(0, $this->lastExit);
+        $this->assertSame([], $payload['errors']);
+        $this->assertSame(
+            ["Unknown option '$key'. It will be ignored.", "Job 'noop': unknown key '$key' for type 'custom'."],
+            $payload['warnings']
+        );
+    }
+
     /** @test The error payload is written the same way: the path is free text too. */
     public function it_keeps_an_error_message_that_reads_like_console_markup_intact()
     {

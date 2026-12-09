@@ -60,6 +60,18 @@ class KeySuggestionTest extends UnitTestCase
             // picks the LAST. The two candidates differ in a single character so
             // the difference is unambiguous.
             "tie at distance=1, first wins"      => ['foonar', ['foobar', 'foozar'], " Did you mean 'foobar'?"],
+            // Before PHP 8.0 levenshtein() refuses a string over 255 bytes with a
+            // warning: a key that long made the whole configuration fail to load
+            // on the PHP 7.4 build. It is no typo of anything — no suggestion.
+            "unknown of 256 bytes, never compared" => [str_repeat('a', 256), ['fail-fast'], ''],
+            "unknown far beyond the limit"         => [str_repeat('a', 5000), ['fail-fast'], ''],
+            // 255 bytes is still compared: one byte away from a known key of the
+            // same length, it is suggested. Pins the boundary of the guard.
+            "unknown of 255 bytes, still compared" => [
+                'b' . str_repeat('a', 254),
+                [str_repeat('a', 255)],
+                " Did you mean '" . str_repeat('a', 255) . "'?",
+            ],
         ];
     }
 }
