@@ -74,7 +74,9 @@
         "policy": {
             "advisories": {
                 "ignore-id": {
-                    "PKSA-w9tt-7782-78jx": "Accepted 2026-12-07. Low severity, and league/flysystem 1.x has no fixed release: it is the only line laravel-zero/framework 8 (the PHP 7.4/8.0 build) accepts. Alfil only hands the local adapter its own fixed paths and the developer's files, never remote input."
+                    "PKSA-w9tt-7782-78jx": "Accepted 2026-12-07. Low severity, and league/flysystem 1.x has no fixed release: it is the only line laravel-zero/framework 8 (the PHP 7.4/8.0 build) accepts. Alfil only hands the local adapter its own fixed paths and the developer's files, never remote input.",
+                    "PKSA-4m8w-st5d-6d84": "Accepted 2026-12-10. Medium severity (CVE-2026-140253): CarbonInterval::fromString() takes quadratic time on a very long duration string. nesbot/carbon 2.x has no fixed release (the fix is 3.15.2 only) and it is the only line illuminate/support 8 and 10 accept, on every PHP the binary is built for. Alfil never calls it: Carbon comes in through illuminate/support and no string from outside reaches it.",
+                    "PKSA-f7y1-63y2-26n7": "Accepted 2026-12-10. Medium severity (CVE-2026-141398): isoFormat() and translatedFormat() take quadratic time on a very long format string. Same situation as PKSA-4m8w-st5d-6d84: no fixed nesbot/carbon 2.x release, and Alfil never calls either method."
                 }
             }
         }
