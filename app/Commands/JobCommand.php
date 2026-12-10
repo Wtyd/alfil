@@ -20,6 +20,7 @@ use Wtyd\Alfil\Exception\AlfilExceptionInterface;
 use Wtyd\Alfil\Execution\InputFilesResolver;
 use Wtyd\Alfil\Execution\JobRunner;
 use Wtyd\Alfil\Execution\JobRunRequest;
+use Wtyd\Alfil\Utils\ShellArgument;
 
 /**
  * Thin CLI adapter for `githooks job <name>`. Phase 2b reduces handle() to
@@ -189,6 +190,15 @@ class JobCommand extends Command
         return null;
     }
 
+    /**
+     * What follows `--`, ready to be appended to the tool's command line.
+     *
+     * Each argument is quoted on its own. The user's shell has already
+     * consumed whatever quotes were typed, so an argument appended as it
+     * arrived was read by `sh` a second time: `-- --filter='A|B'` ran
+     * `… --filter=A|B`, a pipe into a command called `B`. An argument made of
+     * plain characters is left as it is.
+     */
     private function getCliExtraArguments(): string
     {
         $argv = $_SERVER['argv'] ?? [];
@@ -200,6 +210,6 @@ class JobCommand extends Command
 
         $extraParts = array_slice($argv, $dashDashIndex + 1);
 
-        return implode(' ', $extraParts);
+        return implode(' ', array_map([ShellArgument::class, 'quote'], $extraParts));
     }
 }

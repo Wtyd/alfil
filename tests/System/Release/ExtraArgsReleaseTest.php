@@ -157,4 +157,45 @@ class ExtraArgsReleaseTest extends ReleaseTestCase
         $this->assertStringContainsString('--custom-flag=value', $command);
         $this->assertStringContainsString('extra-arg', $command);
     }
+
+    /**
+     * 4.1 — each argument after `--` reaches the tool as it was typed, as one
+     * argument. They used to be joined with spaces and appended as they came,
+     * so `sh` read them a second time: `-- --filter='A|B'` ran a pipe into a
+     * command called `B`, and an argument with a space became two. The job
+     * logs every argument it receives; the witness is what an executed
+     * argument would leave behind.
+     *
+     * @test
+     */
+    public function job_hands_each_extra_argument_to_the_tool_as_it_was_typed(): void
+    {
+        $log = getcwd() . '/' . self::TESTS_PATH . '/args.log';
+        $witness = getcwd() . '/alfil-release-passthrough-witness';
+        file_put_contents(
+            self::TESTS_PATH . '/args.sh',
+            "for arg in \"\$@\"; do printf '[%s]\\n' \"\$arg\" >> $log; done\n"
+        );
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['show']]])
+            ->setV3Jobs(['show' => ['type' => 'custom', 'script' => 'sh ' . self::TESTS_PATH . '/args.sh']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $arguments = ['--filter=A|B', 'two words', "it's", '$(touch ' . basename($witness) . ')', '', 'plain'];
+        $typed = implode(' ', array_map('escapeshellarg', $arguments));
+        $output = [];
+
+        try {
+            exec("$this->alfil job show --config=$this->configPath -- $typed 2>&1", $output, $exitCode);
+
+            $this->assertSame(0, $exitCode, implode("\n", $output));
+            $this->assertSame(
+                "[--filter=A|B]\n[two words]\n[it's]\n[\$(touch " . basename($witness) . ")]\n[]\n[plain]\n",
+                (string) file_get_contents($log)
+            );
+            $this->assertFileDoesNotExist($witness, 'An argument was executed by the shell.');
+        } finally {
+            @unlink($witness);
+        }
+    }
 }

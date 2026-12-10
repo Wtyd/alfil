@@ -39,7 +39,7 @@ Most flags below are CLI overrides for keys declared under `flows.options` or in
 | `--show-progress` | Force progress emission on stderr even when not a TTY. Useful in CI with `--format=json\|junit\|sarif\|codeclimate` to make long pipelines visible in the runner log. |
 | `--diag` | Print a runtime diagnostics block (alfil version, platform, CPU/cgroup limit, available memory, load averages, start timestamp) before the run. Opt-in locally; **auto-on in CI**. See [Runtime diagnostics](../how-to/output-formats.md#runtime-diagnostics-and-absolute-timestamps). |
 | `--config=PATH` | Path to configuration file. |
-| `-- ARGS...` | Extra arguments passed to the tool. Place after `--` separator. |
+| `-- ARGS...` | Extra arguments passed to the tool. Place after `--` separator. Each one reaches the tool as you typed it, as a single argument: quote it for your own shell and nothing else. |
 
 ## Examples
 
@@ -55,6 +55,7 @@ alfil job phpstan_src --files=src/User.php   # Files mode: single explicit file 
 alfil job phpstan_src --files-from=changed.txt   # Files mode: read paths from manifest
 alfil job phpunit_all -- --filter=testFoo          # Pass extra args to the tool
 alfil job phpstan_src -- --memory-limit=2G         # Override memory limit
+alfil job phpunit_all -- --filter='UserTest|OrderTest'   # A value with a shell metacharacter: one argument
 ```
 
 ## Structured output
