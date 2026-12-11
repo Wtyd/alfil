@@ -14,7 +14,7 @@
 
 # 1. Wtyd/Alfil
 
-Alfil (GitHooks until 3.x) is a standalone CLI tool (.phar) for managing git hooks and running QA tools in PHP projects. Built with Laravel Zero. Upgrading from GitHooks 3.x? See [Upgrading from 3.x to 4.0](https://wtyd.github.io/alfil/migration/to-4-0/).
+Alfil (GitHooks until 3.x) is a standalone CLI tool (.phar) for managing git hooks and running QA tools in PHP projects. Built with Laravel Zero. Upgrading from GitHooks 3.x? See [Upgrading from 3.x to 4.0](https://wtyd.github.io/alfil/migration/to-4-0/). Already on 4.0? 4.1 gathers the configuration, the hooks and the run history in `.alfil/`: see [Upgrading to 4.1](https://wtyd.github.io/alfil/migration/to-4-1/).
 
 **Why Alfil?**
 * **Standalone binary** — distributed as `.phar`, so its dependencies don't interfere with your project.
@@ -49,7 +49,7 @@ Then run `composer update wtyd/alfil`.
 alfil conf:init
 ```
 
-In interactive mode, Alfil detects QA tools in `vendor/bin/` and generates a tailored `alfil.php`. You can also use `--no-interaction` to copy a template.
+In interactive mode, Alfil detects QA tools in `vendor/bin/` and generates a tailored `.alfil/alfil.php`. You can also use `--no-interaction` to copy a template. An `alfil.php` in the project root or in `qa/` is read too: put the file where it suits the project.
 
 #### 3. Install the git hooks:
 ```bash
@@ -57,6 +57,8 @@ alfil hook
 ```
 
 This creates a `.alfil/hooks/` directory with universal hook scripts and configures `git config core.hooksPath .alfil/hooks`. The `.alfil/hooks/` directory should be committed to version control.
+
+Hooks installed before 4.1 live in `.githooks/` and keep working there until 5.0; `alfil hook` never moves them by itself. Moving them is `alfil hook:clean`, `alfil hook` and a commit: see [Upgrading to 4.1](https://wtyd.github.io/alfil/migration/to-4-1/).
 
 To automate hook installation, add it to your `composer.json`:
 
@@ -117,7 +119,9 @@ alfil job phpstan_src --format=json                 # JSON output for CI integra
 
 # 5. Configuration
 
-Alfil uses a PHP configuration file (`alfil.php`) with three sections: **hooks**, **flows**, and **jobs**.
+Alfil uses a PHP configuration file (`alfil.php`) with three sections: **hooks**, **flows**, and **jobs**. It is looked up in `.alfil/`, then in the project root, then in `qa/`; `--config=PATH` names any other file.
+
+Everything Alfil keeps in a project lives in [the `.alfil/` directory](https://wtyd.github.io/alfil/configuration/file/#the-alfil-directory): the configuration (`alfil.php` and your `alfil.local.php` override), the hook scripts (`hooks/`) and the run history (`history/`, which ignores itself in git).
 
 ```php
 <?php
@@ -244,11 +248,11 @@ Two ways to run non-PHP tools:
 | `alfil flow <name>` | Run a single flow. |
 | `alfil flows <name1> <name2>…` | Run multiple flows in a combined plan: ad-hoc list, declarative meta-flow, or mixed. Jobs deduped by first occurrence. |
 | `alfil job <name>` | Run a single job. Pass extra args to the underlying tool with `--`: `alfil job phpunit -- --filter=MyTest`. |
-| `alfil hook` | Install git hooks via `core.hooksPath`. |
-| `alfil hook:clean` | Remove installed hooks. |
+| `alfil hook` | Install git hooks in `.alfil/hooks/` via `core.hooksPath`. |
+| `alfil hook:clean` | Remove installed hooks (from `.alfil/hooks/` and from the pre-4.1 `.githooks/`). |
 | `alfil status` | Show hook installation status. |
 | `alfil cache:clear [jobs…]` | Clear QA tool cache files. Accepts job names, flow names, or no argument (clear all). |
-| `alfil conf:init` | Generate configuration file (interactive or template). |
+| `alfil conf:init` | Generate the configuration file, `.alfil/alfil.php` (interactive or template). |
 | `alfil conf:check` | Validate configuration with deep checks (paths, executables, configs, deprecations, did-you-mean for typos). |
 | `alfil system:info` | Show CPU detection (cgroup-aware) and process configuration. |
 | `alfil profile <flow>` | Chart a metric (`time`, `peak-memory`, `peak-cores`) across the flow's run history as a sparkline with min/p50/p95/max and a trend. Requires recorded runs (see `--save-history` / `history-size`). |
@@ -282,7 +286,7 @@ Full documentation is available at **[wtyd.github.io/alfil](https://wtyd.github.
 - [Tools Reference](https://wtyd.github.io/alfil/tools/) — all keywords for each QA tool.
 - [CLI Reference](https://wtyd.github.io/alfil/cli/) — every command with options and examples.
 - [How-To Guides](https://wtyd.github.io/alfil/how-to/) — parallel execution, CI/CD, frontend tools, [AI agent hooks](https://wtyd.github.io/alfil/how-to/ai-hooks/), etc.
-- [Migration](https://wtyd.github.io/alfil/migration/v2-to-v3/) — from v2, GrumPHP, or CaptainHook.
+- [Migration](https://wtyd.github.io/alfil/migration/) — to 4.1 (the `.alfil/` directory), from GitHooks 3.x or v2, from GrumPHP or CaptainHook.
 - [Comparison](https://wtyd.github.io/alfil/comparison/) — Alfil vs GrumPHP vs CaptainHook.
 - [Changelog](https://wtyd.github.io/alfil/changelog/) — what's new in each version.
 
