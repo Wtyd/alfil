@@ -33,6 +33,10 @@ final class StatusJsonFormatter
             'hooksPath' => [
                 'configured' => $report->isHooksPathConfigured(),
                 'value' => $report->getHooksPathValue(),
+                // Additive in 4.1: the hooks directory in use, and whether it
+                // is the deprecated `.githooks` of an installation made before.
+                'directory' => $report->getDirectory(),
+                'legacy' => $report->isLegacyDirectory(),
             ],
             'events' => $events,
         ];

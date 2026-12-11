@@ -17,9 +17,14 @@ class HookStatusInspector
 
     public function inspect(ConfigurationResult $config): HookStatusReport
     {
-        $hooksDir = $this->rootPath . DIRECTORY_SEPARATOR . '.githooks';
+        // core.hooksPath takes no part in choosing the directory: it is what
+        // gets compared against it, so a clone whose value still points at
+        // the other one reads as "not configured — run 'alfil hook'".
+        $directory = new HooksDirectory($this->rootPath);
+        $inUse = $directory->inUse();
+        $hooksDir = $directory->path($inUse);
         $hooksPathValue = $this->getGitHooksPath();
-        $hooksPathConfigured = ($hooksPathValue === '.githooks');
+        $hooksPathConfigured = ($hooksPathValue === $inUse);
 
         $configuredEvents = [];
         $hooks = $config->getHooks();
@@ -35,7 +40,14 @@ class HookStatusInspector
 
         $events = $this->buildEventStatuses($configuredEvents, $installedEvents, $hooksDir);
 
-        return new HookStatusReport($hooksPathConfigured, $hooksPathValue, $events);
+        return new HookStatusReport(
+            $hooksPathConfigured,
+            $hooksPathValue,
+            $events,
+            $inUse,
+            $directory->isLegacy(),
+            $directory->hasLeftover()
+        );
     }
 
     protected function getGitHooksPath(): string
@@ -52,8 +64,8 @@ class HookStatusInspector
     }
 
     /**
-     * Only regular files: git runs nothing else, and `.githooks/` also holds
-     * what is not a hook (`history/`, the run history `profile` reads).
+     * Only regular files: git runs nothing else, and the directory may hold
+     * what is not a hook (`.githooks/history/`, the run history until 4.0).
      *
      * @return string[]
      */

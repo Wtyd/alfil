@@ -17,13 +17,14 @@ class StatusJsonFormatterTest extends UnitTestCase
         $report = new HookStatusReport(true, '.githooks', [
             (new HookEventStatus('pre-commit', HookEventStatus::STATUS_SYNCED, true, ['qa']))->withRemovedBinaryCall(),
             new HookEventStatus('pre-push', HookEventStatus::STATUS_MISSING, false, ['security', 'qa']),
-        ]);
+        ], '.githooks', true);
 
         $payload = json_decode((new StatusJsonFormatter())->format($report), true);
 
         $this->assertSame([
             'version' => 1,
-            'hooksPath' => ['configured' => true, 'value' => '.githooks'],
+            // 4.1 adds the directory in use and whether it is the deprecated one.
+            'hooksPath' => ['configured' => true, 'value' => '.githooks', 'directory' => '.githooks', 'legacy' => true],
             'events' => [
                 [
                     'event' => 'pre-commit', 'status' => 'synced', 'executable' => true, 'targets' => ['qa'],
@@ -75,6 +76,9 @@ class StatusJsonFormatterTest extends UnitTestCase
         $payload = json_decode((new StatusJsonFormatter())->format($report), true);
 
         $this->assertSame([], $payload['events']);
-        $this->assertSame(['configured' => false, 'value' => ''], $payload['hooksPath']);
+        $this->assertSame(
+            ['configured' => false, 'value' => '', 'directory' => '.alfil/hooks', 'legacy' => false],
+            $payload['hooksPath']
+        );
     }
 }

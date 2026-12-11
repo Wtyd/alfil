@@ -13,13 +13,26 @@ class HookInstaller
 
     private string $rootPath;
 
+    private HooksDirectory $directory;
+
     public function __construct(string $rootPath)
     {
         $this->rootPath = $rootPath;
+        $this->directory = new HooksDirectory($rootPath);
     }
 
     /**
-     * Install hooks for the given events using core.hooksPath.
+     * Where the hooks of this project live: `.alfil/hooks`, or the `.githooks`
+     * of an installation made before 4.1.
+     */
+    public function getHooksDirectory(): HooksDirectory
+    {
+        return $this->directory;
+    }
+
+    /**
+     * Install hooks for the given events using core.hooksPath, in the
+     * directory in use — never in the other one, and never moving anything.
      *
      * @param string[] $events
      * @param string $command The GitHooks command prefix (e.g. 'php7.4 vendor/bin/alfil')
@@ -29,7 +42,8 @@ class HookInstaller
      */
     public function install(array $events, string $command = '', string $configPath = ''): array
     {
-        $hooksDir = $this->rootPath . DIRECTORY_SEPARATOR . '.githooks';
+        $inUse = $this->directory->inUse();
+        $hooksDir = $this->directory->path($inUse);
 
         if (!is_dir($hooksDir)) {
             mkdir($hooksDir, 0755, true);
@@ -48,7 +62,7 @@ class HookInstaller
             $created[] = $filePath;
         }
 
-        $this->configureHooksPath();
+        $this->configureHooksPath($inUse);
 
         return $created;
     }
@@ -94,28 +108,42 @@ class HookInstaller
     }
 
     /**
-     * Clean installed hooks: remove the hook scripts and unset core.hooksPath.
-     * Only regular files are hooks; whatever else lives in .githooks/ (the run
-     * history in `history/`, to begin with) is not ours to delete here, so the
-     * directory itself goes only when nothing is left in it.
+     * Clean installed hooks: remove the hook scripts of both directories and
+     * unset core.hooksPath. Only regular files are hooks; whatever else lives
+     * beside them (the run history in `.githooks/history/`, to begin with) is
+     * not ours to delete here, so a directory goes only when nothing is left
+     * in it.
      *
-     * @return bool whether .githooks/ is gone
+     * @return array{removed: string[], kept: string[]} the directories that
+     *   were there, by what became of them
      */
-    public function clean(): bool
+    public function clean(): array
     {
-        $hooksDir = $this->rootPath . DIRECTORY_SEPARATOR . '.githooks';
-
-        if (is_dir($hooksDir)) {
+        $outcome = ['removed' => [], 'kept' => []];
+        foreach ([HooksDirectory::CURRENT, HooksDirectory::LEGACY] as $directory) {
+            $hooksDir = $this->directory->path($directory);
+            if (!is_dir($hooksDir)) {
+                continue;
+            }
             $files = glob($hooksDir . DIRECTORY_SEPARATOR . '*') ?: [];
             array_map('unlink', array_filter($files, 'is_file'));
-            if (count(scandir($hooksDir) ?: []) <= 2) {
-                rmdir($hooksDir);
-            }
+            $outcome[$this->removeIfEmpty($hooksDir) ? 'removed' : 'kept'][] = $directory;
         }
+        // `.alfil` itself, when the hooks were all it held.
+        $this->removeIfEmpty(dirname($this->directory->path(HooksDirectory::CURRENT)));
 
         $this->unsetHooksPath();
 
-        return !is_dir($hooksDir);
+        return $outcome;
+    }
+
+    private function removeIfEmpty(string $directory): bool
+    {
+        if (!is_dir($directory) || count(scandir($directory) ?: []) > 2) {
+            return false;
+        }
+
+        return rmdir($directory);
     }
 
     /**
@@ -179,9 +207,9 @@ class HookInstaller
             . "$cmd hook:run$config \"\$(basename \"\$0\")\" \"\$@\"\n";
     }
 
-    protected function configureHooksPath(): void
+    protected function configureHooksPath(string $directory): void
     {
-        $this->exec('git config core.hooksPath .githooks');
+        $this->exec('git config core.hooksPath ' . escapeshellarg($directory));
     }
 
     protected function unsetHooksPath(): void

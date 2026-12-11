@@ -177,7 +177,7 @@ class CreateHookCommandTest extends SystemTestCase
     }
 
     /** @test */
-    function v3_mode_installs_all_configured_hooks_in_githooks_directory()
+    function v3_mode_installs_all_configured_hooks_in_the_hooks_directory()
     {
         $this->configurationFileBuilder
             ->enableV3Mode()
@@ -189,8 +189,8 @@ class CreateHookCommandTest extends SystemTestCase
         $this->artisan("hook pre-commit --config=$configPath")
             ->assertExitCode(0);
 
-        $this->assertFileExists($this->path . '/.githooks/pre-commit');
-        $this->assertFileExists($this->path . '/.githooks/pre-push');
+        $this->assertFileExists($this->path . '/.alfil/hooks/pre-commit');
+        $this->assertFileExists($this->path . '/.alfil/hooks/pre-push');
 
         /** @var HookInstallerFake $installer */
         $installer = $this->app->make(HookInstaller::class);
@@ -200,7 +200,7 @@ class CreateHookCommandTest extends SystemTestCase
     /**
      * @test
      * BUG-31: the scripts carry the install config, relative to the repository
-     * root, so every trigger runs that configuration and a committed .githooks/
+     * root, so every trigger runs that configuration and a committed hooks directory
      * still works for other clones.
      */
     function v3_mode_bakes_the_config_path_relative_to_the_repository_root_into_the_hook_scripts()
@@ -217,7 +217,7 @@ class CreateHookCommandTest extends SystemTestCase
 
         $this->assertStringContainsString(
             " hook:run --config='githooks.php' \"$(basename \"$0\")\" \"$@\"",
-            (string) file_get_contents($this->path . '/.githooks/pre-commit')
+            (string) file_get_contents($this->path . '/.alfil/hooks/pre-commit')
         );
     }
 
@@ -240,7 +240,7 @@ class CreateHookCommandTest extends SystemTestCase
 
             $this->assertStringContainsString(
                 " hook:run --config='$baked' \"$(basename",
-                (string) file_get_contents($this->path . '/.githooks/pre-commit')
+                (string) file_get_contents($this->path . '/.alfil/hooks/pre-commit')
             );
         } finally {
             unlink($outsideConfig);
@@ -260,7 +260,7 @@ class CreateHookCommandTest extends SystemTestCase
         // the file built above; the installer fake writes under testsDir too.
         $this->artisan('hook pre-commit')->assertExitCode(0);
 
-        $content = (string) file_get_contents($this->path . '/.githooks/pre-commit');
+        $content = (string) file_get_contents($this->path . '/.alfil/hooks/pre-commit');
         $this->assertStringNotContainsString('--config', $content);
         $this->assertStringContainsString(" hook:run \"$(basename \"$0\")\" \"$@\"", $content);
     }
@@ -273,7 +273,7 @@ class CreateHookCommandTest extends SystemTestCase
      * reason to install a hook pointing at it. Before, every parser failure
      * fell back to the minimal install, so a missing file produced
      * `Hook pre-commit created`, exit 0, and a script calling hook:run with
-     * a path that does not exist. Nothing is written in .githooks/ nor in
+     * a path that does not exist. Nothing is written in .alfil/hooks/ nor in
      * .git/hooks/.
      */
     function an_unusable_explicit_config_installs_nothing(string $fileName, ?string $content, string $expectedMessage)
@@ -290,7 +290,7 @@ class CreateHookCommandTest extends SystemTestCase
             ->assertExitCode(1);
 
         $this->assertFileDoesNotExist($this->path . '/.git/hooks/pre-commit');
-        $this->assertDirectoryDoesNotExist($this->path . '/.githooks');
+        $this->assertDirectoryDoesNotExist($this->path . '/.alfil');
     }
 
     public function unusableConfigProvider(): array
@@ -343,9 +343,9 @@ class CreateHookCommandTest extends SystemTestCase
 
         $this->assertFileDoesNotExist($this->path . '/.git/hooks/pre-commit');
         if ($installs) {
-            $this->assertFileExists($this->path . '/.githooks/pre-commit');
+            $this->assertFileExists($this->path . '/.alfil/hooks/pre-commit');
         } else {
-            $this->assertDirectoryDoesNotExist($this->path . '/.githooks');
+            $this->assertDirectoryDoesNotExist($this->path . '/.alfil');
         }
     }
 

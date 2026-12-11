@@ -10,6 +10,7 @@ use Wtyd\Alfil\App\Commands\Concerns\ResolvesDiagnosticFormat;
 use Wtyd\Alfil\App\Commands\Concerns\WritesPayload;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Hooks\HookEventStatus;
+use Wtyd\Alfil\Hooks\HooksDirectory;
 use Wtyd\Alfil\Hooks\HookStatusInspector;
 use Wtyd\Alfil\Hooks\HookStatusReport;
 use Wtyd\Alfil\Output\Inspection\StatusJsonFormatter;
@@ -65,12 +66,19 @@ class StatusCommand extends Command
         $this->line('');
 
         // Hooks path status
+        $directory = $report->getDirectory();
         if ($report->isHooksPathConfigured()) {
-            $this->line("  hooks path: <fg=green>.githooks</> (configured via core.hooksPath)");
+            $this->line("  hooks path: <fg=green>$directory</> (configured via core.hooksPath)");
         } elseif ($report->getHooksPathValue() !== '') {
-            $this->line("  hooks path: <fg=yellow>" . $report->getHooksPathValue() . "</> (not .githooks — run 'alfil hook' to fix)");
+            $this->line("  hooks path: <fg=yellow>" . $report->getHooksPathValue() . "</> (not $directory — run 'alfil hook' to fix)");
         } else {
             $this->line("  hooks path: <fg=red>not configured</> (run 'alfil hook' to install)");
+        }
+        if ($report->isLegacyDirectory()) {
+            $this->line('  <fg=yellow>' . HooksDirectory::deprecationNotice() . '</>');
+        }
+        if ($report->hasLegacyLeftover()) {
+            $this->line('  <fg=yellow>' . HooksDirectory::leftoverNotice() . '</>');
         }
 
         $this->line('');

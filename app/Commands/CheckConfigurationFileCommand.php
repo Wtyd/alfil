@@ -9,8 +9,10 @@ use Wtyd\Alfil\App\Commands\Concerns\WritesPayload;
 use Wtyd\Alfil\Configuration\ConfigurationChecker;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Configuration\ConfigurationResult;
+use Wtyd\Alfil\Configuration\Deprecation;
 use Wtyd\Alfil\Configuration\HookConfiguration;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
+use Wtyd\Alfil\Hooks\HooksDirectory;
 use Wtyd\Alfil\Jobs\JobRegistry;
 use Wtyd\Alfil\Output\Concerns\RelativizesFilePath;
 use Wtyd\Alfil\Output\Inspection\ConfigCheckJsonFormatter;
@@ -64,8 +66,22 @@ class CheckConfigurationFileCommand extends Command
             $this->printer->resultError($e->getMessage());
             return 1;
         }
+        $this->noteLegacyHooksDirectory($config);
 
         return $this->handleV3($config);
+    }
+
+    /**
+     * Hooks still installed in `.githooks` are a deprecation of the project,
+     * not of its configuration file, but this is the command asked whether
+     * anything needs attention before 5.0. Resolved at run time so the
+     * directory is the one of the project the command runs in.
+     */
+    private function noteLegacyHooksDirectory(ConfigurationResult $config): void
+    {
+        if ($this->getLaravel()->make(HooksDirectory::class)->isLegacy()) {
+            $config->getValidation()->addDeprecation(Deprecation::forLegacyHooksDirectory());
+        }
     }
 
     private function handleJson(string $configFile): int
@@ -75,6 +91,7 @@ class CheckConfigurationFileCommand extends Command
         } catch (\Throwable $e) {
             return $this->emitJsonError($e->getMessage());
         }
+        $this->noteLegacyHooksDirectory($config);
 
         $result = $this->buildResult($config);
         $this->writePayload((new ConfigCheckJsonFormatter())->format($result));

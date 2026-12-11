@@ -21,6 +21,15 @@ final class Deprecation
     /** An environment variable was read under its pre-4.0 name (GITHOOKS_*). */
     public const KIND_ENV_VAR_RENAME = 'env-var-rename';
 
+    /** The hooks are installed in the pre-4.1 directory (.githooks). */
+    public const KIND_HOOKS_DIRECTORY_RENAME = 'hooks-directory-rename';
+
+    /** The hooks are still in .githooks instead of .alfil/hooks. */
+    public static function forLegacyHooksDirectory(): self
+    {
+        return new self('', '.githooks', '.alfil/hooks', '5.0', self::KIND_HOOKS_DIRECTORY_RENAME);
+    }
+
     /** The branch came from GITHOOKS_BRANCH instead of ALFIL_BRANCH. */
     public static function forLegacyBranchEnvVar(): self
     {

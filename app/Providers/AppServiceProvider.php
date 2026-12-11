@@ -8,6 +8,7 @@ use Wtyd\Alfil\Configuration\ToolDetector;
 use Wtyd\Alfil\Container\RegisterBindings;
 use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Hooks\HookStatusInspector;
+use Wtyd\Alfil\Hooks\HooksDirectory;
 use Wtyd\Alfil\Jobs\JobRegistry;
 use Wtyd\Alfil\Output\Diagnostics\DiagnosticsCollector;
 use Tests\Doubles\HookInstallerFake;
@@ -86,6 +87,9 @@ class AppServiceProvider extends ServiceProvider
             });
             $this->app->singleton(HookInstaller::class, HookInstallerFake::class);
             $this->app->singleton(HookStatusInspector::class, HookStatusInspectorFake::class);
+            $this->app->singleton(HooksDirectory::class, function () {
+                return new HooksDirectory(SystemTestCase::TESTS_PATH);
+            });
             $this->app->singleton(ToolDetector::class, ToolDetectorFake::class);
             // The suite asserts on what the commands print; left to itself the
             // Printer would colour or not depending on phpunit's stdout and CI.

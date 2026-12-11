@@ -9,7 +9,7 @@ use Wtyd\Alfil\Hooks\HookInstaller;
 
 /**
  * Test double for HookInstaller that keeps the real install/clean
- * filesystem logic (writes under $rootPath/.githooks) but no-ops the
+ * filesystem logic (writes under $rootPath) but no-ops the
  * git config shell_exec calls that would otherwise mutate the
  * enclosing project's git configuration.
  *
@@ -23,14 +23,18 @@ class HookInstallerFake extends HookInstaller
 
     public int $unsetHooksPathCalls = 0;
 
+    /** The value core.hooksPath would have been given by the last install. */
+    public ?string $hooksPath = null;
+
     public function __construct(string $rootPath = null)
     {
         parent::__construct($rootPath ?: SystemTestCase::TESTS_PATH);
     }
 
-    protected function configureHooksPath(): void
+    protected function configureHooksPath(string $directory): void
     {
         $this->configureHooksPathCalls++;
+        $this->hooksPath = $directory;
     }
 
     protected function unsetHooksPath(): void

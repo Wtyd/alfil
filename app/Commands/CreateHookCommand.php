@@ -9,6 +9,7 @@ use Wtyd\Alfil\Configuration\ConfigurationResult;
 use Wtyd\Alfil\Configuration\Exception\ConfigurationFileNotFoundException;
 use Wtyd\Alfil\Hooks;
 use Wtyd\Alfil\Hooks\HookInstaller;
+use Wtyd\Alfil\Hooks\HooksDirectory;
 use Wtyd\Alfil\Utils\Platform;
 use Wtyd\Alfil\Utils\Printer;
 use Wtyd\Alfil\Utils\Storage;
@@ -96,6 +97,11 @@ class CreateHookCommand extends Command
         $events = $hooks->getEvents();
         $command = $hooks->getCommand();
         $scriptConfig = $this->scriptConfigPath($configFile);
+        // Where the hooks already are decides where they go: an installation
+        // made before 4.1 stays in .githooks until its owner moves it.
+        $directory = $this->installer->getHooksDirectory();
+        $hooksPath = $directory->inUse();
+        $legacy = $directory->isLegacy();
         $created = $this->installer->install($events, $command, $scriptConfig);
 
         foreach ($created as $path) {
@@ -103,7 +109,13 @@ class CreateHookCommand extends Command
             $this->printer->success("Hook $event installed");
         }
 
-        $this->info("  hooks path: .githooks (configured via core.hooksPath)");
+        $this->info("  hooks path: $hooksPath (configured via core.hooksPath)");
+        if ($legacy) {
+            $this->printer->warning(HooksDirectory::deprecationNotice());
+        }
+        if ($directory->hasLeftover()) {
+            $this->printer->warning(HooksDirectory::leftoverNotice());
+        }
         if ($scriptConfig !== '') {
             $this->info("  config: $scriptConfig (baked into the hook scripts as --config)");
         }

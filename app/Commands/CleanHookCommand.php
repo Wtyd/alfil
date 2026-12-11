@@ -12,9 +12,9 @@ class CleanHookCommand extends Command
 {
     protected $signature = 'hook:clean
                             {hook=pre-commit}
-                            {--legacy : Clean a single hook from .git/hooks/ instead of cleaning .githooks/}';
+                            {--legacy : Clean a single hook from .git/hooks/ instead of cleaning the hooks directory}';
 
-    protected $description = 'Remove installed hooks. By default removes the hooks in .githooks/ and unsets core.hooksPath.';
+    protected $description = 'Remove installed hooks. By default removes the hooks in .alfil/hooks/ (and in .githooks/) and unsets core.hooksPath.';
 
     protected Printer $printer;
 
@@ -38,13 +38,31 @@ class CleanHookCommand extends Command
 
     private function handleV3(): int
     {
-        if ($this->installer->clean()) {
-            $this->printer->success("Hooks directory .githooks/ removed and core.hooksPath unset");
+        $outcome = $this->installer->clean();
+
+        if ($outcome['kept'] !== []) {
+            $this->printer->success(
+                'Hooks removed and core.hooksPath unset. ' . $this->name($outcome['kept']) . ' kept: it holds other files'
+            );
+            return 0;
+        }
+        if ($outcome['removed'] !== []) {
+            $this->printer->success('Hooks directory ' . $this->name($outcome['removed']) . ' removed and core.hooksPath unset');
             return 0;
         }
 
-        $this->printer->success("Hooks removed and core.hooksPath unset. .githooks/ kept: it holds other files");
+        $this->printer->success('No hooks directory to remove. core.hooksPath unset');
         return 0;
+    }
+
+    /**
+     * @param string[] $directories
+     */
+    private function name(array $directories): string
+    {
+        return implode(' and ', array_map(static function (string $directory): string {
+            return "$directory/";
+        }, $directories));
     }
 
     private function handleLegacy(): int

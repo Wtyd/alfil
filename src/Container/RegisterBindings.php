@@ -9,6 +9,7 @@ use Wtyd\Alfil\Execution\FlowPreparer;
 use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Hooks\HookRunner;
 use Wtyd\Alfil\Hooks\HookStatusInspector;
+use Wtyd\Alfil\Hooks\HooksDirectory;
 use Wtyd\Alfil\Jobs\JobRegistry;
 use Wtyd\Alfil\Utils\FileUtils;
 use Wtyd\Alfil\Utils\FileUtilsInterface;
@@ -90,6 +91,9 @@ class RegisterBindings
             },
             HookStatusInspector::class => function () {
                 return new HookStatusInspector(getcwd() ?: '');
+            },
+            HooksDirectory::class => function () {
+                return new HooksDirectory(getcwd() ?: '');
             },
         ];
     }

@@ -47,15 +47,94 @@ class HookStatusInspectorTest extends UnitTestCase
         $this->assertSame('', $report->getHooksPathValue());
     }
 
-    /** @test */
-    function it_reports_hooks_path_configured_when_value_is_dot_githooks()
-    {
-        $this->gitConfig('core.hooksPath', '.githooks');
+    /**
+     * @test
+     * @dataProvider hooksPathProvider
+     *
+     * Table «4.1 · two locations» as status sees it. The directory in use
+     * comes from what is on disk; core.hooksPath is only compared with it, so
+     * a clone whose value still points at the other directory — the team
+     * moved the hooks, this clone has not run `alfil hook` yet — reads as not
+     * configured.
+     *
+     * @param string[] $before hook files that exist, relative to the project (a trailing slash: a directory)
+     */
+    function it_compares_core_hooks_path_with_the_directory_in_use(
+        array $before,
+        string $hooksPath,
+        bool $configured,
+        string $directory,
+        bool $legacy,
+        bool $leftover
+    ) {
+        foreach ($before as $entry) {
+            if (substr($entry, -1) === '/') {
+                mkdir("$this->tempDir/$entry", 0755, true);
+                continue;
+            }
+            @mkdir(dirname("$this->tempDir/$entry"), 0755, true);
+            file_put_contents("$this->tempDir/$entry", "#!/bin/sh\nexit 0\n");
+        }
+        if ($hooksPath !== '') {
+            $this->gitConfig('core.hooksPath', $hooksPath);
+        }
 
         $report = (new HookStatusInspector($this->tempDir))->inspect($this->buildConfig([]));
 
-        $this->assertTrue($report->isHooksPathConfigured());
-        $this->assertSame('.githooks', $report->getHooksPathValue());
+        $this->assertSame(
+            ['configured' => $configured, 'value' => $hooksPath, 'directory' => $directory, 'legacy' => $legacy, 'leftover' => $leftover],
+            [
+                'configured' => $report->isHooksPathConfigured(),
+                'value'      => $report->getHooksPathValue(),
+                'directory'  => $report->getDirectory(),
+                'legacy'     => $report->isLegacyDirectory(),
+                'leftover'   => $report->hasLegacyLeftover(),
+            ]
+        );
+    }
+
+    public function hooksPathProvider(): array
+    {
+        $new = '.alfil/hooks';
+        $old = '.githooks';
+
+        return [
+            // before, core.hooksPath, configured, directory, legacy, leftover
+            'nothing installed, nothing set'              => [[], '', false, $new, false, false],
+            'nothing installed, set to the new directory' => [[], $new, true, $new, false, false],
+            'nothing installed, a stale .githooks value'  => [[], $old, false, $new, false, false],
+            'installed before 4.1, set'                   => [["$old/pre-commit"], $old, true, $old, true, false],
+            'installed before 4.1, not set'               => [["$old/pre-commit"], '', false, $old, true, false],
+            'installed before 4.1, set to the new one'    => [["$old/pre-commit"], $new, false, $old, true, false],
+            'only the history in .githooks'               => [["$old/history/run.json"], $old, false, $new, false, false],
+            'installed in .alfil/hooks, set'              => [["$new/pre-commit"], $new, true, $new, false, false],
+            'installed in .alfil/hooks, not set'          => [["$new/pre-commit"], '', false, $new, false, false],
+            'moved by the team, this clone still on .githooks' => [["$new/pre-commit"], $old, false, $new, false, false],
+            'hooks in both, set to the new one'           => [["$new/pre-commit", "$old/pre-commit"], $new, true, $new, false, true],
+            'hooks in both, still set to .githooks'       => [["$new/pre-commit", "$old/pre-commit"], $old, false, $new, false, true],
+            'an empty .alfil/hooks beside the old hooks'  => [["$new/", "$old/pre-push"], $new, true, $new, false, true],
+            'a path of the user'                          => [["$new/pre-commit"], 'custom/path', false, $new, false, false],
+        ];
+    }
+
+    /** @test The events come from the directory in use: what stays in .githooks is not listed. */
+    function it_lists_the_hooks_of_the_directory_in_use_only()
+    {
+        mkdir($this->tempDir . '/.alfil/hooks', 0755, true);
+        file_put_contents($this->tempDir . '/.alfil/hooks/pre-commit', "#!/bin/sh\nexit 0\n");
+        $this->installHookFile('pre-push', 0755);
+
+        $events = (new HookStatusInspector($this->tempDir))->inspect(
+            $this->buildConfig(['pre-commit' => [new HookRef('qa', [], [], [])], 'pre-push' => [new HookRef('qa', [], [], [])]])
+        )->getEvents();
+
+        $this->assertSame(
+            ['pre-commit' => HookEventStatus::STATUS_SYNCED, 'pre-push' => HookEventStatus::STATUS_MISSING],
+            array_combine(
+                array_map(static fn($event) => $event->getEvent(), $events),
+                array_map(static fn($event) => $event->getStatus(), $events)
+            )
+        );
     }
 
     /** @test */
@@ -250,7 +329,7 @@ class HookStatusInspectorTest extends UnitTestCase
     function it_ignores_the_run_history_directory_next_to_an_installed_hook()
     {
         $this->installHookFile('pre-commit', 0755);
-        $this->createEntry('history', 'directory');
+        $this->createEntry('history', 'directory', '.githooks');
 
         $events = (new HookStatusInspector($this->tempDir))->inspect(
             $this->buildConfig(['pre-commit' => [new HookRef('qa', [], [], [])]])
@@ -356,19 +435,20 @@ class HookStatusInspectorTest extends UnitTestCase
     }
 
     /**
-     * An entry of `.githooks/` of the given kind. Symlink targets live outside
-     * `.githooks/`, so they are never entries themselves.
+     * An entry of the hooks directory of the given kind. Symlink targets live
+     * outside it, so they are never entries themselves.
      */
-    private function createEntry(string $name, string $kind): void
+    private function createEntry(string $name, string $kind, string $directory = '.alfil/hooks'): void
     {
-        $dir = $this->tempDir . '/.githooks';
+        $dir = $this->tempDir . '/' . $directory;
         if (!is_dir($dir)) {
             mkdir($dir, 0755, true);
         }
         $path = $dir . '/' . $name;
 
         if ($kind === 'file') {
-            $this->installHookFile($name, 0755);
+            file_put_contents($path, "#!/bin/sh\nexit 0\n");
+            chmod($path, 0755);
             return;
         }
         if ($kind === 'directory') {
