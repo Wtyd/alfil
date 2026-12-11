@@ -56,7 +56,7 @@ In interactive mode, Alfil detects QA tools in `vendor/bin/` and generates a tai
 alfil hook
 ```
 
-This creates a `.githooks/` directory with universal hook scripts and configures `git config core.hooksPath .githooks`. The `.githooks/` directory should be committed to version control.
+This creates a `.alfil/hooks/` directory with universal hook scripts and configures `git config core.hooksPath .alfil/hooks`. The `.alfil/hooks/` directory should be committed to version control.
 
 To automate hook installation, add it to your `composer.json`:
 
@@ -252,7 +252,7 @@ Two ways to run non-PHP tools:
 | `alfil conf:check` | Validate configuration with deep checks (paths, executables, configs, deprecations, did-you-mean for typos). |
 | `alfil system:info` | Show CPU detection (cgroup-aware) and process configuration. |
 | `alfil profile <flow>` | Chart a metric (`time`, `peak-memory`, `peak-cores`) across the flow's run history as a sparkline with min/p50/p95/max and a trend. Requires recorded runs (see `--save-history` / `history-size`). |
-| `alfil profile:list <flow>` | List the runs persisted under `.githooks/history/` for a flow. |
+| `alfil profile:list <flow>` | List the runs persisted under `.alfil/history/` for a flow. |
 
 ### Common flags for `flow` / `flows` / `job`
 
@@ -267,7 +267,7 @@ Two ways to run non-PHP tools:
 | `--output=PATH` | Write the `--format=…` payload to a file instead of stdout. |
 | `--show-progress` | Force progress to stderr even with a structured `--format` (CI dashboards). |
 | `--stats` | Print a 5-column table (Job / Status / Time / Peak Cores / Peak Memory) plus temporal attribution at the end of the flow. Also exposes `stats` block in JSON v2. |
-| `--save-history` *(`flow` / `flows`)* | Persist this run under `.githooks/history/` so `profile` can chart its trend (opt-in; never on `--dry-run`). |
+| `--save-history` *(`flow` / `flows`)* | Persist this run under `.alfil/history/` so `profile` can chart its trend (opt-in; never on `--dry-run`). |
 | `--warn-after=N`, `--fail-after=N`, `--no-time-budget` | Override flow time-budget thresholds (seconds). |
 | `--memory-warn-above=MB`, `--memory-fail-above=MB`, `--no-memory-budget`, `--allocator=fifo\|greedy` | Override memory-budget thresholds and 2D allocator strategy. |
 

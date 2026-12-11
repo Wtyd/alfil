@@ -19,14 +19,39 @@ YAML (`githooks.yml`) is **not supported since 4.0**: a `.yml` passed with `--co
 
 Alfil searches for the configuration file in this order:
 
-1. `./alfil.php`
-2. `./qa/alfil.php`
-3. `./githooks.php` — the pre-4.0 name, deprecated (removed in 5.0)
-4. `./qa/githooks.php` — same
+1. `./.alfil/alfil.php` — since 4.1, where [`conf:init`](../cli/conf-init.md) creates it
+2. `./alfil.php`
+3. `./qa/alfil.php`
+4. `./githooks.php` — the pre-4.0 name, deprecated (removed in 5.0)
+5. `./qa/githooks.php` — same
+
+The first one found is used. `alfil.php` in the project root and in `qa/` are not deprecated: put the file where it suits the project. When `.alfil/alfil.php` exists and another of these files does too, the run names each file it leaves unread (`'alfil.php' is ignored: '.alfil/alfil.php' takes precedence.`), and a `.local.php` override that stayed behind in the root or in `qa/` gets the same treatment — it is no longer applied, so it has to move with the main file.
 
 A `githooks.php` found this way works as before and the run reports a `config-file-rename` deprecation; rename it to `alfil.php` (and its `githooks.local.php`, if any, to `alfil.local.php`). The new name wins over the location: `qa/alfil.php` is used before a root `githooks.php`, and a `githooks.php` left next to an `alfil.php` is reported as ignored. A `--config` path is used as given and never flagged, whatever its name.
 
-Use `--config=path` on any command to specify a custom path. Without one, and with no file in either location, every command stops with `Configuration file not found. Expected alfil.php in the project root or in qa/ (or pass --config=PATH).`
+Use `--config=path` on any command to specify a custom path. Without one, and with no file in any of these locations, every command stops with `Configuration file not found. Expected alfil.php in .alfil/, in the project root or in qa/ (or pass --config=PATH).`
+
+## The `.alfil/` directory
+
+Since 4.1 everything Alfil reads and writes in a project has one place:
+
+```text
+.alfil/
+├── alfil.php          # the configuration (commit it)
+├── alfil.local.php    # your local override (ignore it)
+├── hooks/             # the hook scripts `alfil hook` installs (commit them)
+└── history/           # the run history `profile` reads (ignores itself)
+```
+
+`history/` carries its own `.gitignore`, written by Alfil, so nothing of it shows up in `git status` and the project's `.gitignore` needs no entry for it.
+
+Nothing has to move for a project that predates the directory. Each part is looked up on its own, the new location first, the old one after it:
+
+| | Since 4.1 | Still read |
+|---|---|---|
+| Configuration | `.alfil/alfil.php` | `alfil.php`, `qa/alfil.php`; `githooks.php` (deprecated) |
+| Hooks | `.alfil/hooks/` | `.githooks/` (deprecated, removed in 5.0) — see [Moving the hooks](../cli/hook.md#moving-the-hooks-from-githooks) |
+| Run history | `.alfil/history/` | `.githooks/history/`, read together with the new one |
 
 ## Local override (`alfil.local.php`)
 

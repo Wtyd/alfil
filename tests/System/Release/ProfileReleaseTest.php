@@ -15,13 +15,13 @@ use Tests\Utils\Traits\GitSandboxTrait;
  * the whole unit suite stays green, and nothing would catch it before release.
  *
  * The smoke goes through the same route a user does: run a flow a few times so
- * it persists its history under `.githooks/history/`, then read the trend back.
+ * it persists its history under `.alfil/history/`, then read the trend back.
  * That also pins the other half of the 3.8 `history-size` fix — the runs are
  * only there to be profiled if the per-key cascade kept persistence on.
  *
  * Runs inside a throwaway sandbox (GitSandboxTrait) because the history is
  * written relative to the working directory: from the project root these runs
- * would litter the repository's own `.githooks/`. Not tagged `@group git` — the
+ * would litter the repository's own root with `.alfil/`. Not tagged `@group git` — the
  * sandbox never touches the project's repository, and that tag would take the
  * class out of the release pipeline, which runs `--group release`.
  *

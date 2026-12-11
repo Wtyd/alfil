@@ -11,10 +11,14 @@ use Wtyd\Alfil\Utils\Storage;
 class CreateConfigurationFileCommand extends Command
 {
     protected $signature = 'conf:init';
-    protected $description = 'Creates the configuration file alfil.php in the project path';
+    protected $description = 'Creates the configuration file .alfil/alfil.php in the project';
 
     /** The locations the runtime looks a configuration up in, in order. */
-    private const CONFIGURATION_FILES = ['alfil.php', 'qa/alfil.php', 'githooks.php', 'qa/githooks.php'];
+    /** Where the file is created since 4.1: the first place the lookup reads. */
+    private const DESTINATION = '.alfil/alfil.php';
+
+    /** Every place the lookup reads: a project that has one already is configured. */
+    private const CONFIGURATION_FILES = [self::DESTINATION, 'alfil.php', 'qa/alfil.php', 'githooks.php', 'qa/githooks.php'];
 
     protected Printer $printer;
 
@@ -36,34 +40,9 @@ class CreateConfigurationFileCommand extends Command
             }
         }
 
-        $result = $this->input->isInteractive()
+        return $this->input->isInteractive()
             ? $this->interactive()
             : $this->copyDistFile();
-
-        if ($result === 0) {
-            $this->ensureGitignoreEntry();
-        }
-
-        return $result;
-    }
-
-    /**
-     * FEAT-5: keep the local run history out of version control. Appends
-     * `.githooks/history/` to `.gitignore` (creating the file if needed), only
-     * when the line is not already present.
-     */
-    private function ensureGitignoreEntry(): void
-    {
-        $line = '.githooks/history/';
-        $existing = Storage::exists('.gitignore') ? Storage::get('.gitignore') : '';
-
-        $present = in_array($line, array_map('trim', preg_split('/\R/', $existing) ?: []), true);
-        if ($present) {
-            return;
-        }
-
-        $separator = ($existing !== '' && substr($existing, -1) !== "\n") ? "\n" : '';
-        Storage::put('.gitignore', $existing . $separator . $line . "\n");
     }
 
     /** @SuppressWarnings(PHPMD.CyclomaticComplexity) Interactive flow with multiple user prompts */
@@ -113,8 +92,10 @@ class CreateConfigurationFileCommand extends Command
         $generator = new ConfigurationGenerator();
         $content = $generator->generate($selectedTools, $paths, $hookEvents);
 
-        Storage::put('alfil.php', $content);
-        $this->printer->success('Configuration file alfil.php created with ' . count($selectedTools) . ' tool(s).');
+        Storage::put(self::DESTINATION, $content);
+        $this->printer->success(
+            'Configuration file ' . self::DESTINATION . ' created with ' . count($selectedTools) . ' tool(s).'
+        );
 
         return 0;
     }
@@ -130,7 +111,7 @@ class CreateConfigurationFileCommand extends Command
             return 1;
         }
 
-        return $this->copyFile($origin, 'alfil.php');
+        return $this->copyFile($origin, self::DESTINATION);
     }
 
     protected function resolveDistFile(string $distFile): ?string
@@ -153,7 +134,7 @@ class CreateConfigurationFileCommand extends Command
     {
         try {
             if (Storage::copy($origin, $destiny)) {
-                $this->printer->success('Configuration file alfil.php has been created in root path');
+                $this->printer->success("Configuration file $destiny has been created");
                 return 0;
             }
             $this->printer->error("Failed to copy $origin to $destiny");

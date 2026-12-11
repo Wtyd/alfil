@@ -1,6 +1,6 @@
 # Your First Config
 
-Alfil uses a single PHP file (`alfil.php`) to configure all QA tools, hooks, and execution options.
+Alfil uses a single PHP file (`alfil.php`) to configure all QA tools, hooks, and execution options. `conf:init` creates it in the project's `.alfil/` directory; it is also found in the project root and in `qa/` (see [search paths](../configuration/file.md#search-paths)).
 
 ## Generate the configuration
 
@@ -14,7 +14,7 @@ In interactive mode, `conf:init`:
 2. **Asks** which tools to include.
 3. **Asks** for source directories (comma-separated, default `src`).
 4. **Asks** which hook events to configure (`pre-commit`, `pre-push`, both, or none).
-5. **Generates** a tailored `alfil.php`.
+5. **Generates** a tailored `.alfil/alfil.php`.
 
 !!! tip "Non-interactive mode"
     Use `alfil conf:init -n` to copy a template file with examples of all supported job types. Useful for CI environments or if you prefer editing manually.

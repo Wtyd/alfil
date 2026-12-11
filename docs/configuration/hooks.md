@@ -34,7 +34,7 @@ By default, the generated hook scripts call `php vendor/bin/alfil hook:run <even
 ],
 ```
 
-This generates `.githooks/pre-commit` with:
+This generates `.alfil/hooks/pre-commit` with:
 
 ```bash
 #!/bin/sh

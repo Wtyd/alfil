@@ -2,7 +2,7 @@
 
 Show the trend of a metric across a flow's persisted run history: an ASCII sparkline plus min / p50 / p95 / max and a trend versus the previous half of the window.
 
-`profile` reads the runs persisted under `.githooks/history/`. A run is persisted only when history is enabled — see [Enabling history](#enabling-history).
+`profile` reads the runs persisted under `.alfil/history/`. A run is persisted only when history is enabled — see [Enabling history](#enabling-history).
 
 ## Synopsis
 
@@ -13,12 +13,14 @@ alfil profile:list <flow> [options]
 
 ## Enabling history
 
-History is **opt-in**. A `flow` or `flows` run persists its full JSON v2 payload to `.githooks/history/<timestamp>-<flow>.json` when either:
+History is **opt-in**. A `flow` or `flows` run persists its full JSON v2 payload to `.alfil/history/<timestamp>-<flow>.json` when either:
 
 - `flows.options.history-size: N` is set in config with `N > 0`, or
 - the run is invoked with `flow <name> --save-history` / `flows <names...> --save-history`.
 
-The directory keeps the last `N` runs **per flow** (FIFO rotation), where `N` is `history-size` when set, otherwise `100` for `--save-history` runs. `0` (the default) disables persistence. Dry-runs are never persisted. `conf:init` adds `.githooks/history/` to `.gitignore` — the history is local by design and is not meant to travel to the repository (in CI it is ephemeral unless the pipeline caches the directory itself).
+The directory keeps the last `N` runs **per flow** (FIFO rotation), where `N` is `history-size` when set, otherwise `100` for `--save-history` runs. `0` (the default) disables persistence. Dry-runs are never persisted. The directory ignores itself: Alfil writes a `.gitignore` inside it, so the history never shows up in `git status` and your own `.gitignore` needs no entry. It is local by design and is not meant to travel to the repository (in CI it is ephemeral unless the pipeline caches the directory itself).
+
+Until 4.0 the history was written to `.githooks/history/`. Runs recorded there are still read, together with the new ones, as one series; nothing has to be moved. The window counts both directories and drops the oldest runs wherever they are, so the old one empties by itself.
 
 The flow name in the filename is the run identifier, so multi-flow runs (`flows a b` → `a+b`) keep their own series.
 

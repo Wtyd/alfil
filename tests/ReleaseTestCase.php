@@ -94,9 +94,9 @@ class ReleaseTestCase extends TestCase
         self::$projectHooks = [
             'hooksPath' => trim((string) shell_exec('git config core.hooksPath 2>/dev/null')),
             'scripts'   => $scripts,
-            // `conf:init` appends `.githooks/history/` to the project's
-            // .gitignore — correct behaviour, aimed at the user's repository,
-            // but these tests run it against ours.
+            // Until 4.0 `conf:init` appended `.githooks/history/` to the
+            // project's .gitignore, and these tests run it against ours. It no
+            // longer does; kept so a binary of before cannot dirty the file.
             'gitignore' => is_file('.gitignore') ? (string) file_get_contents('.gitignore') : null,
         ];
     }

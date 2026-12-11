@@ -115,7 +115,7 @@ Grupos de test excluidos por defecto: `@group release`, `@group git`, `@group wi
 
 **Regla obligatoria**: cuando Claude ejecuta `alfil flow`, `alfil job`, `alfil conf:check`, etc. como parte de una tarea (no para probar el output humano), usar **siempre** `--format=json` y parsear la respuesta.
 
-Los comandos de **diagnóstico** (`conf:check`, `status`, `system:info`) también aceptan `--format=text|json`. Su payload tiene **schema propio por comando** con su propio `version` (hoy `2` en `conf:check`, `1` en `status` y `system:info`), distinto del JSON v2 de los comandos de ejecución: `conf:check` → `{version, valid, file{path,localPath}, options, hooks, flows, jobs[{name, command, status, issues[]}], errors[], warnings[], deprecations[]}`; `status` → `{version, hooksPath{configured,value}, events[{event, status, executable, targets[]}]}`; `system:info` → `{version, cpus, processes, warning}`. Un `--format` inválido avisa por stderr y cae a `text` (mismo comportamiento que `flow`).
+Los comandos de **diagnóstico** (`conf:check`, `status`, `system:info`) también aceptan `--format=text|json`. Su payload tiene **schema propio por comando** con su propio `version` (hoy `2` en `conf:check`, `1` en `status` y `system:info`), distinto del JSON v2 de los comandos de ejecución: `conf:check` → `{version, valid, file{path,localPath}, options, hooks, flows, jobs[{name, command, status, issues[]}], errors[], warnings[], deprecations[]}`; `status` → `{version, hooksPath{configured,value,directory,legacy}, events[{event, status, executable, targets[]}]}`; `system:info` → `{version, cpus, processes, warning}`. Un `--format` inválido avisa por stderr y cae a `text` (mismo comportamiento que `flow`).
 
 El bloque `options` de `conf:check` expone **todo el set de opciones de ejecución** con forma estable: `{processes, failFast, mainBranch, fastBranchFallback, executablePrefix, reports, timeBudget, memoryBudget, allocator, stats, historySize}`. Los dos budgets se serializan **simétricamente**: `null` cuando no están declarados, u objeto (`timeBudget{warnAfter,failAfter}`, `memoryBudget{warnAbove,failAbove}`) cuando sí. **Config v2 (`Options`/`Tools`):** no se parsea; el payload es la forma de error (`valid: false`, mensaje en `errors[0]`, sin bloques v3) con exit 1.
 
@@ -174,7 +174,7 @@ CLI (FlowCommand / FlowsCommand / JobCommand / HookRunCommand)
 ```
 
 1. El comando construye un `*RunRequest` con los flags y la config y delega en su Runner.
-2. `ConfigurationParser` localiza `alfil.php` (raíz, luego `qa/`; después `githooks.php` como fallback deprecado; o `--config`), aplica el `.local.php` emparejado por nombre y valida. Una config v2 (`Options`/`Tools`) o YAML lanza `UnsupportedConfigurationFormatException` (solo v3 en PHP desde 4.0).
+2. `ConfigurationParser` localiza `alfil.php` (`.alfil/` desde 4.1, luego raíz, luego `qa/`; después `githooks.php` como fallback deprecado; o `--config`), aplica el `.local.php` emparejado por nombre y valida. Una config v2 (`Options`/`Tools`) o YAML lanza `UnsupportedConfigurationFormatException` (solo v3 en PHP desde 4.0).
 3. `FlowPreparer` resuelve el flow, la cascada de options, el grafo `needs` y la admisión de ficheros → `FlowPlan`.
 4. `FlowExecutor` ejecuta el plan, secuencial o en `ProcessPool` con budget de threads/memoria.
 5. Cada job (`src/Jobs/*Job.php`, instanciado por `JobRegistry`) construye su comando shell en `buildCommand()`.

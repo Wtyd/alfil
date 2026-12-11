@@ -44,6 +44,6 @@ alfil status
 
 This shows whether hooks are **synced**, **missing**, or **orphan**.
 
-## Commit .githooks/
+## Commit the hooks directory
 
-The `.githooks/` directory must be committed to version control. The scripts inside are universal — they call `alfil hook:run <event>` and resolve flows/jobs from the configuration at runtime. No regeneration needed when the config changes.
+The `.alfil/hooks/` directory must be committed to version control (`.githooks/` if the project installed its hooks before 4.1 and has not [moved them](../cli/hook.md#moving-the-hooks-from-githooks)). The scripts inside are universal — they call `alfil hook:run <event>` and resolve flows/jobs from the configuration at runtime. No regeneration needed when the config changes.

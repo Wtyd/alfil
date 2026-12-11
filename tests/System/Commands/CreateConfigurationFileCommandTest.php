@@ -10,7 +10,7 @@ use Wtyd\Alfil\Utils\Storage;
 class CreateConfigurationFileCommandTest extends SystemTestCase
 {
     /** @test */
-    function it_creates_the_configuration_file_in_the_root_of_the_project_using_the_template()
+    function it_creates_the_configuration_file_in_the_alfil_directory_using_the_template()
     {
         // conf:init looks for qa/alfil.dist.php (local development path)
         $templatePath = $this->path . '/qa/';
@@ -18,15 +18,16 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
         file_put_contents($templatePath . 'alfil.dist.php', '<?php return [];');
 
         $this->artisan('conf:init', ['--no-interaction' => true])
-            ->containsStringInOutput('Configuration file alfil.php has been created in root path')
+            ->containsStringInOutput('Configuration file .alfil/alfil.php has been created')
             ->assertExitCode(0);
 
-        $this->assertFileEquals($templatePath . 'alfil.dist.php', $this->path . '/alfil.php');
+        $this->assertFileEquals($templatePath . 'alfil.dist.php', $this->path . '/.alfil/alfil.php');
     }
 
     public function configurationFileDataProvider()
     {
         return [
+            'alfil.php in the .alfil directory' => ['.alfil/alfil.php'],
             'alfil.php in the root directory' => ['alfil.php'],
             'alfil.php in the qa directory' => ['qa/alfil.php'],
             'pre-4.0 githooks.php in the root directory' => ['githooks.php'],
@@ -47,30 +48,35 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
             ->assertExitCode(1);
     }
 
-    /** @test */
-    function it_appends_the_history_dir_to_gitignore_when_creating_config()
+    /**
+     * @test
+     * The run history ignores itself (.alfil/history/.gitignore) since 4.1,
+     * so the .gitignore of the project is none of conf:init's business.
+     */
+    function it_leaves_the_gitignore_of_the_project_alone()
     {
         $templatePath = $this->path . '/qa/';
         mkdir($templatePath, 0777, true);
         file_put_contents($templatePath . 'alfil.dist.php', '<?php return [];');
+        $before = file_get_contents($this->path . '/.gitignore');
 
         $this->artisan('conf:init', ['--no-interaction' => true])->assertExitCode(0);
 
-        $this->assertStringContainsString('.githooks/history/', file_get_contents($this->path . '/.gitignore'));
+        $this->assertSame($before, file_get_contents($this->path . '/.gitignore'));
     }
 
-    /** @test */
-    function it_does_not_duplicate_the_history_dir_in_an_existing_gitignore()
+    /** @test The file it creates is the one every command then reads. */
+    function the_file_it_creates_is_the_first_the_lookup_reads()
     {
         $templatePath = $this->path . '/qa/';
         mkdir($templatePath, 0777, true);
-        file_put_contents($templatePath . 'alfil.dist.php', '<?php return [];');
-        Storage::put('.gitignore', "vendor/\n.githooks/history/\n");
+        file_put_contents($templatePath . 'alfil.dist.php', "<?php return ['jobs' => ['lint' => ['type' => 'custom', 'script' => 'true']]];");
 
         $this->artisan('conf:init', ['--no-interaction' => true])->assertExitCode(0);
 
-        $contents = file_get_contents($this->path . '/.gitignore');
-        $this->assertSame(1, substr_count($contents, '.githooks/history/'));
+        $this->artisan('conf:check')
+            ->assertExitCode(0)
+            ->containsStringInOutput('Configuration file: ' . self::TESTS_PATH . '/.alfil/alfil.php');
     }
 
     /** @test */
@@ -80,7 +86,7 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
             ->containsStringInOutput("Distribution file 'alfil.dist.php' not found")
             ->assertExitCode(1);
 
-        $this->assertFileDoesNotExist($this->path . '/alfil.php');
+        $this->assertFileDoesNotExist($this->path . '/.alfil/alfil.php');
     }
 
     /** @test */
@@ -91,10 +97,10 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
         file_put_contents($vendorTemplatePath . 'alfil.dist.php', "<?php return ['source' => 'vendor'];");
 
         $this->artisan('conf:init', ['--no-interaction' => true])
-            ->containsStringInOutput('Configuration file alfil.php has been created in root path')
+            ->containsStringInOutput('Configuration file .alfil/alfil.php has been created')
             ->assertExitCode(0);
 
-        $this->assertFileEquals($vendorTemplatePath . 'alfil.dist.php', $this->path . '/alfil.php');
+        $this->assertFileEquals($vendorTemplatePath . 'alfil.dist.php', $this->path . '/.alfil/alfil.php');
     }
 
     /** @test */
@@ -106,10 +112,10 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
 
         // ToolDetectorFake defaults to empty detected list
         $this->artisan('conf:init')
-            ->containsStringInOutput('Configuration file alfil.php has been created in root path')
+            ->containsStringInOutput('Configuration file .alfil/alfil.php has been created')
             ->assertExitCode(0);
 
-        $this->assertFileEquals($templatePath . 'alfil.dist.php', $this->path . '/alfil.php');
+        $this->assertFileEquals($templatePath . 'alfil.dist.php', $this->path . '/.alfil/alfil.php');
     }
 
     /** @test */
@@ -125,10 +131,10 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
 
         $this->artisan('conf:init')
             ->expectsConfirmation('  Include phpstan?', 'no')
-            ->containsStringInOutput('Configuration file alfil.php has been created in root path')
+            ->containsStringInOutput('Configuration file .alfil/alfil.php has been created')
             ->assertExitCode(0);
 
-        $this->assertFileEquals($templatePath . 'alfil.dist.php', $this->path . '/alfil.php');
+        $this->assertFileEquals($templatePath . 'alfil.dist.php', $this->path . '/.alfil/alfil.php');
     }
 
     /** @test */
@@ -147,10 +153,10 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
                 'pre-commit',
                 ['pre-commit', 'pre-push', 'both', 'none']
             )
-            ->containsStringInOutput('Configuration file alfil.php created with 2 tool(s)')
+            ->containsStringInOutput('Configuration file .alfil/alfil.php created with 2 tool(s)')
             ->assertExitCode(0);
 
-        $generated = file_get_contents($this->path . '/alfil.php');
+        $generated = file_get_contents($this->path . '/.alfil/alfil.php');
         $this->assertStringContainsString('phpstan', $generated);
         $this->assertStringContainsString('phpcs', $generated);
         $this->assertStringContainsString('pre-commit', $generated);
@@ -173,7 +179,7 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
             )
             ->assertExitCode(0);
 
-        $this->assertStringContainsString('pre-push', file_get_contents($this->path . '/alfil.php'));
+        $this->assertStringContainsString('pre-push', file_get_contents($this->path . '/.alfil/alfil.php'));
     }
 
     /** @test */
@@ -193,7 +199,7 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
             )
             ->assertExitCode(0);
 
-        $generated = file_get_contents($this->path . '/alfil.php');
+        $generated = file_get_contents($this->path . '/.alfil/alfil.php');
         $this->assertStringContainsString('pre-commit', $generated);
         $this->assertStringContainsString('pre-push', $generated);
     }
@@ -215,6 +221,6 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
             )
             ->assertExitCode(0);
 
-        $this->assertFileExists($this->path . '/alfil.php');
+        $this->assertFileExists($this->path . '/.alfil/alfil.php');
     }
 }

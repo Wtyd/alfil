@@ -20,7 +20,7 @@ Generate, validate and upgrade the configuration file.
 
 | Command | What it does |
 |---|---|
-| [`alfil conf:init`](conf-init.md) | Generate a `alfil.php` template, optionally auto-detecting tools under `vendor/bin/`. Interactive or non-interactive. |
+| [`alfil conf:init`](conf-init.md) | Generate `.alfil/alfil.php`, optionally auto-detecting tools under `vendor/bin/`. Interactive or non-interactive. |
 | [`alfil conf:check`](conf-check.md) | Deep validation: structure, references, paths, executables, configs, deprecations and *did-you-mean* suggestions. Exits 1 on the first error. The first thing to run when something looks wrong — see [Troubleshooting](../troubleshooting.md). |
 
 ## Inspection
@@ -37,7 +37,7 @@ Look at the system, the install, and the on-disk state without modifying anythin
 
 | Command | What it does |
 |---|---|
-| [`alfil hook`](hook.md) | Install git hooks via `core.hooksPath = .githooks` (no overwrite of `.git/hooks/`). Pre-existing hook scripts are backed up to `<hook>.bak`. |
+| [`alfil hook`](hook.md) | Install git hooks in `.alfil/hooks` via `core.hooksPath` (no overwrite of `.git/hooks/`). Pre-existing hook scripts are backed up to `<hook>.bak`. |
 
 ## Common flags
 

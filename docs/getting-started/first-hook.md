@@ -8,11 +8,11 @@ alfil hook
 
 This command:
 
-1. Creates a `.githooks/` directory with universal hook scripts for each event defined in your configuration.
-2. Runs `git config core.hooksPath .githooks` so Git uses these scripts.
+1. Creates a `.alfil/hooks/` directory with universal hook scripts for each event defined in your configuration.
+2. Runs `git config core.hooksPath .alfil/hooks` so Git uses these scripts.
 
 !!! important
-    The `.githooks/` directory should be **committed to version control**. The scripts are universal — they never need to be regenerated after config changes.
+    The `.alfil/hooks/` directory should be **committed to version control**. The scripts are universal — they never need to be regenerated after config changes.
 
 ## Test it
 

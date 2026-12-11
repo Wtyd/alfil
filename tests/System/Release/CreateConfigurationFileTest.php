@@ -14,6 +14,10 @@ class CreateConfigurationFileTest extends ReleaseTestCase
         shell_exec("git checkout -- 'qa/*'");
         @unlink('githooks.php');
         @unlink('alfil.php');
+        // conf:init creates .alfil/alfil.php since 4.1, in this repository's
+        // own root: left behind, it would be read before qa/alfil.php.
+        @unlink('.alfil/alfil.php');
+        @rmdir('.alfil');
         parent::tearDown();
     }
 
@@ -33,9 +37,10 @@ class CreateConfigurationFileTest extends ReleaseTestCase
                 ->buildInFileSystem('./vendor/wtyd/alfil/qa/', true);
 
         passthru("$this->alfil conf:init -n", $exitCode);
-        $this->assertStringContainsString('Configuration file alfil.php has been created in root path', $this->getActualOutput());
+        $this->assertStringContainsString('Configuration file .alfil/alfil.php has been created', $this->getActualOutput());
         $this->assertEquals(0, $exitCode);
-        $this->assertFileExists('alfil.php');
+        $this->assertFileExists('.alfil/alfil.php');
+        $this->assertFileDoesNotExist('alfil.php');
 
         $this->deleteDirStructure('vendor/wtyd');
     }
@@ -57,7 +62,7 @@ class CreateConfigurationFileTest extends ReleaseTestCase
 
         $this->assertEquals(0, $exitCode);
         $this->assertStringContainsString('created with', $this->getActualOutput());
-        $this->assertFileExists('alfil.php');
+        $this->assertFileExists('.alfil/alfil.php');
     }
 
     /** @test */

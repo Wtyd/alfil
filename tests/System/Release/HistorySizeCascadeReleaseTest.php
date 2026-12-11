@@ -11,7 +11,7 @@ use Tests\ReleaseTestCase;
  * (or declarative meta-flow) declaring its own `options:` block must inherit
  * `flows.options.history-size` instead of silently resetting it to 0. Runs
  * are real (not --dry-run) so the persistence path is exercised end-to-end;
- * the history lands under testsDir/.githooks/history and tearDown wipes it.
+ * the history lands under testsDir/.alfil/history and tearDown wipes it.
  *
  * @group release
  */
@@ -49,7 +49,7 @@ class HistorySizeCascadeReleaseTest extends ReleaseTestCase
      */
     private function historyFiles(): array
     {
-        $files = glob(self::TESTS_PATH . '/.githooks/history/*.json');
+        $files = glob(self::TESTS_PATH . '/.alfil/history/*.json');
         return $files === false ? [] : $files;
     }
 
@@ -78,7 +78,7 @@ class HistorySizeCascadeReleaseTest extends ReleaseTestCase
         $this->assertCount(
             1,
             $this->historyFiles(),
-            'Run must persist under .githooks/history with the inherited global history-size'
+            'Run must persist under .alfil/history with the inherited global history-size'
         );
     }
 
