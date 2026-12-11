@@ -94,19 +94,28 @@ class HookInstaller
     }
 
     /**
-     * Clean installed hooks: remove .githooks/ dir and unset core.hooksPath.
+     * Clean installed hooks: remove the hook scripts and unset core.hooksPath.
+     * Only regular files are hooks; whatever else lives in .githooks/ (the run
+     * history in `history/`, to begin with) is not ours to delete here, so the
+     * directory itself goes only when nothing is left in it.
+     *
+     * @return bool whether .githooks/ is gone
      */
-    public function clean(): void
+    public function clean(): bool
     {
         $hooksDir = $this->rootPath . DIRECTORY_SEPARATOR . '.githooks';
 
         if (is_dir($hooksDir)) {
             $files = glob($hooksDir . DIRECTORY_SEPARATOR . '*') ?: [];
-            array_map('unlink', $files);
-            rmdir($hooksDir);
+            array_map('unlink', array_filter($files, 'is_file'));
+            if (count(scandir($hooksDir) ?: []) <= 2) {
+                rmdir($hooksDir);
+            }
         }
 
         $this->unsetHooksPath();
+
+        return !is_dir($hooksDir);
     }
 
     /**

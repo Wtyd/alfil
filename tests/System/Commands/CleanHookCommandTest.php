@@ -89,9 +89,34 @@ class CleanHookCommandTest extends SystemTestCase
         file_put_contents($this->path . '/.githooks/pre-push', '#!/bin/sh');
 
         $this->artisan('hook:clean')
+            ->containsStringInOutput('Hooks directory .githooks/ removed and core.hooksPath unset')
             ->assertExitCode(0);
 
         $this->assertDirectoryDoesNotExist($this->path . '/.githooks');
+
+        /** @var HookInstallerFake $installer */
+        $installer = $this->app->make(HookInstaller::class);
+        $this->assertSame(1, $installer->unsetHooksPathCalls);
+    }
+
+    /**
+     * @test
+     * The run history lives in .githooks/history/. hook:clean aborted on it
+     * (unlink on a directory) before removing anything; it removes the hooks
+     * and leaves the history where it is.
+     */
+    function v3_mode_removes_the_hooks_and_keeps_the_run_history()
+    {
+        mkdir($this->path . '/.githooks/history', 0777, true);
+        file_put_contents($this->path . '/.githooks/pre-commit', '#!/bin/sh');
+        file_put_contents($this->path . '/.githooks/history/20261211-qa.json', '{}');
+
+        $this->artisan('hook:clean')
+            ->containsStringInOutput('Hooks removed and core.hooksPath unset. .githooks/ kept: it holds other files')
+            ->assertExitCode(0);
+
+        $this->assertFileDoesNotExist($this->path . '/.githooks/pre-commit');
+        $this->assertFileExists($this->path . '/.githooks/history/20261211-qa.json');
 
         /** @var HookInstallerFake $installer */
         $installer = $this->app->make(HookInstaller::class);

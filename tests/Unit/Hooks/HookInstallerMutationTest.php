@@ -245,6 +245,97 @@ class HookInstallerMutationTest extends UnitTestCase
         $this->assertDirectoryDoesNotExist($this->tempDir . '/.githooks');
     }
 
+    /**
+     * @test
+     * @dataProvider foreignEntryProvider
+     *
+     * `.githooks/` also holds what is not a hook — `history/`, the run history
+     * `profile` reads, to begin with. clean() removes the hook scripts (the
+     * regular files git would run), leaves everything else alone, and removes
+     * the directory only when nothing is left in it. A subdirectory used to
+     * abort it on unlink() before core.hooksPath was unset.
+     */
+    public function clean_removes_the_hook_scripts_and_nothing_else(?string $kind, bool $entrySurvives)
+    {
+        $installer = new HookInstaller($this->tempDir);
+        $installer->install(['pre-commit', 'pre-push']);
+        $entry = $kind === null ? null : $this->createForeignEntry($kind);
+
+        $directoryRemoved = $installer->clean();
+
+        $this->assertFileDoesNotExist($this->tempDir . '/.githooks/pre-commit');
+        $this->assertFileDoesNotExist($this->tempDir . '/.githooks/pre-push');
+        $this->assertNull($this->readCoreHooksPath());
+        $this->assertSame(!$entrySurvives, $directoryRemoved);
+        $this->assertSame($entrySurvives, is_dir($this->tempDir . '/.githooks'));
+        if ($entry !== null) {
+            $this->assertSame($entrySurvives, file_exists($entry) || is_link($entry));
+        }
+        if ($kind === 'directory') {
+            $this->assertFileExists($this->tempDir . '/.githooks/history/20261211-qa.json');
+        }
+        if ($kind === 'symlink-to-file') {
+            $this->assertFileExists($this->tempDir . '/link-target', 'the link is the hook, not its target');
+        }
+    }
+
+    public function foreignEntryProvider(): array
+    {
+        return [
+            'hook scripts only'              => [null, false],
+            'history directory with a run'   => ['directory', true],
+            'empty directory'                => ['empty-directory', true],
+            'dotfile'                        => ['dotfile', true],
+            'symlink to a directory'         => ['symlink-to-directory', true],
+            'broken symlink'                 => ['broken-symlink', true],
+            'symlink to a file'              => ['symlink-to-file', false],
+        ];
+    }
+
+    /** @test Nothing to remove, something to keep: still no crash, still unset. */
+    public function clean_keeps_a_githooks_directory_that_holds_no_hooks()
+    {
+        $installer = new HookInstaller($this->tempDir);
+        $installer->install(['pre-commit']);
+        unlink($this->tempDir . '/.githooks/pre-commit');
+        $this->createForeignEntry('directory');
+
+        $this->assertFalse($installer->clean());
+
+        $this->assertFileExists($this->tempDir . '/.githooks/history/20261211-qa.json');
+        $this->assertNull($this->readCoreHooksPath());
+    }
+
+    /** @return string path of the entry created inside `.githooks/` */
+    private function createForeignEntry(string $kind): string
+    {
+        $dir = $this->tempDir . '/.githooks';
+        $target = $this->tempDir . '/link-target';
+
+        switch ($kind) {
+            case 'directory':
+                mkdir("$dir/history", 0755);
+                file_put_contents("$dir/history/20261211-qa.json", '{}');
+                return "$dir/history";
+            case 'empty-directory':
+                mkdir("$dir/history", 0755);
+                return "$dir/history";
+            case 'dotfile':
+                file_put_contents("$dir/.gitignore", "history/\n");
+                return "$dir/.gitignore";
+            case 'symlink-to-file':
+                file_put_contents($target, "#!/bin/sh\nexit 0\n");
+                break;
+            case 'symlink-to-directory':
+                mkdir($target, 0755);
+                break;
+        }
+        if (!@symlink($target, "$dir/linked")) {
+            $this->markTestSkipped('This filesystem cannot create symbolic links.');
+        }
+        return "$dir/linked";
+    }
+
     /** @test */
     public function clean_does_not_crash_when_githooks_dir_missing()
     {
@@ -330,7 +421,7 @@ class HookInstallerMutationTest extends UnitTestCase
                 continue;
             }
             $path = $dir . DIRECTORY_SEPARATOR . $item;
-            if (is_dir($path)) {
+            if (is_dir($path) && !is_link($path)) {
                 $this->recursiveRemove($path);
             } else {
                 unlink($path);

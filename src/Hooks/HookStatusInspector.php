@@ -51,7 +51,12 @@ class HookStatusInspector
         return trim($output[0]);
     }
 
-    /** @return string[] */
+    /**
+     * Only regular files: git runs nothing else, and `.githooks/` also holds
+     * what is not a hook (`history/`, the run history `profile` reads).
+     *
+     * @return string[]
+     */
     private function getInstalledEvents(string $hooksDir): array
     {
         if (!is_dir($hooksDir)) {
@@ -63,8 +68,8 @@ class HookStatusInspector
             return [];
         }
 
-        return array_values(array_filter($files, function (string $file): bool {
-            return $file !== '.' && $file !== '..';
+        return array_values(array_filter($files, function (string $file) use ($hooksDir): bool {
+            return is_file($hooksDir . DIRECTORY_SEPARATOR . $file);
         }));
     }
 

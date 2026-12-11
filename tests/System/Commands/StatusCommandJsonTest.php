@@ -75,6 +75,27 @@ class StatusCommandJsonTest extends SystemTestCase
         $this->assertTrue($payload['events'][0]['callsRemovedBinary']);
     }
 
+    /**
+     * @test
+     * `.githooks/history/` is the run history, written by Alfil itself. It was
+     * listed as one more event: orphan, and executable.
+     */
+    public function it_does_not_list_the_run_history_directory_as_an_event()
+    {
+        mkdir($this->path . '/.githooks/history', 0777, true);
+        file_put_contents($this->path . '/.githooks/pre-commit', "#!/bin/sh\nexit 0\n");
+        file_put_contents($this->path . '/.githooks/history/20261211-qa.json', '{}');
+
+        $payload = $this->runJsonCommand("status --format=json --config=$this->configPath");
+
+        $this->assertSame(0, $this->lastExit);
+        $this->assertSame(['pre-commit'], array_column($payload['events'], 'event'));
+
+        $this->artisan("status --config=$this->configPath")
+            ->notContainsStringInOutput('history')
+            ->assertExitCode(0);
+    }
+
     /** @test The text report names the stale events and the command that fixes them. */
     public function it_tells_how_to_regenerate_stale_scripts_in_text_mode()
     {

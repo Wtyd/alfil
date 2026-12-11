@@ -28,6 +28,8 @@ Shows:
 | **missing** | Configured but not installed. Run `alfil hook` to fix. |
 | **orphan** | Installed but not in configuration. |
 
+An installed hook is a regular file in `.githooks/`. Directories there — `.githooks/history/`, where the run history is kept — are not listed.
+
 ### JSON payload
 
 ```json
