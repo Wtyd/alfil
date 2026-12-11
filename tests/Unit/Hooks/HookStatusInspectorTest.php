@@ -203,6 +203,64 @@ class HookStatusInspectorTest extends UnitTestCase
         $this->assertSame([], $report->getEvents());
     }
 
+    /**
+     * @test
+     * @dataProvider entryKindProvider
+     *
+     * Only a regular file is an installed hook: git runs nothing else, and
+     * `.githooks/history/` is Alfil's own run history. Factor table: kind of
+     * the entry x whether its name is a configured event. A symlink counts as
+     * what it points to.
+     */
+    function it_counts_only_regular_files_as_installed_hooks(string $kind, bool $configured, ?string $expectedStatus)
+    {
+        $name = $configured ? 'pre-commit' : 'history';
+        $this->createEntry($name, $kind);
+        $refs = $configured ? ['pre-commit' => [new HookRef('qa', [], [], [])]] : [];
+
+        $events = (new HookStatusInspector($this->tempDir))->inspect($this->buildConfig($refs))->getEvents();
+
+        if ($expectedStatus === null) {
+            $this->assertSame([], $events);
+            return;
+        }
+        $this->assertCount(1, $events);
+        $this->assertSame($name, $events[0]->getEvent());
+        $this->assertSame($expectedStatus, $events[0]->getStatus());
+        $this->assertSame($expectedStatus !== HookEventStatus::STATUS_MISSING, $events[0]->isExecutable());
+    }
+
+    public function entryKindProvider(): array
+    {
+        return [
+            'regular file, configured'             => ['file', true, HookEventStatus::STATUS_SYNCED],
+            'regular file, not configured'         => ['file', false, HookEventStatus::STATUS_ORPHAN],
+            'directory, configured'                => ['directory', true, HookEventStatus::STATUS_MISSING],
+            'directory, not configured (history)'  => ['directory', false, null],
+            'symlink to a file, configured'        => ['symlink-to-file', true, HookEventStatus::STATUS_SYNCED],
+            'symlink to a file, not configured'    => ['symlink-to-file', false, HookEventStatus::STATUS_ORPHAN],
+            'symlink to a directory, configured'   => ['symlink-to-directory', true, HookEventStatus::STATUS_MISSING],
+            'symlink to a directory, not configured' => ['symlink-to-directory', false, null],
+            'broken symlink, configured'           => ['broken-symlink', true, HookEventStatus::STATUS_MISSING],
+            'broken symlink, not configured'       => ['broken-symlink', false, null],
+        ];
+    }
+
+    /** @test The reported case: the run history sits beside a real hook. */
+    function it_ignores_the_run_history_directory_next_to_an_installed_hook()
+    {
+        $this->installHookFile('pre-commit', 0755);
+        $this->createEntry('history', 'directory');
+
+        $events = (new HookStatusInspector($this->tempDir))->inspect(
+            $this->buildConfig(['pre-commit' => [new HookRef('qa', [], [], [])]])
+        )->getEvents();
+
+        $this->assertCount(1, $events);
+        $this->assertSame('pre-commit', $events[0]->getEvent());
+        $this->assertSame(HookEventStatus::STATUS_SYNCED, $events[0]->getStatus());
+    }
+
     /** @test */
     function it_trims_whitespace_from_hooks_path_value()
     {
@@ -297,6 +355,40 @@ class HookStatusInspectorTest extends UnitTestCase
         chmod($path, $mode);
     }
 
+    /**
+     * An entry of `.githooks/` of the given kind. Symlink targets live outside
+     * `.githooks/`, so they are never entries themselves.
+     */
+    private function createEntry(string $name, string $kind): void
+    {
+        $dir = $this->tempDir . '/.githooks';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $path = $dir . '/' . $name;
+
+        if ($kind === 'file') {
+            $this->installHookFile($name, 0755);
+            return;
+        }
+        if ($kind === 'directory') {
+            mkdir($path, 0755);
+            file_put_contents($path . '/20261211-qa.json', '{}');
+            return;
+        }
+
+        $target = $this->tempDir . '/link-target';
+        if ($kind === 'symlink-to-file') {
+            file_put_contents($target, "#!/bin/sh\nexit 0\n");
+            chmod($target, 0755);
+        } elseif ($kind === 'symlink-to-directory') {
+            mkdir($target, 0755);
+        }
+        if (!@symlink($target, $path)) {
+            $this->markTestSkipped('This filesystem cannot create symbolic links.');
+        }
+    }
+
     private function gitConfig(string $key, string $value): void
     {
         shell_exec(sprintf(
@@ -321,7 +413,7 @@ class HookStatusInspectorTest extends UnitTestCase
                 continue;
             }
             $path = $dir . DIRECTORY_SEPARATOR . $item;
-            if (is_dir($path)) {
+            if (is_dir($path) && !is_link($path)) {
                 $this->recursiveRemove($path);
             } else {
                 unlink($path);

@@ -24,6 +24,40 @@ class CleanHookTest extends ReleaseTestCase
         $this->assertFileDoesNotExist('.git/hooks/pre-push');
     }
 
+    /**
+     * @test
+     *
+     * With a run history in `.githooks/history/`, hook:clean aborted on the
+     * directory (unlink) and removed nothing. It removes the hooks and leaves
+     * the history alone. The binary works on the repository's own `.githooks/`;
+     * ReleaseTestCase puts its scripts and core.hooksPath back afterwards.
+     */
+    function it_removes_the_hooks_and_keeps_the_run_history()
+    {
+        $hadHistory = is_dir('.githooks/history');
+        if (!$hadHistory) {
+            mkdir('.githooks/history', 0755, true);
+        }
+        file_put_contents('.githooks/history/release-test-run.json', '{}');
+        file_put_contents('.githooks/post-rewrite', "#!/bin/sh\nexit 0\n");
+
+        try {
+            passthru("$this->alfil hook:clean 2>&1", $exitCode);
+
+            $this->assertSame(0, $exitCode, $this->getActualOutput());
+            $this->assertStringContainsString('Hooks removed and core.hooksPath unset', $this->getActualOutput());
+            $this->assertFileDoesNotExist('.githooks/post-rewrite');
+            $this->assertFileExists('.githooks/history/release-test-run.json');
+            $this->assertSame('', trim((string) shell_exec('git config core.hooksPath 2>/dev/null')));
+        } finally {
+            @unlink('.githooks/post-rewrite');
+            @unlink('.githooks/history/release-test-run.json');
+            if (!$hadHistory) {
+                @rmdir('.githooks/history');
+            }
+        }
+    }
+
     /** @test */
     function it_returns_exit_1_for_invalid_legacy_hook()
     {

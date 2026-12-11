@@ -46,12 +46,12 @@ alfil hook:clean [options]
 ```
 
 ```bash
-alfil hook:clean                     # Remove .githooks/ + unset core.hooksPath
+alfil hook:clean                     # Remove the hooks in .githooks/ + unset core.hooksPath
 alfil hook:clean --legacy            # Remove pre-commit from .git/hooks/
 alfil hook:clean pre-push --legacy   # Remove specific hook from .git/hooks/
 ```
 
-Without `--legacy`, removes the entire `.githooks/` directory and unsets `core.hooksPath`. With `--legacy`, removes individual hooks from `.git/hooks/`.
+Without `--legacy`, removes the hook scripts in `.githooks/` and unsets `core.hooksPath`. Anything else in that directory is left alone — the run history in `.githooks/history/`, to begin with — and the directory itself is removed only when nothing is left in it. With `--legacy`, removes individual hooks from `.git/hooks/`.
 
 ## Internal: hook:run
 
