@@ -66,4 +66,65 @@ class CleanHookTest extends ReleaseTestCase
         $this->assertStringContainsString("is not a valid git hook", $this->getActualOutput());
         $this->assertEquals(1, $exitCode);
     }
+
+    /**
+     * @test
+     * @dataProvider entriesThatAreNotHooks
+     *
+     * Whatever is not a hook script stays, and so does the directory that
+     * holds it. A dotfile used to stop the command when it removed the
+     * directory, as a subdirectory did when it removed the files.
+     */
+    function it_keeps_what_is_not_a_hook_and_the_directory_with_it(string $entry, bool $isDirectory)
+    {
+        $path = ".githooks/$entry";
+        if (file_exists($path)) {
+            $this->markTestSkipped("This repository already has something at $path.");
+        }
+        $isDirectory ? mkdir($path, 0755, true) : file_put_contents($path, "kept\n");
+
+        try {
+            passthru("$this->alfil hook:clean 2>&1", $exitCode);
+
+            $this->assertSame(0, $exitCode, $this->getActualOutput());
+            $this->assertStringContainsString(
+                'Hooks removed and core.hooksPath unset. .githooks/ kept: it holds other files',
+                $this->getActualOutput()
+            );
+            $this->assertFileDoesNotExist('.githooks/pre-commit');
+            $this->assertSame([$isDirectory, !$isDirectory], [is_dir($path), is_file($path)]);
+            $this->assertSame('', trim((string) shell_exec('git config core.hooksPath 2>/dev/null')));
+        } finally {
+            $isDirectory ? @rmdir($path) : @unlink($path);
+        }
+    }
+
+    public function entriesThatAreNotHooks(): array
+    {
+        return [
+            'an empty directory' => ['reports', true],
+            'a dotfile'          => ['.keep-release-test', false],
+        ];
+    }
+
+    /**
+     * @test
+     *
+     * With nothing but hook scripts in it, the directory goes too, as it
+     * always did. The repository's own scripts are put back by ReleaseTestCase.
+     */
+    function it_removes_the_directory_when_only_hook_scripts_were_in_it()
+    {
+        foreach (array_diff(scandir('.githooks') ?: [], ['.', '..']) as $entry) {
+            if (!is_file(".githooks/$entry") || $entry[0] === '.') {
+                $this->markTestSkipped("This repository keeps '$entry' in .githooks/, which hook:clean leaves alone.");
+            }
+        }
+
+        passthru("$this->alfil hook:clean 2>&1", $exitCode);
+
+        $this->assertSame(0, $exitCode, $this->getActualOutput());
+        $this->assertStringContainsString('Hooks directory .githooks/ removed and core.hooksPath unset', $this->getActualOutput());
+        $this->assertDirectoryDoesNotExist('.githooks');
+    }
 }

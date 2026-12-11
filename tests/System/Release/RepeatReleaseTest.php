@@ -273,4 +273,141 @@ PHP);
             $this->getActualOutput()
         );
     }
+
+    // ── --keep-junit as the binary answers it (tests/System/Release/factors-4.1.md) ──
+
+    /**
+     * @test
+     * @dataProvider singleRuns
+     *
+     * Without a repeated run there is nothing to keep: the option is named on
+     * stderr, the flow runs once and the directory is never created.
+     */
+    public function keep_junit_without_a_repeated_run_warns_and_creates_nothing(string $flags): void
+    {
+        $kept = self::TESTS_PATH . '/kept';
+        $stderr = self::TESTS_PATH . '/stderr.txt';
+
+        exec("$this->alfil flow tests $flags --keep-junit=$kept --format=json --config=$this->configPath 2>$stderr", $output, $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertStringContainsString(
+            '--keep-junit has no effect without --repeat=N (N >= 2). Ignoring.',
+            (string) file_get_contents($stderr)
+        );
+        $this->assertSame('1', file_get_contents(self::TESTS_PATH . '/counter'), 'the flow runs once');
+        $this->assertDirectoryDoesNotExist($kept);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function singleRuns(): array
+    {
+        return [
+            'no --repeat' => [''],
+            '--repeat=1'  => ['--repeat=1'],
+        ];
+    }
+
+    /** @test A dry run repeats nothing, so it keeps nothing and says nothing about it. */
+    public function a_dry_run_ignores_keep_junit(): void
+    {
+        $kept = self::TESTS_PATH . '/kept';
+
+        passthru("$this->alfil flow tests --repeat=3 --dry-run --keep-junit=$kept --config=$this->configPath 2>&1", $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertStringNotContainsString('--keep-junit', $this->getActualOutput());
+        $this->assertDirectoryDoesNotExist($kept);
+        $this->assertFileDoesNotExist(self::TESTS_PATH . '/counter', 'the script must not have run');
+    }
+
+    /**
+     * @test
+     * @dataProvider unusableDirectories
+     *
+     * A directory that cannot be used is found out before the first pass:
+     * exit 1, the reason on screen, and the suite never starts.
+     */
+    public function keep_junit_with_a_directory_it_cannot_use_runs_no_pass(string $suffix, string $message): void
+    {
+        $dir = (string) realpath(self::TESTS_PATH . '/writer.php') . $suffix;
+
+        passthru("$this->alfil flow tests --repeat=2 --keep-junit=$dir --config=$this->configPath 2>&1", $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString(sprintf($message, $dir), $this->getActualOutput());
+        $this->assertFileDoesNotExist(self::TESTS_PATH . '/counter', 'no pass may run');
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public function unusableDirectories(): array
+    {
+        return [
+            'a regular file'       => ['', "--keep-junit: '%s' is not a directory."],
+            'below a regular file' => ['/kept', "--keep-junit: cannot create directory '%s'."],
+        ];
+    }
+
+    /** @test Two jobs whose names become the same file name would overwrite each other's passes. */
+    public function keep_junit_refuses_two_jobs_that_would_share_a_file_name(): void
+    {
+        $dir = self::TESTS_PATH;
+        $job = static function (string $name) use ($dir): array {
+            return [
+                'type'   => 'custom',
+                'script' => PHP_BINARY . " $dir/writer.php g,g $dir/counter_$name $dir/$name.xml",
+                'junit'  => "$dir/$name.xml",
+            ];
+        };
+        $config = [
+            'flows' => ['tests' => ['jobs' => ['api/tests', 'api-tests']]],
+            'jobs'  => ['api/tests' => $job('a'), 'api-tests' => $job('b')],
+        ];
+        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+
+        passthru("$this->alfil flow tests --repeat=2 --keep-junit=$dir/kept --config=$this->configPath 2>&1", $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString(
+            "--keep-junit: jobs 'api/tests' and 'api-tests' would both be kept as 'api-tests.pass-N.xml'. Rename one of them.",
+            $this->getActualOutput()
+        );
+        $this->assertFileDoesNotExist("$dir/counter_a", 'no pass may run');
+        $this->assertDirectoryDoesNotExist("$dir/kept");
+    }
+
+    /**
+     * @test
+     *
+     * Keeping the files changes neither the report nor the exit code: the
+     * same four passes — passed, failed, a file that does not parse, nothing
+     * written — give the same document with and without the option. The
+     * directory is created with its parents, and the file that does not parse
+     * is kept as it was written.
+     */
+    public function keep_junit_changes_neither_the_report_nor_the_exit_code(): void
+    {
+        $this->writeConfig('g,n,c,!');
+        $kept = self::TESTS_PATH . '/reports/kept/passes';
+        $command = "$this->alfil flow tests --repeat=4 --format=json --config=$this->configPath";
+
+        exec("$command 2>/dev/null", $plain, $plainExit);
+        unlink(self::TESTS_PATH . '/counter');
+        exec("$command --keep-junit=$kept 2>/dev/null", $keeping, $keepingExit);
+
+        $this->assertIsArray(json_decode(implode("\n", $plain), true), 'stdout must be the flap report and nothing else');
+        $this->assertSame(
+            [$plainExit, json_decode(implode("\n", $plain), true)],
+            [$keepingExit, json_decode(implode("\n", $keeping), true)]
+        );
+        $this->assertSame(
+            ['suite.pass-1.xml', 'suite.pass-2.xml', 'suite.pass-3.xml'],
+            array_values(array_diff(scandir($kept) ?: [], ['.', '..']))
+        );
+        $this->assertSame('<testsuites><broken', file_get_contents("$kept/suite.pass-3.xml"));
+    }
 }
