@@ -12,14 +12,22 @@ use Wtyd\Alfil\Output\JsonResultFormatter;
 use Wtyd\Alfil\Utils\Storage;
 
 /**
- * Persists the JSON v2 payload of a run under `.githooks/history/` and keeps a
+ * Persists the JSON v2 payload of a run under `.alfil/history/` and keeps a
  * FIFO window of the most recent runs per flow (FEAT-5). The activation decision
  * (--save-history OR history-size > 0, never on dry-run) is resolved by the
  * caller and handed in as `$enabled`; the store only honours it.
+ *
+ * Until 4.0 the history lived in `.githooks/history/`. That location is no
+ * longer written to, but it is still read and rotated, so a history recorded
+ * before the move stays in `profile` and drains as its runs leave the window
+ * (tests/Unit/History/factors.md).
  */
 class RunHistoryStore
 {
-    public const HISTORY_DIR = '.githooks/history';
+    public const HISTORY_DIR = '.alfil/history';
+
+    /** Where the history was written until 4.0: read and rotated, never written. */
+    public const LEGACY_HISTORY_DIR = '.githooks/history';
 
     private JsonResultFormatter $formatter;
 
@@ -43,9 +51,45 @@ class RunHistoryStore
         $path = $this->uniquePath($slug, self::timestamp($startedAt));
 
         Storage::put($path, $this->formatter->format($result));
+        $this->ignoreInGit();
         $this->rotate($slug, $historySize);
 
         return $path;
+    }
+
+    /**
+     * The runs of a flow in both locations, oldest first. The same file name
+     * in both is one run, and the one of `.alfil/history/` is the one read.
+     *
+     * @return array<string, string> file name => path of the copy to read
+     */
+    public static function runsOf(string $slug): array
+    {
+        $runs = [];
+        foreach ([self::LEGACY_HISTORY_DIR, self::HISTORY_DIR] as $dir) {
+            foreach (Storage::files($dir) as $file) {
+                if (self::matchesFlow(basename($file), $slug)) {
+                    $runs[basename($file)] = $file;
+                }
+            }
+        }
+        ksort($runs);
+
+        return $runs;
+    }
+
+    /**
+     * The history keeps itself out of version control: a `.gitignore` that
+     * ignores everything in the directory, itself included, so git lists
+     * nothing of it and the rest of `.alfil/` stays committable. One that is
+     * already there is left as it is.
+     */
+    private function ignoreInGit(): void
+    {
+        $gitignore = self::HISTORY_DIR . '/.gitignore';
+        if (!Storage::exists($gitignore)) {
+            Storage::put($gitignore, "*\n");
+        }
     }
 
     /**
@@ -91,35 +135,38 @@ class RunHistoryStore
 
     /**
      * Resolve a non-colliding path for this run. Same-second runs of the same
-     * flow get a `-1`, `-2`… suffix so no payload is overwritten.
+     * flow get a `-1`, `-2`… suffix so no payload is overwritten. A name taken
+     * in the legacy location counts too: the same name in both locations reads
+     * as one run.
      */
     private function uniquePath(string $slug, string $timestamp): string
     {
-        $base = self::HISTORY_DIR . "/$timestamp-$slug";
-        $path = "$base.json";
+        $name = "$timestamp-$slug.json";
         $suffix = 1;
-        while (Storage::exists($path)) {
-            $path = "$base-$suffix.json";
+        while (Storage::exists(self::HISTORY_DIR . "/$name") || Storage::exists(self::LEGACY_HISTORY_DIR . "/$name")) {
+            $name = "$timestamp-$slug-$suffix.json";
             $suffix++;
         }
-        return $path;
+        return self::HISTORY_DIR . "/$name";
     }
 
     /**
-     * FIFO rotation: keep the $historySize most recent files for the flow,
+     * FIFO rotation: keep the $historySize most recent runs of the flow,
      * delete the rest. Ordering is lexicographic over the filename, which the
-     * `Ymd-His` prefix makes chronological.
+     * `Ymd-His` prefix makes chronological. The window counts the runs of
+     * both locations, and a run that leaves it is deleted from both: a copy
+     * left in one of them would come back as a run of its own.
      */
     private function rotate(string $slug, int $historySize): void
     {
-        $files = [];
-        foreach (Storage::files(self::HISTORY_DIR) as $file) {
-            if (self::matchesFlow(basename($file), $slug)) {
-                $files[] = $file;
+        $stale = [];
+        foreach (self::staleFiles(array_keys(self::runsOf($slug)), $historySize) as $name) {
+            foreach ([self::HISTORY_DIR, self::LEGACY_HISTORY_DIR] as $dir) {
+                if (Storage::exists("$dir/$name")) {
+                    $stale[] = "$dir/$name";
+                }
             }
         }
-
-        $stale = self::staleFiles($files, $historySize);
         if ($stale === []) {
             return;
         }

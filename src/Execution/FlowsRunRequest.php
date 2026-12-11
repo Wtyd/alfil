@@ -59,7 +59,7 @@ class FlowsRunRequest
 
     public bool $monitor;
 
-    /** FEAT-5: persist this run to .githooks/history/ regardless of config. */
+    /** FEAT-5: persist this run to .alfil/history/ regardless of config. */
     public bool $saveHistory;
 
     /**

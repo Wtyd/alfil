@@ -20,7 +20,8 @@ class RunHistoryReader
     public const ALL_METRICS = [self::METRIC_TIME, self::METRIC_PEAK_MEMORY, self::METRIC_PEAK_CORES];
 
     /**
-     * All runs persisted for `$flow`, oldest first.
+     * All runs persisted for `$flow`, oldest first, from `.alfil/history/` and
+     * from `.githooks/history/`, where they were written until 4.0.
      *
      * @return RunRecord[]
      */
@@ -29,12 +30,8 @@ class RunHistoryReader
         $slug = RunHistoryStore::slug($flow);
 
         $records = [];
-        foreach (Storage::files(RunHistoryStore::HISTORY_DIR) as $file) {
-            $basename = basename($file);
-            if (!RunHistoryStore::matchesFlow($basename, $slug)) {
-                continue;
-            }
-            $record = $this->decode($file, $basename);
+        foreach (RunHistoryStore::runsOf($slug) as $basename => $file) {
+            $record = $this->decode($file, (string) $basename);
             if ($record !== null) {
                 $records[] = $record;
             }

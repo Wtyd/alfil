@@ -65,13 +65,24 @@ trait FileSystemTrait
         foreach ($files as $file) {
             if ($file->isDir()) {
                 rmdir($file->getRealPath());
-            } elseif ('.gitkeep' !== $file->getFileName() && '.gitignore' !== $file->getFileName()) {
+            } elseif (!self::isKeptInTheTestsPath($file)) {
                 unlink($file->getRealPath());
             }
         }
         if ($dir !== SystemTestCase::TESTS_PATH) {
             rmdir($dir);
         }
+    }
+
+    /**
+     * The tests path itself is tracked through its .gitkeep and .gitignore,
+     * which stay. Deeper down they are what a test (or the code under test:
+     * the run history writes its own .gitignore) created, and they go.
+     */
+    private static function isKeptInTheTestsPath(\SplFileInfo $file): bool
+    {
+        return in_array($file->getFilename(), ['.gitkeep', '.gitignore'], true)
+            && $file->getPath() === SystemTestCase::TESTS_PATH;
     }
     public static function cleanTestsFilesystem()
     {

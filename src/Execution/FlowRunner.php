@@ -506,7 +506,7 @@ class FlowRunner
     }
 
     /**
-     * FEAT-5: persist the run to `.githooks/history/` when enabled. Activation is
+     * FEAT-5: persist the run to `.alfil/history/` when enabled. Activation is
      * opt-in (--save-history OR history-size > 0) and never on dry-run. When the
      * flag is set without a configured size, the window defaults to 100. A
      * history write must never break the run, so any failure is swallowed.

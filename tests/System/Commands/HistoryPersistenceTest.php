@@ -11,7 +11,7 @@ use Wtyd\Alfil\Utils\Storage;
 /**
  * FEAT-5 · persistence activation factor table (--save-history × history-size ×
  * dry-run) exercised end-to-end through `flow`. Asserts whether a run lands
- * under .githooks/history/.
+ * under .alfil/history/.
  */
 class HistoryPersistenceTest extends SystemTestCase
 {
@@ -42,7 +42,10 @@ class HistoryPersistenceTest extends SystemTestCase
 
     private function historyCount(): int
     {
-        return count(Storage::files(RunHistoryStore::HISTORY_DIR));
+        // The directory also holds the .gitignore that keeps it out of git.
+        return count(array_filter(Storage::files(RunHistoryStore::HISTORY_DIR), static function (string $file): bool {
+            return substr($file, -5) === '.json';
+        }));
     }
 
     /** @test */

@@ -28,9 +28,9 @@ class RunHistoryReaderTest extends SystemTestCase
     /**
      * @param array<string, mixed> $payload
      */
-    private function seedRun(string $timestamp, string $slug, array $payload): void
+    private function seedRun(string $timestamp, string $slug, array $payload, string $dir = RunHistoryStore::HISTORY_DIR): void
     {
-        Storage::put(RunHistoryStore::HISTORY_DIR . "/$timestamp-$slug.json", strval(json_encode($payload)));
+        Storage::put("$dir/$timestamp-$slug.json", strval(json_encode($payload)));
     }
 
     /**
@@ -63,6 +63,69 @@ class RunHistoryReaderTest extends SystemTestCase
         $this->assertCount(2, $runs);
         $this->assertSame('2026-01-01T10:00:00+00:00', $runs[0]->getStartedAt());
         $this->assertSame('2026-01-03T10:00:00+00:00', $runs[1]->getStartedAt());
+    }
+
+    // ── 4.1: both locations are read (tests/Unit/History/factors.md) ──────
+
+    /**
+     * @test
+     * @dataProvider locations
+     *
+     * A history written before 4.1 lives in .githooks/history and keeps being
+     * read; runs of both locations come out as one series, oldest first.
+     *
+     * @param string[] $legacy `Y-m-d` of the runs in .githooks/history
+     * @param string[] $current `Y-m-d` of the runs in .alfil/history
+     * @param string[] $expected
+     */
+    public function it_reads_the_runs_of_both_locations_as_one_series(array $legacy, array $current, array $expected): void
+    {
+        foreach ([RunHistoryStore::LEGACY_HISTORY_DIR => $legacy, RunHistoryStore::HISTORY_DIR => $current] as $dir => $days) {
+            foreach ($days as $day) {
+                $this->seedRun(str_replace('-', '', $day) . '-100000', 'qa', $this->payloadRun("{$day}T10:00:00+00:00", '1.00s'), $dir);
+            }
+        }
+
+        $days = array_map(static fn($run): string => substr((string) $run->getStartedAt(), 0, 10), $this->reader->listRuns('qa'));
+
+        $this->assertSame($expected, $days);
+    }
+
+    /**
+     * @return array<string, array{string[], string[], string[]}>
+     */
+    public function locations(): array
+    {
+        return [
+            'neither'                      => [[], [], []],
+            'the legacy location only'     => [['2026-01-02', '2026-01-01'], [], ['2026-01-01', '2026-01-02']],
+            'the new location only'        => [[], ['2026-01-02', '2026-01-01'], ['2026-01-01', '2026-01-02']],
+            'both, interleaved'            => [['2026-01-01', '2026-01-03'], ['2026-01-02', '2026-01-04'], ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04']],
+            'a legacy run newer than a new one' => [['2026-01-05'], ['2026-01-02'], ['2026-01-02', '2026-01-05']],
+            'the same run in both: once'   => [['2026-01-01', '2026-01-02'], ['2026-01-02', '2026-01-03'], ['2026-01-01', '2026-01-02', '2026-01-03']],
+        ];
+    }
+
+    /** @test The same file name in both locations is one run, and .alfil/ has the say. */
+    public function the_new_location_wins_when_a_run_is_in_both(): void
+    {
+        $this->seedRun('20260101-100000', 'qa', $this->payloadRun('2026-01-01T10:00:00+00:00', '9.00s'), RunHistoryStore::LEGACY_HISTORY_DIR);
+        $this->seedRun('20260101-100000', 'qa', $this->payloadRun('2026-01-01T10:00:00+00:00', '1.00s'));
+
+        $runs = $this->reader->listRuns('qa');
+
+        $this->assertCount(1, $runs);
+        $this->assertSame(1.0, $this->reader->extractMetric($runs[0], RunHistoryReader::METRIC_TIME, null));
+    }
+
+    /** @test What Alfil keeps beside the runs — its .gitignore — is not a run. */
+    public function it_ignores_what_is_not_a_run_in_either_location(): void
+    {
+        $this->seedRun('20260101-100000', 'qa', $this->payloadRun('2026-01-01T10:00:00+00:00', '1.00s'));
+        Storage::put(RunHistoryStore::HISTORY_DIR . '/.gitignore', "*\n");
+        Storage::put(RunHistoryStore::LEGACY_HISTORY_DIR . '/notes-qa.json', '{"flow":"qa"}');
+
+        $this->assertCount(1, $this->reader->listRuns('qa'));
     }
 
     /** @test */

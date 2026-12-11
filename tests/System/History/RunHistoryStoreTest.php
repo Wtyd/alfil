@@ -34,16 +34,26 @@ class RunHistoryStoreTest extends SystemTestCase
     /**
      * @return string[] basenames present for a slug
      */
-    private function files(string $slug): array
+    private function files(string $slug, string $dir = RunHistoryStore::HISTORY_DIR): array
     {
         $names = [];
-        foreach (Storage::files(RunHistoryStore::HISTORY_DIR) as $file) {
+        foreach (Storage::files($dir) as $file) {
             if (RunHistoryStore::matchesFlow(basename($file), $slug)) {
                 $names[] = basename($file);
             }
         }
         sort($names);
         return $names;
+    }
+
+    /**
+     * @param string[] $days `Ymd` of the runs to seed, one a day at 10:00:00
+     */
+    private function seedRuns(string $dir, array $days, string $slug = 'qa'): void
+    {
+        foreach ($days as $day) {
+            Storage::put("$dir/$day-100000-$slug.json", '{"flow":"' . $slug . '"}');
+        }
     }
 
     /** @test */
@@ -109,5 +119,138 @@ class RunHistoryStoreTest extends SystemTestCase
         $path = $this->store->persist($this->result('a+b'), self::STARTED_AT, true, 5);
 
         $this->assertSame(RunHistoryStore::HISTORY_DIR . '/20260610-143005-a+b.json', $path);
+    }
+
+    // ── 4.1: .alfil/history, with .githooks/history still read (tests/Unit/History/factors.md) ──
+
+    /** @test */
+    public function it_writes_under_the_alfil_directory_and_never_under_the_legacy_one(): void
+    {
+        $this->seedRuns(RunHistoryStore::LEGACY_HISTORY_DIR, ['20260101']);
+
+        $path = $this->store->persist($this->result(), self::STARTED_AT, true, 5);
+
+        $this->assertSame('.alfil/history/20260610-143005-qa.json', $path);
+        $this->assertSame(['20260101-100000-qa.json'], $this->files('qa', RunHistoryStore::LEGACY_HISTORY_DIR));
+    }
+
+    /**
+     * @test
+     * The history ignores itself: git lists nothing of a directory whose
+     * every file is ignored, and the rest of .alfil/ stays committable.
+     */
+    public function it_keeps_a_gitignore_that_ignores_the_whole_history_directory(): void
+    {
+        $this->store->persist($this->result(), self::STARTED_AT, true, 5);
+        $this->assertSame("*\n", Storage::get('.alfil/history/.gitignore'));
+
+        Storage::put('.alfil/history/.gitignore', "*\n!keep-this\n");
+        $this->store->persist($this->result(), '2026-06-11T14:30:05+00:00', true, 5);
+
+        $this->assertSame("*\n!keep-this\n", Storage::get('.alfil/history/.gitignore'), 'an existing file is left as it is');
+        $this->assertCount(2, $this->files('qa'), 'the .gitignore is not a run');
+    }
+
+    /**
+     * @test
+     * @dataProvider windowsOverBothLocations
+     *
+     * The window counts the runs of both locations and drops the oldest ones
+     * wherever they are: by their timestamp, never by where they live.
+     *
+     * @param string[] $legacy days seeded in .githooks/history
+     * @param string[] $current days seeded in .alfil/history
+     * @param string[] $legacyLeft
+     * @param string[] $currentLeft the run persisted on 20260610 included
+     */
+    public function the_window_counts_both_locations_and_drops_the_oldest(
+        array $legacy,
+        array $current,
+        int $historySize,
+        array $legacyLeft,
+        array $currentLeft
+    ): void {
+        $this->seedRuns(RunHistoryStore::LEGACY_HISTORY_DIR, $legacy);
+        $this->seedRuns(RunHistoryStore::HISTORY_DIR, $current);
+
+        $this->store->persist($this->result(), self::STARTED_AT, true, $historySize);
+
+        $name = static fn(string $day): string => $day === '20260610' ? '20260610-143005-qa.json' : "$day-100000-qa.json";
+        $this->assertSame(
+            [array_map($name, $legacyLeft), array_map($name, $currentLeft)],
+            [$this->files('qa', RunHistoryStore::LEGACY_HISTORY_DIR), $this->files('qa')]
+        );
+    }
+
+    /**
+     * @return array<string, array{string[], string[], int, string[], string[]}>
+     */
+    public function windowsOverBothLocations(): array
+    {
+        return [
+            'legacy only, one below the window'   => [['20260101'], [], 3, ['20260101'], ['20260610']],
+            'legacy only, at the window'          => [['20260101', '20260102'], [], 3, ['20260101', '20260102'], ['20260610']],
+            'legacy only, one above the window'   => [['20260101', '20260102', '20260103'], [], 3, ['20260102', '20260103'], ['20260610']],
+            'both, one above: the oldest is legacy' => [['20260101'], ['20260102', '20260103'], 3, [], ['20260102', '20260103', '20260610']],
+            'both, one above: the oldest is current' => [['20260102', '20260103'], ['20260101'], 3, ['20260102', '20260103'], ['20260610']],
+            'both, far above the window'          => [['20260101', '20260103'], ['20260102', '20260104'], 2, [], ['20260104', '20260610']],
+            'current only (as before 4.1)'        => [[], ['20260101', '20260102', '20260103'], 3, [], ['20260102', '20260103', '20260610']],
+            'a window of one empties both'        => [['20260101'], ['20260102'], 1, [], ['20260610']],
+        ];
+    }
+
+    /**
+     * @test
+     * The same run in both locations is one run: it takes one place in the
+     * window, and when it falls out of it both copies go — a copy left behind
+     * would come back as a run of its own.
+     */
+    public function a_run_present_in_both_locations_counts_once_and_leaves_both(): void
+    {
+        $this->seedRuns(RunHistoryStore::LEGACY_HISTORY_DIR, ['20260101', '20260102']);
+        $this->seedRuns(RunHistoryStore::HISTORY_DIR, ['20260101', '20260102']);
+
+        $this->store->persist($this->result(), self::STARTED_AT, true, 3);
+        $this->assertSame(
+            [['20260101-100000-qa.json', '20260102-100000-qa.json'], ['20260101-100000-qa.json', '20260102-100000-qa.json', '20260610-143005-qa.json']],
+            [$this->files('qa', RunHistoryStore::LEGACY_HISTORY_DIR), $this->files('qa')],
+            'two runs twice plus the new one are three runs: nothing is dropped'
+        );
+
+        $this->store->persist($this->result(), '2026-06-11T14:30:05+00:00', true, 3);
+        $this->assertSame(
+            [['20260102-100000-qa.json'], ['20260102-100000-qa.json', '20260610-143005-qa.json', '20260611-143005-qa.json']],
+            [$this->files('qa', RunHistoryStore::LEGACY_HISTORY_DIR), $this->files('qa')]
+        );
+    }
+
+    /** @test A run of the same second already in the legacy location is another run: it is not shadowed. */
+    public function a_run_of_the_same_second_in_the_legacy_location_is_not_overwritten(): void
+    {
+        Storage::put(RunHistoryStore::LEGACY_HISTORY_DIR . '/20260610-143005-qa.json', '{"flow":"qa"}');
+
+        $path = $this->store->persist($this->result(), self::STARTED_AT, true, 5);
+
+        $this->assertSame('.alfil/history/20260610-143005-qa-1.json', $path);
+    }
+
+    /** @test */
+    public function the_window_of_a_flow_leaves_the_other_flows_of_both_locations_alone(): void
+    {
+        $this->seedRuns(RunHistoryStore::LEGACY_HISTORY_DIR, ['20260101'], 'tests');
+        $this->seedRuns(RunHistoryStore::HISTORY_DIR, ['20260102'], 'tests');
+        $this->seedRuns(RunHistoryStore::LEGACY_HISTORY_DIR, ['20260103']);
+
+        $this->store->persist($this->result('qa'), self::STARTED_AT, true, 1);
+
+        $this->assertSame(
+            [['20260101-100000-tests.json'], ['20260102-100000-tests.json'], [], ['20260610-143005-qa.json']],
+            [
+                $this->files('tests', RunHistoryStore::LEGACY_HISTORY_DIR),
+                $this->files('tests'),
+                $this->files('qa', RunHistoryStore::LEGACY_HISTORY_DIR),
+                $this->files('qa'),
+            ]
+        );
     }
 }

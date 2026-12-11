@@ -40,7 +40,7 @@ class OptionsConfiguration
 
     private bool $stats;
 
-    /** Number of runs to keep in `.githooks/history/` per flow. 0 disables persistence (FEAT-5). */
+    /** Number of runs to keep in `.alfil/history/` per flow. 0 disables persistence (FEAT-5). */
     private int $historySize;
 
     /** @var array<string, true> Keys explicitly declared in raw config (used by EffectiveOptionsResolver) */
@@ -285,7 +285,7 @@ class OptionsConfiguration
     }
 
     /**
-     * Number of runs to retain in `.githooks/history/` per flow (FEAT-5). 0 (the
+     * Number of runs to retain in `.alfil/history/` per flow (FEAT-5). 0 (the
      * default) disables persistence; any positive integer activates it.
      *
      * @param array<string, mixed> $raw

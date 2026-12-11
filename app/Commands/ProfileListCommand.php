@@ -9,7 +9,7 @@ use Wtyd\Alfil\History\RunHistoryReader;
 use Wtyd\Alfil\History\RunRecord;
 
 /**
- * `profile:list <flow>` — list the runs persisted under `.githooks/history/`
+ * `profile:list <flow>` — list the runs persisted under `.alfil/history/`
  * for a flow (FEAT-5): timestamp, total time and pass/fail counts per run.
  */
 class ProfileListCommand extends Command
