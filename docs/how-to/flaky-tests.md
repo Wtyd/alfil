@@ -105,6 +105,42 @@ jq -r '.tests[] | select(.class == "flaky") | .test' reports/flaky.json
 
 `tests` lists every test with its counts; `anomalies` lists the passes left out (`missing`, `corrupt`, or `stale` when the previous file could not be removed). The other formats (`junit`, `sarif`, `codeclimate`, `agent-hook`) describe a single run and are refused with `--repeat`.
 
+## A setup job before the tests
+
+Tests that need something done first — a database migrated, a cache cleared, fixtures loaded — can have another job of the flow do it. Make the test job wait for it with [`needs`](../configuration/flows.md#job-dependencies-needs):
+
+```php
+'flows' => [
+    'flaky' => ['jobs' => ['prepare', ['job' => 'tests', 'needs' => ['prepare']]]],
+],
+'jobs' => [
+    'prepare' => ['type' => 'custom', 'script' => 'php artisan migrate:fresh --seed'],
+    'tests'   => [
+        'type'   => 'custom',
+        'script' => 'php artisan test --log-junit=reports/junit.xml',
+        'junit'  => 'reports/junit.xml',
+    ],
+],
+```
+
+The setup job runs again in every pass, before the tests. It declares no `junit`, so it is listed in `jobs` with `"junit": null` and its own counts, and never in `tests`.
+
+What happens when it fails depends on how often:
+
+| The setup job fails | The test job | Report | Exit code |
+|---|---|---|---|
+| In some passes | Is skipped in those passes: no junit file is written. | Each of those passes is listed in `anomalies` as `missing` and left out of the counts of every test. | Not affected: the passes that did run decide. |
+| In every pass | Never runs. | `tests` is empty and the test job is listed in `inconclusiveJobs`: nothing was measured. | `1` |
+
+A pass where the setup failed is never counted against a test: the test did not run, so it neither passed nor failed. The text report says so on its own lines:
+
+```text
+Job 'prepare' (no junit file) failed in 1 of 3 passes.
+
+Warnings:
+  - Pass 2, job 'tests': junit file was not written; the pass is left out of its counts.
+```
+
 ## What `--repeat` ignores
 
 `--save-history`, `--monitor`, `--diag`, `--report-*` and the `reports` section describe one run, so a repeated run neither writes them nor prints them; a warning on stderr names the flags you passed. `--dry-run` shows the plan once and does not repeat anything.
