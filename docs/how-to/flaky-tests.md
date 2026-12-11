@@ -46,7 +46,10 @@ Pass 2/10: jobs 0 passed, 1 failed, 0 skipped (40.87s)
 Flaky test report: flow 'tests', 10 passes, flap threshold 1
 
   FLAKY     7/10 passed  Tests\Feature\OrderTest::it_applies_the_discount  (tests)
+            2x PDOException: SQLSTATE[HY000] [2002] Connection refused
+            1x ExpectationFailedException: Failed asserting that 90 is identical to 100.
   FAILING   0/10 passed  Tests\Unit\PriceTest::it_rounds_half_up  (tests)
+            10x ExpectationFailedException: Failed asserting that 2.5 is identical to 3.
 
 Summary: 812 stable, 1 flaky, 0 suspect, 1 failing, 3 always skipped.
 ```
@@ -60,6 +63,15 @@ Summary: 812 stable, 1 flaky, 0 suspect, 1 failing, 3 always skipped.
 | `always-skipped` | Skipped (or incomplete) every time. | No |
 
 A `skipped` or `incomplete` outcome is neither a pass nor a failure. `stable-pass` and `stable-fail` get a `-with-skips` variant when some passes skipped the test or did not report it at all.
+
+### Why a test failed
+
+Under each test, the report lists the failures it gave and in how many passes: the class of the exception and the first line of its message. That is what tells a broken environment from an unstable test — two passes lost to a `PDOException` because the database went away are not the same finding as one pass where the assertion did not hold.
+
+The same failure rarely reads the same twice: messages carry durations, ids, temporary paths. Two passes count as one failure when they have the same exception class and their messages differ only in numbers, hexadecimal ids or UUIDs — `Timeout after 5.123s reading /tmp/run-6b1bdc0e/cache.json` and `Timeout after 0.5s reading /tmp/run-9f3c2a71/cache.json` are one line with `2x`. The message shown is the one of the first pass it was seen in, cut at 200 characters. The most frequent failure comes first.
+
+!!! note "Read the type first"
+    The exception class comes from the `type` attribute of the junit file and is exact. The message is read from the text PHPUnit, ParaTest and Pest write around it, and grouping it is a heuristic: two assertions that differ only in their values (`… 404 is identical to 200`, `… 500 is identical to 200`) count as one failure. To see everything a pass printed, [keep its junit file](#keeping-the-junit-file-of-every-pass).
 
 **Warnings** list what the counts leave out: a pass whose junit file was not written or could not be parsed, a test reported twice in the same file (the worst outcome is kept), and a job that produced no readable junit file in any pass — that one fails the command, because nothing was measured.
 
@@ -80,6 +92,8 @@ The threshold is a count, not a percentage, so its meaning does not change with 
 ```bash
 alfil flow tests --repeat=10 --format=json --output=reports/flaky.json
 jq -r '.tests[] | select(.class == "flaky") | .test' reports/flaky.json
+# Tests that lost a pass to the database, whatever their class
+jq -r '.tests[] | select(any(.failures[]; .type == "PDOException")) | .test' reports/flaky.json
 ```
 
 ```json
@@ -92,7 +106,12 @@ jq -r '.tests[] | select(.class == "flaky") | .test' reports/flaky.json
     "summary": { "stable": 812, "flaky": 1, "suspect": 0, "failing": 1, "alwaysSkipped": 3 },
     "tests": [
         { "job": "tests", "test": "Tests\\Feature\\OrderTest::it_applies_the_discount", "class": "flaky",
-          "passed": 7, "failed": 3, "skipped": 0, "absent": 0 }
+          "passed": 7, "failed": 3, "skipped": 0, "absent": 0,
+          "failures": [
+              { "type": "PDOException", "message": "SQLSTATE[HY000] [2002] Connection refused", "count": 2 },
+              { "type": "PHPUnit\\Framework\\ExpectationFailedException",
+                "message": "Failed asserting that 90 is identical to 100.", "count": 1 }
+          ] }
     ],
     "jobs": [
         { "name": "tests", "junit": "reports/junit.xml", "passed": 7, "failed": 3, "skipped": 0, "readablePasses": 10 }
@@ -103,7 +122,7 @@ jq -r '.tests[] | select(.class == "flaky") | .test' reports/flaky.json
 }
 ```
 
-`tests` lists every test with its counts; `anomalies` lists the passes left out (`missing`, `corrupt`, or `stale` when the previous file could not be removed). The other formats (`junit`, `sarif`, `codeclimate`, `agent-hook`) describe a single run and are refused with `--repeat`.
+`tests` lists every test with its counts and its `failures` — the distinct failures of the test, each with the exception class as the junit file has it (`type`, empty when the file gives none), one line of `message` and the number of passes it was seen in (`count`). The counts of a test's failures add up to its `failed`; a test that never failed carries an empty list. `anomalies` lists the passes left out (`missing`, `corrupt`, or `stale` when the previous file could not be removed). The other formats (`junit`, `sarif`, `codeclimate`, `agent-hook`) describe a single run and are refused with `--repeat`.
 
 ## Keeping the junit file of every pass
 

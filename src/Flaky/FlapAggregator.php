@@ -61,15 +61,19 @@ final class FlapAggregator
 
     /**
      * @param JunitReport[] $readable the passes of this job whose junit could be read
-     * @return list<array{job: string, test: string, class: string, green: int, nongreen: int, neutral: int, absent: int}>
+     * @return list<array{job: string, test: string, class: string, green: int, nongreen: int, neutral: int, absent: int, failures: list<array{type: string, message: string, count: int}>}>
      */
     private function classifyJob(string $job, array $readable): array
     {
         $counts = [];
+        $failures = [];
         foreach ($readable as $report) {
             foreach ($report->getTests() as $test => $status) {
                 $counts[$test] = $counts[$test] ?? [TestStatus::GREEN => 0, TestStatus::NONGREEN => 0, TestStatus::NEUTRAL => 0];
                 $counts[$test][$status]++;
+            }
+            foreach ($report->getFailures() as $test => $reason) {
+                $failures[$test][] = $reason;
             }
         }
 
@@ -87,9 +91,36 @@ final class FlapAggregator
                 'nongreen' => $nongreen,
                 'neutral'  => $neutral,
                 'absent'   => $absent,
+                'failures' => $this->groupFailures($failures[$test] ?? []),
             ];
         }
         return $rows;
+    }
+
+    /**
+     * The distinct failures of one test and the number of passes each was
+     * seen in: the most frequent first, then in order of appearance. A group
+     * shows the message of the first pass it was seen in.
+     *
+     * @param FailureReason[] $reasons one a pass the test failed in
+     * @return list<array{type: string, message: string, count: int}>
+     */
+    private function groupFailures(array $reasons): array
+    {
+        $groups = [];
+        foreach ($reasons as $reason) {
+            $key = $reason->groupKey();
+            $groups[$key] = $groups[$key] ?? ['type' => $reason->getType(), 'message' => $reason->getMessage(), 'count' => 0];
+            $groups[$key]['count']++;
+        }
+
+        // Before PHP 8.0 usort() does not keep the order of equal elements.
+        $order = array_flip(array_keys($groups));
+        uksort($groups, static function ($first, $second) use ($groups, $order): int {
+            return [$groups[$second]['count'], $order[$first]] <=> [$groups[$first]['count'], $order[$second]];
+        });
+
+        return array_values($groups);
     }
 
     /**

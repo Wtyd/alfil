@@ -14,7 +14,9 @@ use Tests\Utils\TestCase\SystemTestCase;
  * Each `suite*` job runs a small PHP writer that reads a counter and writes
  * the outcome of the test `T::t` for that pass from a comma-separated script:
  *   g = passed, n = failed, c = writes a file that is not XML,
- *   ! = writes nothing (a crashed run).
+ *   ! = writes nothing (a crashed run),
+ *   p = failed as PHPUnit writes a PDOException, a = as it writes an assertion
+ *   whose message carries the number of the pass.
  */
 class RepeatTest extends SystemTestCase
 {
@@ -44,10 +46,16 @@ if ($token === 'c') {
     file_put_contents($out, '<testsuites><unclosed');
     exit(1);
 }
-$child = $token === 'n' ? '<failure>boom</failure>' : '';
+$children = [
+    'g' => '',
+    'n' => '<failure>boom</failure>',
+    'p' => "<error type=\"PDOException\">T::t\nPDOException: SQLSTATE[HY000] [2002] Connection refused\n\n/app/T.php:3</error>",
+    'a' => '<failure type="PHPUnit\Framework\ExpectationFailedException">T::t' . "\nFailed asserting that " . ($pass + 1)
+        . " is identical to 1.\n\n/app/T.php:5</failure>",
+];
 file_put_contents($out, '<?xml version="1.0"?><testsuites><testsuite name="s">'
-    . "<testcase classname=\"T\" name=\"t\">$child</testcase></testsuite></testsuites>");
-exit($token === 'n' ? 1 : 0);
+    . "<testcase classname=\"T\" name=\"t\">{$children[$token]}</testcase></testsuite></testsuites>");
+exit($token === 'g' ? 0 : 1);
 PHP);
     }
 
@@ -297,7 +305,10 @@ PHP);
             ->assertExitCode(1);
 
         $this->assertSame(
-            ['job' => 'suite', 'test' => 'T::t', 'class' => 'flaky', 'passed' => 2, 'failed' => 2, 'skipped' => 0, 'absent' => 0],
+            [
+                'job' => 'suite', 'test' => 'T::t', 'class' => 'flaky', 'passed' => 2, 'failed' => 2, 'skipped' => 0, 'absent' => 0,
+                'failures' => [['type' => '', 'message' => 'boom', 'count' => 2]],
+            ],
             $this->testRow()
         );
     }
@@ -383,6 +394,106 @@ PHP);
         $this->artisan("flow tests --repeat=2 --save-history --monitor --config=$this->configPath")
             ->assertExitCode(0)
             ->containsStringInOutput('Warning: --save-history, --monitor ignored with --repeat.');
+    }
+
+    // ── Table E: why a test failed ───────────────────────────────────────
+
+    /**
+     * End to end: the type and the message as PHPUnit writes them, grouped
+     * across the passes. The assertion carries the number of its pass, so its
+     * two passes are one failure, shown with the message of the first.
+     *
+     * @test
+     */
+    public function the_report_says_why_a_test_failed_grouped_across_passes(): void
+    {
+        $this->writeConfig(['suite' => $this->suiteJob('p,a,p,a,g')]);
+
+        $this->artisan("flow tests --repeat=5 --format=json --output=$this->reportPath --config=$this->configPath")
+            ->assertExitCode(1);
+
+        $this->assertSame(
+            [
+                ['type' => 'PDOException', 'message' => 'SQLSTATE[HY000] [2002] Connection refused', 'count' => 2],
+                ['type' => 'PHPUnit\\Framework\\ExpectationFailedException', 'message' => 'Failed asserting that 2 is identical to 1.', 'count' => 2],
+            ],
+            $this->testRow()['failures']
+        );
+    }
+
+    /** @test */
+    public function the_text_report_lists_the_failures_under_the_test(): void
+    {
+        $this->writeConfig(['suite' => $this->suiteJob('p,p,a,g')]);
+
+        $this->artisan("flow tests --repeat=4 --config=$this->configPath")
+            ->assertExitCode(1)
+            ->containsStringInOutput(
+                "  FLAKY     1/4  passed  T::t  (suite)\n"
+                . "            2x PDOException: SQLSTATE[HY000] [2002] Connection refused\n"
+                . '            1x ExpectationFailedException: Failed asserting that 3 is identical to 1.'
+            );
+    }
+
+    /** @test */
+    public function a_test_that_never_failed_carries_an_empty_list_of_failures(): void
+    {
+        $this->writeConfig(['suite' => $this->suiteJob('g,g')]);
+
+        $this->artisan("flow tests --repeat=2 --format=json --output=$this->reportPath --config=$this->configPath")
+            ->assertExitCode(0);
+
+        $this->assertSame([], $this->testRow()['failures']);
+    }
+
+    /**
+     * I2: `failures` is added and nothing else moves. The whole payload of a
+     * run with every kind of row — a flaky test, a corrupt and a missing
+     * pass, a job without junit that fails — is the one it was before.
+     *
+     * @test
+     */
+    public function failures_is_the_only_thing_added_to_the_payload(): void
+    {
+        $this->writeConfig([
+            'suite' => $this->suiteJob('g,n,c,!'),
+            'lint'  => ['type' => 'custom', 'script' => 'false'],
+        ]);
+
+        $this->artisan("flow tests --repeat=4 --format=json --output=$this->reportPath --config=$this->configPath")
+            ->assertExitCode(1);
+
+        $payload = $this->flapReport();
+        $failures = array_column($payload['tests'], 'failures');
+        foreach (array_keys($payload['tests']) as $index) {
+            unset($payload['tests'][$index]['failures']);
+        }
+
+        $this->assertSame([[['type' => '', 'message' => 'boom', 'count' => 1]]], $failures);
+        $this->assertSame(
+            [
+                'version'          => 1,
+                'flow'             => 'tests',
+                'repeat'           => 4,
+                'threshold'        => 1,
+                'success'          => false,
+                'summary'          => ['stable' => 0, 'flaky' => 1, 'suspect' => 0, 'failing' => 0, 'alwaysSkipped' => 0],
+                'tests'            => [
+                    ['job' => 'suite', 'test' => 'T::t', 'class' => 'flaky', 'passed' => 1, 'failed' => 1, 'skipped' => 0, 'absent' => 0],
+                ],
+                'jobs'             => [
+                    ['name' => 'suite', 'junit' => self::TESTS_PATH . '/junit.xml', 'passed' => 1, 'failed' => 3, 'skipped' => 0, 'readablePasses' => 2],
+                    ['name' => 'lint', 'junit' => null, 'passed' => 0, 'failed' => 4, 'skipped' => 0, 'readablePasses' => 0],
+                ],
+                'anomalies'        => [
+                    ['pass' => 3, 'job' => 'suite', 'reason' => 'corrupt'],
+                    ['pass' => 4, 'job' => 'suite', 'reason' => 'missing'],
+                ],
+                'collisions'       => [],
+                'inconclusiveJobs' => [],
+            ],
+            $payload
+        );
     }
 
     // ── Table D: --keep-junit ────────────────────────────────────────────

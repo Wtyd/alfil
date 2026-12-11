@@ -193,6 +193,190 @@ class JunitReportTest extends UnitTestCase
         ];
     }
 
+    // ── Table E: why a test failed ───────────────────────────────────────
+
+    /**
+     * @param array<string, \Wtyd\Alfil\Flaky\FailureReason> $failures
+     * @return array<string, array{string, string}> test id => [type, message]
+     */
+    private static function reasons(array $failures): array
+    {
+        return array_map(static function ($reason): array {
+            return [$reason->getType(), $reason->getMessage()];
+        }, $failures);
+    }
+
+    /**
+     * P1: one reason a testcase, the first `failure` or `error` in document
+     * order, whatever else sits beside it.
+     *
+     * @test
+     * @dataProvider failureChildren
+     *
+     * @param array{string, string}|null $expected
+     */
+    public function it_keeps_the_first_failure_or_error_of_a_testcase(string $children, ?array $expected): void
+    {
+        $report = JunitReport::fromString(self::wrap("<testcase classname=\"T\" name=\"t\">$children</testcase>"));
+
+        $this->assertSame($expected === null ? [] : ['T::t' => $expected], self::reasons($report->getFailures()));
+    }
+
+    /**
+     * @return array<string, array{string, array{string, string}|null}>
+     */
+    public function failureChildren(): array
+    {
+        $failure = '<failure type="F">first</failure>';
+        $error = '<error type="E">second</error>';
+
+        return [
+            'no child'                      => ['', null],
+            'skipped'                       => ['<skipped/>', null],
+            'warning'                       => ['<warning>careful</warning>', null],
+            'one failure'                   => [$failure, ['F', 'first']],
+            'one error'                     => [$error, ['E', 'second']],
+            'two failures'                  => [$failure . '<failure type="F2">later</failure>', ['F', 'first']],
+            'failure, then error'           => [$failure . $error, ['F', 'first']],
+            'error, then failure'           => [$error . $failure, ['E', 'second']],
+            'skipped beside a failure'      => ['<skipped/>' . $failure, ['F', 'first']],
+            'output before the failure'     => ['<system-out>noise</system-out>' . $failure, ['F', 'first']],
+            'an empty element'              => ['<failure/>', ['', '']],
+            'no type, only text'            => ['<failure>boom</failure>', ['', 'boom']],
+            'a message attribute'           => ['<failure type="F" message="from the attribute">from the text</failure>', ['F', 'from the attribute']],
+            'the text in a CDATA section'   => ["<error type=\"E\"><![CDATA[T::t\nE: <b>boom</b> & more\n\n/app/T.php:3]]></error>", ['E', '<b>boom</b> & more']],
+            'entities'                      => ['<failure type="F">a &lt;tag&gt; &amp; &quot;quotes&quot;</failure>', ['F', 'a <tag> & "quotes"']],
+            'markup inside the element'     => ['<failure type="F">before <b>bold</b> after</failure>', ['F', 'before bold after']],
+        ];
+    }
+
+    /**
+     * P6: a test reported twice keeps the worst outcome; its reason is the
+     * one of the first occurrence that was not green.
+     *
+     * @test
+     * @dataProvider duplicatedFailures
+     *
+     * @param array{string, string} $expected
+     */
+    public function a_test_reported_twice_keeps_the_reason_of_its_first_failure(string $first, string $second, array $expected): void
+    {
+        $report = JunitReport::fromString(self::wrap(
+            "<testcase classname=\"T\" name=\"t\">$first</testcase><testcase classname=\"T\" name=\"t\">$second</testcase>"
+        ));
+
+        $this->assertSame(['T::t' => $expected], self::reasons($report->getFailures()));
+    }
+
+    /**
+     * @return array<string, array{string, string, array{string, string}}>
+     */
+    public function duplicatedFailures(): array
+    {
+        $a = '<failure type="A">first</failure>';
+        $b = '<error type="B">second</error>';
+
+        return [
+            'passed, then failed'           => ['', $a, ['A', 'first']],
+            'failed, then passed'           => [$a, '', ['A', 'first']],
+            'failed twice, two reasons'     => [$a, $b, ['A', 'first']],
+            'skipped, then failed'          => ['<skipped/>', $b, ['B', 'second']],
+            'failed, then skipped'          => [$b, '<skipped/>', ['B', 'second']],
+        ];
+    }
+
+    /**
+     * P7: a file that is not valid UTF-8 does not parse, so nothing of it is
+     * read: the pass is an anomaly, as it was.
+     *
+     * @test
+     */
+    public function invalid_utf8_makes_the_file_corrupt_and_carries_no_reason(): void
+    {
+        $report = JunitReport::fromString(self::wrap("<testcase classname=\"T\" name=\"t\"><failure type=\"F\">bro\xC3\x28ken</failure></testcase>"));
+
+        $this->assertSame([JunitReport::FILE_CORRUPT, [], []], [$report->getFileState(), $report->getTests(), $report->getFailures()]);
+    }
+
+    /**
+     * What the tools really write. The fixtures are the junit files of one
+     * sample suite run under each tool, with the paths replaced by /app.
+     *
+     * @test
+     * @dataProvider realFiles
+     *
+     * @param array<string, array{string, string}> $expected
+     */
+    public function it_reads_the_reasons_the_tools_write(string $fixture, array $expected): void
+    {
+        $report = JunitReport::fromFile(__DIR__ . "/fixtures/$fixture");
+
+        $this->assertSame($expected, self::reasons($report->getFailures()));
+        $this->assertSame(
+            array_keys($expected),
+            array_keys(array_filter($report->getTests(), static fn(string $status): bool => $status === TestStatus::NONGREEN)),
+            'every test that is not green has a reason, and no other'
+        );
+    }
+
+    /**
+     * @return array<string, array{string, array<string, array{string, string}>}>
+     */
+    public function realFiles(): array
+    {
+        $assertion = 'PHPUnit\Framework\ExpectationFailedException';
+
+        return [
+            'PHPUnit 9.6' => ['phpunit-9.6.xml', [
+                'Sample.SampleTest::testAssertionFails'             => [$assertion, 'Failed asserting that 2 is identical to 1.'],
+                'Sample.SampleTest::testAssertionWithCustomMessage' => [$assertion, 'the discount was not applied'],
+                'Sample.SampleTest::testStringDiff'                 => [$assertion, 'Failed asserting that two strings are identical.'],
+                'Sample.SampleTest::testThrowsPdo'                  => ['PDOException', 'SQLSTATE[HY000] [2002] Connection refused'],
+                'Sample.SampleTest::testThrowsWithVolatileMessage'  => ['RuntimeException', 'Timeout after 5.123s reading /tmp/run-6b1bdc0e14233/cache.json (order #2751)'],
+                'Sample.SampleTest::testTypeError'                  => ['TypeError', 'Argument 1 passed to Sample\SampleTest::Sample\{closure}() must be of the type int, string given, called in /app/tests/SampleTest.php on line 44'],
+                'Sample.SampleTest::testMultilineMessage'           => ['LogicException', 'first line of the message'],
+                'Sample.SampleTest::testUtf8Message'                => ['PHPUnit\Framework\AssertionFailedError', 'año: “comillas” — 10 € <tag> & "quotes"'],
+                'Sample.SampleTest::testEmptyMessage'               => ['RuntimeException', ''],
+                'Sample.SampleTest::testPreviousException'          => ['RuntimeException', 'outer failure'],
+                'Sample.SampleTest::testWithDataSets with data set "two"' => [$assertion, 'Failed asserting that 2 is less than 2.'],
+                'Sample.SampleTest::testWithDataSets with data set #0'    => [$assertion, 'Failed asserting that 3 is less than 2.'],
+                'Sample.SampleTest::testRisky'                      => ['PHPUnit\Framework\RiskyTestError', 'This test did not perform any assertions'],
+                'Sample.TearDownTest::testFailsAndTearDownThrows'   => [$assertion, 'Failed asserting that two strings are identical.'],
+                'Sample.TearDownTest::testPassesButTearDownThrows'  => ['DomainException', 'tearDown blew up'],
+            ]
+            ],
+            'PHPUnit 13.4' => ['phpunit-13.4.xml', [
+                'Sample.SampleTest::testAssertionFails'             => [$assertion, 'Failed asserting that 2 is identical to 1.'],
+                'Sample.SampleTest::testAssertionWithCustomMessage' => [$assertion, 'the discount was not applied'],
+                'Sample.SampleTest::testStringDiff'                 => [$assertion, 'Failed asserting that two strings are identical.'],
+                'Sample.SampleTest::testThrowsPdo'                  => ['PDOException', 'SQLSTATE[HY000] [2002] Connection refused'],
+                'Sample.SampleTest::testThrowsWithVolatileMessage'  => ['RuntimeException', 'Timeout after 0.123s reading /tmp/run-6b1bdc4f5c7c4/cache.json (order #7726)'],
+                'Sample.SampleTest::testTypeError'                  => ['TypeError', 'Sample\SampleTest::{closure:Sample\SampleTest::testTypeError():41}(): Argument #1 ($x) must be of type int, string given, called in /app/tests/SampleTest.php on line 44'],
+                'Sample.SampleTest::testMultilineMessage'           => ['LogicException', 'first line of the message'],
+                'Sample.SampleTest::testUtf8Message'                => ['PHPUnit\Framework\AssertionFailedError', 'año: “comillas” — 10 € <tag> & "quotes"'],
+                'Sample.SampleTest::testEmptyMessage'               => ['RuntimeException', ''],
+                'Sample.SampleTest::testPreviousException'          => ['RuntimeException', 'outer failure'],
+                'Sample.SampleTest::testWithDataSets with data set "two"' => [$assertion, 'Failed asserting that 2 is less than 2.'],
+                'Sample.SampleTest::testWithDataSets with data set #0'    => [$assertion, 'Failed asserting that 3 is less than 2.'],
+                'Sample.TearDownTest::testFailsAndTearDownThrows'   => [$assertion, 'Failed asserting that two strings are identical.'],
+                'Sample.TearDownTest::testPassesButTearDownThrows'  => ['DomainException', 'tearDown blew up'],
+            ]
+            ],
+            'Pest 5.4' => ['pest-5.4.xml', [
+                'Pest.SamplePestTest::it fails an expectation'        => [$assertion, 'Failed asserting that 1 is identical to 2.'],
+                'Pest.SamplePestTest::it fails with a custom message' => [$assertion, 'the discount was not applied'],
+                'Pest.SamplePestTest::it throws a pdo exception'      => ['PDOException', 'SQLSTATE[HY000] [2002] Connection refused'],
+                'Pest.SamplePestTest::it throws with a volatile message' => ['RuntimeException', 'Timeout after 5.123s reading /tmp/run-6b1bdc4f9c668/cache.json'],
+                'Pest.SamplePestTest::it has a multiline message'     => ['LogicException', 'first line of the message'],
+                'Pest.SamplePestTest::it throws with an empty message' => ['RuntimeException', ''],
+                'Pest.SamplePestTest::it works with datasets with data set "dataset "two""' => [$assertion, 'Failed asserting that 2 is less than 2.'],
+                'Pest.SamplePestTest::it works with datasets with data set "(3)"'           => [$assertion, 'Failed asserting that 3 is less than 2.'],
+                'Pest.SamplePestTest::`orders` → it applies the discount' => [$assertion, 'Failed asserting that two strings are identical.'],
+            ]
+            ],
+        ];
+    }
+
     /** @test */
     public function the_unreadable_factories_carry_their_state(): void
     {

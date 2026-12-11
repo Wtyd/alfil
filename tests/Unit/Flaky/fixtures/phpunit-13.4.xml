@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="/app/phpunit.xml" tests="19" assertions="10" errors="7" failures="7" skipped="2" time="0.006109">
+    <testsuite name="sample" tests="19" assertions="10" errors="7" failures="7" skipped="2" time="0.006109">
+      <testsuite name="Sample\SampleTest" file="/app/tests/SampleTest.php" tests="17" assertions="8" errors="6" failures="6" skipped="2" time="0.005130">
+        <testcase name="testPasses" file="/app/tests/SampleTest.php" line="9" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000248"/>
+        <testcase name="testAssertionFails" file="/app/tests/SampleTest.php" line="14" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000445">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\SampleTest::testAssertionFails
+Failed asserting that 2 is identical to 1.
+
+/app/tests/SampleTest.php:16</failure>
+        </testcase>
+        <testcase name="testAssertionWithCustomMessage" file="/app/tests/SampleTest.php" line="19" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000341">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\SampleTest::testAssertionWithCustomMessage
+the discount was not applied
+Failed asserting that false is true.
+
+/app/tests/SampleTest.php:21</failure>
+        </testcase>
+        <testcase name="testStringDiff" file="/app/tests/SampleTest.php" line="24" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000470">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\SampleTest::testStringDiff
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+ 'first line
+-second line
++other line
+ '
+
+/app/tests/SampleTest.php:26</failure>
+        </testcase>
+        <testcase name="testThrowsPdo" file="/app/tests/SampleTest.php" line="29" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000284">
+          <error type="PDOException">Sample\SampleTest::testThrowsPdo
+PDOException: SQLSTATE[HY000] [2002] Connection refused
+
+/app/tests/SampleTest.php:31</error>
+        </testcase>
+        <testcase name="testThrowsWithVolatileMessage" file="/app/tests/SampleTest.php" line="34" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000388">
+          <error type="RuntimeException">Sample\SampleTest::testThrowsWithVolatileMessage
+RuntimeException: Timeout after 0.123s reading /tmp/run-6b1bdc4f5c7c4/cache.json (order #7726)
+
+/app/tests/SampleTest.php:36</error>
+        </testcase>
+        <testcase name="testTypeError" file="/app/tests/SampleTest.php" line="39" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000361">
+          <error type="TypeError">Sample\SampleTest::testTypeError
+TypeError: Sample\SampleTest::{closure:Sample\SampleTest::testTypeError():41}(): Argument #1 ($x) must be of type int, string given, called in /app/tests/SampleTest.php on line 44
+
+/app/tests/SampleTest.php:41
+/app/tests/SampleTest.php:44</error>
+        </testcase>
+        <testcase name="testMultilineMessage" file="/app/tests/SampleTest.php" line="47" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000260">
+          <error type="LogicException">Sample\SampleTest::testMultilineMessage
+LogicException: first line of the message
+second line
+
+fourth line
+
+/app/tests/SampleTest.php:49</error>
+        </testcase>
+        <testcase name="testUtf8Message" file="/app/tests/SampleTest.php" line="52" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000298">
+          <failure type="PHPUnit\Framework\AssertionFailedError">Sample\SampleTest::testUtf8Message
+año: “comillas” — 10 € &lt;tag&gt; &amp; "quotes"
+
+/app/tests/SampleTest.php:54</failure>
+        </testcase>
+        <testcase name="testEmptyMessage" file="/app/tests/SampleTest.php" line="57" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000286">
+          <error type="RuntimeException">Sample\SampleTest::testEmptyMessage
+RuntimeException: 
+
+/app/tests/SampleTest.php:59</error>
+        </testcase>
+        <testcase name="testPreviousException" file="/app/tests/SampleTest.php" line="62" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000324">
+          <error type="RuntimeException">Sample\SampleTest::testPreviousException
+RuntimeException: outer failure
+
+/app/tests/SampleTest.php:64</error>
+        </testcase>
+        <testsuite name="Sample\SampleTest::testWithDataSets" tests="3" assertions="3" errors="0" failures="2" skipped="0" time="0.000853">
+          <testcase name="testWithDataSets with data set &quot;one&quot;" file="/app/tests/SampleTest.php" line="71" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000194"/>
+          <testcase name="testWithDataSets with data set &quot;two&quot;" file="/app/tests/SampleTest.php" line="71" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000333">
+            <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\SampleTest::testWithDataSets with data set "two"
+Failed asserting that 2 is less than 2.
+
+/app/tests/SampleTest.php:73</failure>
+          </testcase>
+          <testcase name="testWithDataSets with data set #0" file="/app/tests/SampleTest.php" line="71" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="1" time="0.000326">
+            <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\SampleTest::testWithDataSets with data set #0
+Failed asserting that 3 is less than 2.
+
+/app/tests/SampleTest.php:73</failure>
+          </testcase>
+        </testsuite>
+        <testcase name="testSkipped" file="/app/tests/SampleTest.php" line="81" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000157">
+          <skipped/>
+        </testcase>
+        <testcase name="testIncomplete" file="/app/tests/SampleTest.php" line="86" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000228">
+          <skipped/>
+        </testcase>
+        <testcase name="testRisky" file="/app/tests/SampleTest.php" line="91" class="Sample\SampleTest" classname="Sample.SampleTest" assertions="0" time="0.000187"/>
+      </testsuite>
+      <testsuite name="Sample\TearDownTest" file="/app/tests/TearDownTest.php" tests="2" assertions="2" errors="1" failures="1" skipped="0" time="0.000979">
+        <testcase name="testFailsAndTearDownThrows" file="/app/tests/TearDownTest.php" line="14" class="Sample\TearDownTest" classname="Sample.TearDownTest" assertions="1" time="0.000543">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\TearDownTest::testFailsAndTearDownThrows
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'a'
++'b'
+
+/app/tests/TearDownTest.php:16</failure>
+        </testcase>
+        <testcase name="testPassesButTearDownThrows" file="/app/tests/TearDownTest.php" line="19" class="Sample\TearDownTest" classname="Sample.TearDownTest" assertions="1" time="0.000436">
+          <error type="DomainException">Sample\TearDownTest::testPassesButTearDownThrows
+DomainException: tearDown blew up
+
+/app/tests/TearDownTest.php:11</error>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

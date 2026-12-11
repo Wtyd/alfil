@@ -23,7 +23,8 @@ class RepeatReleaseTest extends ReleaseTestCase
 
         $dir = self::TESTS_PATH;
         $writer = "$dir/writer.php";
-        // Pass k writes the outcome of `T::t` from the script: g passed, n failed, ! nothing, c a corrupt file.
+        // Pass k writes the outcome of `T::t` from the script: g passed, n failed, ! nothing, c a corrupt file,
+        // p failed as PHPUnit writes a PDOException.
         file_put_contents($writer, <<<'PHP'
 <?php
 [, $script, $counter, $out] = $argv;
@@ -37,10 +38,14 @@ if ($token === 'c') {
     file_put_contents($out, '<testsuites><broken');
     exit(0);
 }
-$child = $token === 'n' ? '<failure>boom</failure>' : '';
+$children = [
+    'g' => '',
+    'n' => '<failure>boom</failure>',
+    'p' => "<error type=\"PDOException\">T::t\nPDOException: SQLSTATE[HY000] [2002] Connection refused (attempt $pass)\n\n/app/T.php:3</error>",
+];
 file_put_contents($out, '<?xml version="1.0"?><testsuites><testsuite name="s">'
-    . "<testcase classname=\"T\" name=\"t\">$child</testcase></testsuite></testsuites>");
-exit($token === 'n' ? 1 : 0);
+    . "<testcase classname=\"T\" name=\"t\">{$children[$token]}</testcase></testsuite></testsuites>");
+exit($token === 'g' ? 0 : 1);
 PHP);
 
         $this->configPath = "$dir/githooks.php";
@@ -71,7 +76,12 @@ PHP);
         $this->assertIsArray($decoded, 'stdout must be the flap report and nothing else');
         $this->assertSame(1, $exitCode);
         $this->assertSame(
-            [['job' => 'suite', 'test' => 'T::t', 'class' => 'flaky', 'passed' => 2, 'failed' => 2, 'skipped' => 0, 'absent' => 0]],
+            [
+                [
+                    'job' => 'suite', 'test' => 'T::t', 'class' => 'flaky', 'passed' => 2, 'failed' => 2, 'skipped' => 0, 'absent' => 0,
+                    'failures' => [['type' => '', 'message' => 'boom', 'count' => 2]],
+                ],
+            ],
             $decoded['tests']
         );
     }
@@ -223,5 +233,44 @@ PHP);
         );
         $this->assertStringNotContainsString('<failure>', (string) file_get_contents("$kept/suite.pass-1.xml"));
         $this->assertStringContainsString('<failure>boom</failure>', (string) file_get_contents("$kept/suite.pass-2.xml"));
+    }
+
+    /**
+     * @test
+     *
+     * Each test says why it failed: the type of the exception and its message,
+     * read the way PHPUnit writes them, with the passes that differ only in a
+     * number counted as one failure. A binary without it has no `failures`.
+     */
+    public function the_phar_reports_why_a_test_failed_grouped_across_passes(): void
+    {
+        $this->writeConfig('p,g,p,n');
+
+        passthru("$this->alfil flow tests --repeat=4 --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $decoded = json_decode($this->getActualOutput(), true);
+        $this->assertIsArray($decoded, 'stdout must be the flap report and nothing else');
+        $this->assertSame(1, $exitCode);
+        $this->assertSame(
+            [
+                ['type' => 'PDOException', 'message' => 'SQLSTATE[HY000] [2002] Connection refused (attempt 0)', 'count' => 2],
+                ['type' => '', 'message' => 'boom', 'count' => 1],
+            ],
+            $decoded['tests'][0]['failures'] ?? null
+        );
+    }
+
+    /** @test The text report lists them under the test, the class without its namespace. */
+    public function the_text_report_of_the_phar_lists_the_failures_under_the_test(): void
+    {
+        $this->writeConfig('p,g');
+
+        passthru("$this->alfil flow tests --repeat=2 --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString(
+            "T::t  (suite)\n            1x PDOException: SQLSTATE[HY000] [2002] Connection refused (attempt 0)",
+            $this->getActualOutput()
+        );
     }
 }

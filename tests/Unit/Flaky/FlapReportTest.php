@@ -21,7 +21,7 @@ class FlapReportTest extends UnitTestCase
     {
         $tests = [];
         foreach ($classes as $index => $class) {
-            $tests[] = ['job' => 'suite', 'test' => "T::t$index", 'class' => $class, 'green' => 1, 'nongreen' => 0, 'neutral' => 0, 'absent' => 0];
+            $tests[] = ['job' => 'suite', 'test' => "T::t$index", 'class' => $class, 'green' => 1, 'nongreen' => 0, 'neutral' => 0, 'absent' => 0, 'failures' => []];
         }
 
         return new FlapReport('tests', 3, 1, $tests, $jobs, [], []);

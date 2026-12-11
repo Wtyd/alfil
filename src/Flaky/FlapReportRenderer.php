@@ -35,6 +35,9 @@ final class FlapReportRenderer
         foreach (self::LISTED as $class => $label) {
             foreach ($report->getTestsOfClass($class) as $row) {
                 $lines[] = sprintf('  %-8s %s  %s  (%s)', $label, $this->counts($row), $row['test'], $row['job']);
+                foreach ($row['failures'] as $failure) {
+                    $lines[] = sprintf('%12s%dx %s', '', $failure['count'], $this->failure($failure));
+                }
             }
         }
         if (count($lines) > 2) {
@@ -58,6 +61,7 @@ final class FlapReportRenderer
                 'failed'  => $row['nongreen'],
                 'skipped' => $row['neutral'],
                 'absent'  => $row['absent'],
+                'failures' => $row['failures'],
             ];
         }, $report->getTests());
 
@@ -86,6 +90,23 @@ final class FlapReportRenderer
         $observed = $row['green'] + $row['nongreen'] + $row['neutral'] + $row['absent'];
 
         return sprintf('%2d/%-2d passed', $row['green'], $observed);
+    }
+
+    /**
+     * One line of the text report: the class without its namespace — the full
+     * name is in the JSON payload — and the message, whichever there is.
+     *
+     * @param array{type: string, message: string, count: int} $failure
+     */
+    private function failure(array $failure): string
+    {
+        $separator = strrpos($failure['type'], '\\');
+        $type = $separator === false ? $failure['type'] : substr($failure['type'], $separator + 1);
+        $parts = array_filter([$type, $failure['message']], static function (string $part): bool {
+            return $part !== '';
+        });
+
+        return $parts === [] ? '(no message)' : implode(': ', $parts);
     }
 
     /**

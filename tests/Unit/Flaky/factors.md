@@ -138,3 +138,65 @@ fichero de otro usuario, o con atributos del sistema de ficheros; no se reproduc
 El estado `stale` tampoco se reproduce de extremo a extremo por el mismo motivo: K4 se cubre en
 `JunitReportTest` (`wasWritten()`) y las filas `ok`/`corrupt`/`missing` además en `RepeatTest`.
 
+## E. Motivo del fallo (`FailureReason`, `JunitReport::getFailures()`, `FlapAggregator`)
+
+Invariantes:
+
+- **I1** — Σ `count` de los `failures` de un test = su `failed`. Por construcción: un motivo por
+  (test, pasada), el del primer hijo `failure`/`error`.
+- **I2** — el payload sin `failures` es idéntico al de antes de existir el campo.
+- **I3** — ningún contenido de un junit que parsea hace fallar el comando.
+
+Lo que escriben las herramientas (fixtures en `fixtures/`, junit reales de una misma batería de fallos):
+
+| | PHPUnit 9.6 / 13.4, ParaTest 6 / 7 | Pest 5.4 |
+|---|---|---|
+| Atributo `message` | no existe | no existe |
+| Inicio del texto | `Clase::método` en su línea (9.6 añade ` (args)` con dataset) | el `name` del testcase **pegado al mensaje** |
+| `<error>` | `Tipo: mensaje`; vacío → `Tipo: ` | `Tipo: mensaje`; vacío → `Tipo` |
+| Tras el mensaje | línea en blanco y traza | `at ruta:línea` |
+
+| Factor | Clases de equivalencia |
+|---|---|
+| P1 hijos del testcase | ninguno · `skipped` · `warning` · un `failure` · un `error` · varios `failure` · `failure`+`error` · `error`+`failure` · `skipped`+`failure` · `system-out` antes |
+| P2 atributo `message` | ausente · vacío · solo espacios · una línea · varias líneas · con prefijo de tipo |
+| P3 atributo `type` | ausente · con espacios alrededor · FQCN |
+| P4 forma del texto | PHPUnit (línea de identidad) · PHPUnit 9.6 con dataset · clase con puntos · Pest (nombre pegado) · Pest con dataset y `describe` · `Tipo: msg` · `Tipo: ` vacío · `Tipo` solo · `Tipo:` solo · vacío · solo espacios · sin prefijo · multilínea · CRLF · líneas en blanco al principio · CDATA · entidades · marcado anidado |
+| P5 contenido | ASCII · multibyte (2 y 4 bytes) · espacios y tabuladores · longitud 199, 200, 201 (AVL) |
+| P6 testcase duplicado | verde+rojo · rojo+verde · rojo+rojo con motivos distintos · neutro+rojo · rojo+neutro |
+| P7 fichero | UTF-8 inválido → `corrupt`, sin tests ni motivos |
+| G1 agrupación entre pasadas | mismo tipo y mensaje · difieren solo en números / hex / UUID / hora · difieren en palabras · mismo mensaje y otro tipo · sin tipo ni texto · empate de `count` · pasada anómala o saltada |
+
+Extracción del mensaje:
+
+| P2 | P4 | `message` |
+|---|---|---|
+| una línea | * | el atributo (sin `Tipo: `) |
+| varias líneas | * | su primera línea |
+| ausente / vacío / espacios | PHPUnit | la línea siguiente a la de identidad, sin `Tipo: ` |
+| ausente / vacío / espacios | Pest | lo que sigue al nombre, sin `Tipo: `, hasta el salto de línea |
+| ausente / vacío / espacios | `Tipo: ` vacío · `Tipo` solo · vacío · solo espacios | `""` |
+| ausente / vacío / espacios | sin prefijo | primera línea del texto |
+
+Reglas:
+
+- **Identidad.** La primera línea es de identidad si contiene `::<name>` precedido de algo sin espacios y
+  seguido de nada o de ` (`: se descarta entera. Si no, y el texto empieza por `<name>`, se quita el
+  nombre. Con `name` vacío no se quita nada. Al atributo `message` no se le aplica.
+- **Tipo.** Se quita `Tipo: ` como prefijo; una primera línea que es `Tipo` o `Tipo:` da mensaje vacío.
+  `Error` no es prefijo de `Errors were found`.
+- **Una línea.** La primera de lo que queda, **aunque esté vacía**: con mensaje vacío, la primera línea
+  no vacía es la traza. Espacios colapsados; tope de 200 caracteres con `…` incluido.
+- **Un motivo por testcase**: el primer `failure`/`error` en orden de documento. En un testcase
+  duplicado, el de la primera aparición no verde.
+- **Clave de grupo**: tipo + mensaje mostrado con UUID, tokens hexadecimales de 7 o más caracteres con
+  algún dígito, y números (`5.123`, `12:34:56`) sustituidos por `#`. El grupo enseña el mensaje de la
+  primera pasada en que apareció. Orden: `count` descendente y, en empate, aparición.
+
+Costes aceptados:
+
+- `…404 is identical to 200` y `…500 is identical to 200` son el mismo grupo (decisión del usuario:
+  tipo + mensaje normalizado).
+- Un junit sin atributo `message` cuyo texto empiece por casualidad por el nombre del test pierde ese prefijo.
+- Dos mensajes iguales en sus primeros 199 caracteres son el mismo grupo: la clave sale del mensaje ya recortado.
+

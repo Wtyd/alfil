@@ -115,6 +115,120 @@ class FlapAggregatorTest extends UnitTestCase
     }
 
     /**
+     * I1 of table E, over the whole decision table: what a test's failures
+     * count adds up to the passes it failed in.
+     *
+     * @test
+     * @dataProvider decisionTable
+     * @param array{int, int, int, int} $counts green, nongreen, neutral, absent
+     */
+    public function the_failures_of_a_test_add_up_to_the_passes_it_failed_in(string $passes, int $threshold, string $class, array $counts): void
+    {
+        $report = (new FlapAggregator($threshold))->aggregate('tests', self::JUNIT, self::passes($passes));
+
+        $this->assertSame($counts[1], array_sum(array_column(self::failures($report), 'count')), $class);
+    }
+
+    /**
+     * G1 of table E. One pass a token:
+     *   P = PDOException "Connection refused", Q = the same message under RuntimeException,
+     *   A / B = one assertion with two different values, C = another assertion,
+     *   N = a failure without type or text, g = passed, s = skipped, ! = junit not written.
+     *
+     * @test
+     * @dataProvider failureGroups
+     * @param list<array{type: string, message: string, count: int}> $expected
+     */
+    public function it_groups_the_failures_of_a_test_across_passes(string $tokens, array $expected): void
+    {
+        $children = [
+            'P' => "<error type=\"PDOException\">T::t\nPDOException: Connection refused\n\n/app/T.php:3</error>",
+            'Q' => "<error type=\"RuntimeException\">T::t\nRuntimeException: Connection refused\n\n/app/T.php:3</error>",
+            'A' => "<failure type=\"Assertion\">T::t\nFailed asserting that 2 is identical to 1.\n\n/app/T.php:5</failure>",
+            'B' => "<failure type=\"Assertion\">T::t\nFailed asserting that 3 is identical to 1.\n\n/app/T.php:5</failure>",
+            'C' => "<failure type=\"Assertion\">T::t\nFailed asserting that null is not null.\n\n/app/T.php:9</failure>",
+            'N' => '<failure/>',
+            'g' => '',
+            's' => '<skipped/>',
+        ];
+        $passes = [];
+        foreach (str_split($tokens) as $token) {
+            $report = $token === '!'
+                ? JunitReport::missing()
+                : self::junit("<testcase classname=\"T\" name=\"t\">{$children[$token]}</testcase>");
+            $passes[] = ['reports' => ['suite' => $report], 'jobs' => ['suite' => FlapReport::JOB_PASSED]];
+        }
+
+        $report = (new FlapAggregator(1))->aggregate('tests', self::JUNIT, $passes);
+
+        $this->assertSame($expected, self::failures($report));
+    }
+
+    /**
+     * @return array<string, array{string, list<array{type: string, message: string, count: int}>}>
+     */
+    public function failureGroups(): array
+    {
+        $pdo = ['type' => 'PDOException', 'message' => 'Connection refused'];
+        $two = ['type' => 'Assertion', 'message' => 'Failed asserting that 2 is identical to 1.'];
+        $three = ['type' => 'Assertion', 'message' => 'Failed asserting that 3 is identical to 1.'];
+        $null = ['type' => 'Assertion', 'message' => 'Failed asserting that null is not null.'];
+
+        return [
+            'never failed'                             => ['gg', []],
+            'the same failure every time'              => ['PPP', [$pdo + ['count' => 3]]],
+            'one failure, values differ: first shown'  => ['AB', [$two + ['count' => 2]]],
+            'the other one first'                      => ['BA', [$three + ['count' => 2]]],
+            'two failures, in order of appearance'     => ['AC', [$two + ['count' => 1], $null + ['count' => 1]]],
+            'the same two, the other way round'        => ['CA', [$null + ['count' => 1], $two + ['count' => 1]]],
+            'the most frequent first'                  => ['ACC', [$null + ['count' => 2], $two + ['count' => 1]]],
+            'most frequent first, not adjacent'        => ['APgP', [$pdo + ['count' => 2], $two + ['count' => 1]]],
+            'same message, another type'               => ['PQ', [$pdo + ['count' => 1], ['type' => 'RuntimeException', 'message' => 'Connection refused', 'count' => 1]]],
+            'no type and no text'                      => ['NN', [['type' => '', 'message' => '', 'count' => 2]]],
+            'nothing beside something'                 => ['NP', [['type' => '', 'message' => '', 'count' => 1], $pdo + ['count' => 1]]],
+            'an unwritten pass adds nothing'           => ['P!P', [$pdo + ['count' => 2]]],
+            'a skipped pass adds nothing'              => ['PsP', [$pdo + ['count' => 2]]],
+        ];
+    }
+
+    /** @test The same test id in two jobs is two rows, each with its own failures. */
+    public function failures_are_kept_apart_by_job(): void
+    {
+        $failing = static function (string $type): JunitReport {
+            return self::junit("<testcase classname=\"T\" name=\"t\"><error type=\"$type\">boom</error></testcase>");
+        };
+        $passes = [
+            [
+                'reports' => ['unit' => $failing('A'), 'feature' => $failing('B')],
+                'jobs'    => ['unit' => FlapReport::JOB_FAILED, 'feature' => FlapReport::JOB_FAILED],
+            ],
+        ];
+
+        $report = (new FlapAggregator(1))->aggregate('tests', ['unit' => 'u.xml', 'feature' => 'f.xml'], $passes);
+
+        $this->assertSame(
+            [
+                'unit'    => [['type' => 'A', 'message' => 'boom', 'count' => 1]],
+                'feature' => [['type' => 'B', 'message' => 'boom', 'count' => 1]],
+            ],
+            array_column($report->getTests(), 'failures', 'job')
+        );
+    }
+
+    /**
+     * @return list<array{type: string, message: string, count: int}>
+     */
+    private static function failures(FlapReport $report, string $test = 'T::t'): array
+    {
+        foreach ($report->getTests() as $row) {
+            if ($row['test'] === $test) {
+                return $row['failures'];
+            }
+        }
+        self::fail("No row for $test");
+    }
+
+    /**
      * @test
      * @dataProvider unreadableReports
      */

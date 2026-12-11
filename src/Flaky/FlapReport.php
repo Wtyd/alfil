@@ -6,12 +6,14 @@ namespace Wtyd\Alfil\Flaky;
 
 /**
  * Result of `flow --repeat`: every test seen in a declared junit file with its
- * outcome counts across the passes and its class, plus the per-job and
- * per-pass facts the classification rests on. Immutable.
+ * outcome counts across the passes, its class and the distinct failures it
+ * gave, plus the per-job and per-pass facts the classification rests on.
+ * Immutable.
  *
  * Classes and exit policy: tests/Unit/Flaky/factors.md, table A.
  *
- * @phpstan-type TestRow array{job: string, test: string, class: string, green: int, nongreen: int, neutral: int, absent: int}
+ * @phpstan-type FailureRow array{type: string, message: string, count: int}
+ * @phpstan-type TestRow array{job: string, test: string, class: string, green: int, nongreen: int, neutral: int, absent: int, failures: list<FailureRow>}
  * @phpstan-type JobRow array{name: string, junit: ?string, passed: int, failed: int, skipped: int, readablePasses: int}
  * @phpstan-type Anomaly array{pass: int, job: string, reason: string}
  * @phpstan-type Collision array{pass: int, job: string, test: string}

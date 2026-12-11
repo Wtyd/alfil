@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="/app/phpunit-pest.xml" tests="13" assertions="7" errors="4" failures="5" skipped="2" time="0.012874">
+    <testsuite name="pest" tests="13" assertions="7" errors="4" failures="5" skipped="2" time="0.012874">
+      <testsuite name="Pest\SamplePestTest" file="pest/SamplePestTest.php" tests="13" assertions="7" errors="4" failures="5" skipped="2" time="0.012874">
+        <testcase name="it passes" file="pest/SamplePestTest.php::it passes" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="1" time="0.003015"/>
+        <testcase name="it fails an expectation" file="pest/SamplePestTest.php::it fails an expectation" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="1" time="0.002489">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">it fails an expectationFailed asserting that 1 is identical to 2.
+at pest/SamplePestTest.php:8</failure>
+        </testcase>
+        <testcase name="it fails with a custom message" file="pest/SamplePestTest.php::it fails with a custom message" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="1" time="0.000579">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">it fails with a custom messagethe discount was not applied
+Failed asserting that false is true.
+at pest/SamplePestTest.php:12</failure>
+        </testcase>
+        <testcase name="it throws a pdo exception" file="pest/SamplePestTest.php::it throws a pdo exception" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="0" time="0.000645">
+          <error type="PDOException">it throws a pdo exceptionPDOException: SQLSTATE[HY000] [2002] Connection refused
+at pest/SamplePestTest.php:16</error>
+        </testcase>
+        <testcase name="it throws with a volatile message" file="pest/SamplePestTest.php::it throws with a volatile message" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="0" time="0.000637">
+          <error type="RuntimeException">it throws with a volatile messageRuntimeException: Timeout after 5.123s reading /tmp/run-6b1bdc4f9c668/cache.json
+at pest/SamplePestTest.php:20</error>
+        </testcase>
+        <testcase name="it has a multiline message" file="pest/SamplePestTest.php::it has a multiline message" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="0" time="0.000602">
+          <error type="LogicException">it has a multiline messageLogicException: first line of the message
+second line
+
+fourth line
+at pest/SamplePestTest.php:24</error>
+        </testcase>
+        <testcase name="it throws with an empty message" file="pest/SamplePestTest.php::it throws with an empty message" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="0" time="0.000600">
+          <error type="RuntimeException">it throws with an empty messageRuntimeException
+at pest/SamplePestTest.php:28</error>
+        </testcase>
+        <testsuite name="it works with datasets" tests="3" assertions="3" errors="0" failures="2" skipped="0" time="0.001991">
+          <testcase name="it works with datasets with data set &quot;dataset &quot;one&quot;&quot;" file="pest/SamplePestTest.php::it works with datasets with data set &quot;dataset &quot;one&quot;&quot;" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="1" time="0.000726"/>
+          <testcase name="it works with datasets with data set &quot;dataset &quot;two&quot;&quot;" file="pest/SamplePestTest.php::it works with datasets with data set &quot;dataset &quot;two&quot;&quot;" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="1" time="0.000643">
+            <failure type="PHPUnit\Framework\ExpectationFailedException">it works with datasets with data set "dataset "two""Failed asserting that 2 is less than 2.
+at pest/SamplePestTest.php:32</failure>
+          </testcase>
+          <testcase name="it works with datasets with data set &quot;(3)&quot;" file="pest/SamplePestTest.php::it works with datasets with data set &quot;(3)&quot;" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="1" time="0.000622">
+            <failure type="PHPUnit\Framework\ExpectationFailedException">it works with datasets with data set "(3)"Failed asserting that 3 is less than 2.
+at pest/SamplePestTest.php:32</failure>
+          </testcase>
+        </testsuite>
+        <testcase name="it is skipped" file="pest/SamplePestTest.php::it is skipped" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="0" time="0.000692">
+          <skipped/>
+        </testcase>
+        <testcase name="it is a todo" file="pest/SamplePestTest.php::it is a todo" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="0" time="0.000359">
+          <skipped/>
+        </testcase>
+        <testcase name="`orders` → it applies the discount" file="pest/SamplePestTest.php::`orders` → it applies the discount" class="Pest\SamplePestTest" classname="Pest.SamplePestTest" assertions="1" time="0.001266">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">`orders` → it applies the discountFailed asserting that two strings are identical.
+at pest/SamplePestTest.php:42</failure>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>
