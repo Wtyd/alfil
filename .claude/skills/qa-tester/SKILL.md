@@ -404,16 +404,16 @@ El proyecto html3 no tiene phpunit ni psalm instalados. Verificar que el comport
 
 | Test | Comando | Resultado esperado |
 |---|---|---|
-| Instalar hooks | `hook --config=githooks-v3.php` | Crea `.githooks/` + configura `core.hooksPath` |
+| Instalar hooks | `hook --config=githooks-v3.php` | Crea `.alfil/hooks/` + configura `core.hooksPath` (desde 4.1; sigue en `.githooks/` si ya había hooks instalados allí, con aviso de deprecación) |
 | Estado tras instalar | `status --config=githooks-v3.php` | Shows synced |
-| Limpiar hooks | `hook:clean` | Borra `.githooks/` + desactiva `core.hooksPath` |
+| Limpiar hooks | `hook:clean` | Borra los scripts de `.alfil/hooks/` y de `.githooks/` + desactiva `core.hooksPath` |
 | Estado tras limpiar | `status --config=githooks-v3.php` | Shows missing |
 | hook:run sin hooks | `hook:run pre-commit` (config sin sección hooks) | Warning "No hooks section" |
 | hook:run evento inexistente | `hook:run inventado` | Warning "No flows or jobs configured" |
 | Commit real con hook OK | Instalar hook, stage CleanFile.php, commit | Hook dispara, pasa, commit se crea |
 | Commit real con hook KO | Instalar hook, stage SyntaxError.php, commit | Hook dispara, falla, commit bloqueado |
 
-**Teardown hooks**: `git config --unset core.hooksPath; rm -rf .githooks/`
+**Teardown hooks**: `git config --unset core.hooksPath; rm -rf .githooks/ .alfil/hooks/`
 
 ### 11. Ejecución condicional (solo hooks)
 
@@ -465,7 +465,7 @@ cd /var/www/html3
 
 # 1. Deshacer hooks de git
 git config --unset core.hooksPath 2>/dev/null
-rm -rf .githooks/ 2>/dev/null
+rm -rf .githooks/ .alfil/hooks/ 2>/dev/null
 
 # 2. Limpiar staged + working tree (por si algún test dejó restos)
 git restore --staged . 2>/dev/null

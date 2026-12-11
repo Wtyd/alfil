@@ -32,7 +32,7 @@ class MyFeatureReleaseTest extends ReleaseTestCase
 - silencia la salida del test; lo que imprime el binario se lee con `$this->getActualOutput()`.
 
 En `tearDown()` borra `testsDir/`, elimina `alfil.php` / `githooks.php` de la raíz, y restaura
-los hooks del propio proyecto (`core.hooksPath`, scripts de `.githooks/`) y su `.gitignore`,
+los hooks del propio proyecto (`core.hooksPath`, scripts de `.alfil/hooks/`) y su `.gitignore`,
 porque los tests de `hook`, `hook:clean` y `conf:init` operan sobre el repo real.
 
 No tiene helpers de aserción propios: se asevera sobre el exit code, la salida y los ficheros
@@ -129,7 +129,7 @@ Usar `true`, no `/bin/true`: en macOS `/bin/true` no existe y la suite corre tam
 
 ## Aislamiento: el binario escribe relativo al CWD
 
-El CWD de un release test es la raíz del proyecto. Un `flow` sin más deja `.githooks/history/`
+El CWD de un release test es la raíz del proyecto. Un `flow` con historial deja `.alfil/history/`
 en el repo real, y los comandos de hooks tocan `core.hooksPath`.
 
 - Para cualquier test que haga `git add`, commits o dependa del estado del working tree: usar

@@ -289,6 +289,30 @@ class AlfilDirectoryReleaseTest extends ReleaseTestCase
         $this->assertStringContainsString("Deprecated: '.githooks' is renamed to '.alfil/hooks'. Will be removed in v5.0.", $stderr);
     }
 
+    /**
+     * @test
+     * `.githooks/history/` holds the run history a version before 4.1 wrote.
+     * It was reported as one more hook: orphan, and executable. Neither the
+     * JSON payload nor the table of the text report has a row for it.
+     */
+    public function the_run_history_beside_the_hooks_of_before_is_not_reported_as_a_hook(): void
+    {
+        $this->config('alfil.php');
+        mkdir('.githooks/history', 0755, true);
+        file_put_contents('.githooks/history/20260101-100000-qa.json', '{}');
+        file_put_contents('.githooks/pre-commit', "#!/bin/sh\nexit 0\n");
+        chmod('.githooks/pre-commit', 0755);
+
+        $payload = $this->payload('status --format=json');
+        [$exitCode, $text] = $this->alfil('status');
+
+        $this->assertSame('.githooks', $payload['hooksPath']['directory']);
+        $this->assertSame(['pre-commit'], array_column($payload['events'], 'event'));
+        $this->assertSame(0, $exitCode);
+        $this->assertStringContainsString('| pre-commit', $text);
+        $this->assertStringNotContainsString('history', $text);
+    }
+
     /** @test A `.githooks` that only holds the run history is not an installation. */
     public function a_githooks_directory_with_only_the_history_does_not_keep_the_hooks_there(): void
     {

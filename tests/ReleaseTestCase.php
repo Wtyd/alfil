@@ -70,10 +70,11 @@ class ReleaseTestCase extends TestCase
     /**
      * These tests drive the real binary from the repository root, so the hook
      * commands operate on the repository's own wiring: `hook` writes into
-     * `.githooks/` and sets `core.hooksPath`, `hook:clean` deletes and unsets
-     * both. Left alone, a release run strips the project of the pre-commit hook
-     * that gates every commit with the QA flow — silently, since git simply
-     * stops having a hook to call.
+     * `.alfil/hooks/` and sets `core.hooksPath`, `hook:clean` deletes and
+     * unsets both. Left alone, a release run strips the project of the
+     * pre-commit hook that gates every commit with the QA flow — silently,
+     * since git simply stops having a hook to call. `.githooks/` is looked at
+     * too: a checkout whose hooks have not been moved yet keeps them there.
      *
      * Captured once per process: the project's wiring does not change between
      * tests, only what the tests do to it.
@@ -85,7 +86,7 @@ class ReleaseTestCase extends TestCase
         }
 
         $scripts = [];
-        foreach (glob('.githooks/*') ?: [] as $file) {
+        foreach (array_merge(glob('.alfil/hooks/*') ?: [], glob('.githooks/*') ?: []) as $file) {
             if (is_file($file)) {
                 $scripts[$file] = (string) file_get_contents($file);
             }

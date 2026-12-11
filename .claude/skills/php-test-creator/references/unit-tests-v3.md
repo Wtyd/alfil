@@ -206,8 +206,8 @@ class HookInstallerTest extends UnitTestCase
 
         $installer->install($events);
 
-        $this->assertFileExists($this->tempDir . '/.githooks/pre-commit');
-        $this->assertFileExists($this->tempDir . '/.githooks/pre-push');
+        $this->assertFileExists($this->tempDir . '/.alfil/hooks/pre-commit');
+        $this->assertFileExists($this->tempDir . '/.alfil/hooks/pre-push');
     }
 }
 ```

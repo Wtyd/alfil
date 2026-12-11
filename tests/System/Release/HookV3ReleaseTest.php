@@ -30,9 +30,9 @@ class HookV3ReleaseTest extends ReleaseTestCase
     protected function tearDown(): void
     {
         shell_exec('git config --unset core.hooksPath 2>/dev/null');
-        if (is_dir('.githooks')) {
-            array_map('unlink', glob('.githooks/*') ?: []);
-            @rmdir('.githooks');
+        if (is_dir('.alfil/hooks')) {
+            array_map('unlink', glob('.alfil/hooks/*') ?: []);
+            @rmdir('.alfil/hooks');
         }
 
         parent::tearDown();
@@ -45,10 +45,10 @@ class HookV3ReleaseTest extends ReleaseTestCase
 
         $this->assertEquals(0, $exitCode);
         $this->assertStringContainsString('installed', $this->getActualOutput());
-        $this->assertDirectoryExists('.githooks');
-        $this->assertFileExists('.githooks/pre-commit');
+        $this->assertDirectoryExists('.alfil/hooks');
+        $this->assertFileExists('.alfil/hooks/pre-commit');
         // 4.0: the generated script drives the alfil binary (default hooks.command).
-        $script = (string) file_get_contents('.githooks/pre-commit');
+        $script = (string) file_get_contents('.alfil/hooks/pre-commit');
         $this->assertStringContainsString('php vendor/bin/alfil hook:run', $script);
         $this->assertStringNotContainsString('vendor/bin/githooks', $script);
     }
@@ -59,7 +59,7 @@ class HookV3ReleaseTest extends ReleaseTestCase
      * An explicit --config that does not exist installs nothing and exits 1.
      * The 3.x binaries fell back to the minimal install and reported the hook
      * created. The binary runs against the repository's own wiring, where
-     * `.githooks/` legitimately exists, so "installs nothing" is asserted as
+     * `.alfil/hooks/` legitimately exists, so "installs nothing" is asserted as
      * "no hook script is written or changed", not as the directory being absent.
      */
     public function it_refuses_to_install_from_a_missing_configuration_file()
@@ -84,7 +84,7 @@ class HookV3ReleaseTest extends ReleaseTestCase
     private static function hookScripts(): array
     {
         $scripts = [];
-        foreach (['.githooks/pre-commit', '.git/hooks/pre-commit'] as $file) {
+        foreach (['.alfil/hooks/pre-commit', '.githooks/pre-commit', '.git/hooks/pre-commit'] as $file) {
             $scripts[$file] = is_file($file) ? (string) file_get_contents($file) : null;
         }
         return $scripts;
@@ -144,7 +144,7 @@ class HookV3ReleaseTest extends ReleaseTestCase
         passthru("$this->alfil hook:clean 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
-        $this->assertDirectoryDoesNotExist('.githooks');
+        $this->assertDirectoryDoesNotExist('.alfil/hooks');
     }
 
     /** @test */
@@ -361,7 +361,7 @@ class HookV3ReleaseTest extends ReleaseTestCase
         $this->assertEquals(0, $exitCode);
         $this->assertStringContainsString(
             " hook:run --config='$this->configPath' \"$(basename \"$0\")\" \"$@\"",
-            (string) file_get_contents('.githooks/pre-commit')
+            (string) file_get_contents('.alfil/hooks/pre-commit')
         );
     }
 
@@ -390,7 +390,7 @@ class HookV3ReleaseTest extends ReleaseTestCase
             passthru("$this->alfil hook --config=$outside/githooks.php 2>&1", $installExit);
             $this->assertEquals(0, $installExit);
             $this->assertStringContainsString('is outside the repository', $this->getActualOutput());
-            $hook = (string) realpath('.githooks/pre-push');
+            $hook = (string) realpath('.alfil/hooks/pre-push');
 
             passthru("cd $outside && sh $hook 2>&1", $hookExit);
 

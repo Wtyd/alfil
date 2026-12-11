@@ -29,8 +29,10 @@ class CleanHookTest extends ReleaseTestCase
      *
      * With a run history in `.githooks/history/`, hook:clean aborted on the
      * directory (unlink) and removed nothing. It removes the hooks and leaves
-     * the history alone. The binary works on the repository's own `.githooks/`;
-     * ReleaseTestCase puts its scripts and core.hooksPath back afterwards.
+     * the history alone. This repository keeps its hooks in `.alfil/hooks/`,
+     * so the `.githooks/` of a project of before 4.1 is made here and taken
+     * away again; hook:clean works on both directories, and ReleaseTestCase
+     * puts the repository's own scripts and core.hooksPath back afterwards.
      */
     function it_removes_the_hooks_and_keeps_the_run_history()
     {
@@ -54,6 +56,7 @@ class CleanHookTest extends ReleaseTestCase
             @unlink('.githooks/history/release-test-run.json');
             if (!$hadHistory) {
                 @rmdir('.githooks/history');
+                @rmdir('.githooks');
             }
         }
     }
@@ -77,7 +80,7 @@ class CleanHookTest extends ReleaseTestCase
      */
     function it_keeps_what_is_not_a_hook_and_the_directory_with_it(string $entry, bool $isDirectory)
     {
-        $path = ".githooks/$entry";
+        $path = ".alfil/hooks/$entry";
         if (file_exists($path)) {
             $this->markTestSkipped("This repository already has something at $path.");
         }
@@ -88,10 +91,10 @@ class CleanHookTest extends ReleaseTestCase
 
             $this->assertSame(0, $exitCode, $this->getActualOutput());
             $this->assertStringContainsString(
-                'Hooks removed and core.hooksPath unset. .githooks/ kept: it holds other files',
+                'Hooks removed and core.hooksPath unset. .alfil/hooks/ kept: it holds other files',
                 $this->getActualOutput()
             );
-            $this->assertFileDoesNotExist('.githooks/pre-commit');
+            $this->assertFileDoesNotExist('.alfil/hooks/pre-commit');
             $this->assertSame([$isDirectory, !$isDirectory], [is_dir($path), is_file($path)]);
             $this->assertSame('', trim((string) shell_exec('git config core.hooksPath 2>/dev/null')));
         } finally {
@@ -115,16 +118,16 @@ class CleanHookTest extends ReleaseTestCase
      */
     function it_removes_the_directory_when_only_hook_scripts_were_in_it()
     {
-        foreach (array_diff(scandir('.githooks') ?: [], ['.', '..']) as $entry) {
-            if (!is_file(".githooks/$entry") || $entry[0] === '.') {
-                $this->markTestSkipped("This repository keeps '$entry' in .githooks/, which hook:clean leaves alone.");
+        foreach (array_diff(scandir('.alfil/hooks') ?: [], ['.', '..']) as $entry) {
+            if (!is_file(".alfil/hooks/$entry") || $entry[0] === '.') {
+                $this->markTestSkipped("This repository keeps '$entry' in .alfil/hooks/, which hook:clean leaves alone.");
             }
         }
 
         passthru("$this->alfil hook:clean 2>&1", $exitCode);
 
         $this->assertSame(0, $exitCode, $this->getActualOutput());
-        $this->assertStringContainsString('Hooks directory .githooks/ removed and core.hooksPath unset', $this->getActualOutput());
-        $this->assertDirectoryDoesNotExist('.githooks');
+        $this->assertStringContainsString('Hooks directory .alfil/hooks/ removed and core.hooksPath unset', $this->getActualOutput());
+        $this->assertDirectoryDoesNotExist('.alfil/hooks');
     }
 }

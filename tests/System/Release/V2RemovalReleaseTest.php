@@ -139,7 +139,7 @@ class V2RemovalReleaseTest extends ReleaseTestCase
      * @test
      *
      * Row 17 (the BUG-36 family): a rejected configuration installs nothing.
-     * The binary runs against this repository's own wiring, where `.githooks/`
+     * The binary runs against this repository's own wiring, where `.alfil/hooks/`
      * legitimately exists, so "nothing" is a snapshot of the scripts and of
      * `core.hooksPath` before and after.
      */
@@ -147,7 +147,7 @@ class V2RemovalReleaseTest extends ReleaseTestCase
     {
         $snapshot = static function (): array {
             $state = ['core.hooksPath' => trim((string) shell_exec('git config core.hooksPath 2>/dev/null'))];
-            foreach (['.githooks/pre-commit', '.git/hooks/pre-commit'] as $script) {
+            foreach (['.alfil/hooks/pre-commit', '.githooks/pre-commit', '.git/hooks/pre-commit'] as $script) {
                 $state[$script] = is_file($script) ? (string) file_get_contents($script) : null;
             }
             return $state;

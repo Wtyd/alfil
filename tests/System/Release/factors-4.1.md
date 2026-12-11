@@ -3,30 +3,32 @@
 The unit and system suites own the decision tables (`tests/Unit/Hooks/factors-githooks-entries.md`,
 `tests/Unit/Flaky/factors.md` tables D and E). They run against the source. This table is the part of
 them a user can reach from the command line, run against the binary that is shipped: every row fails
-against the 4.1 release candidate built before these changes, except the one marked *unchanged*.
+against the 4.1 release candidate built before these changes.
 
 ```
 INVARIANTE(S):
-  I1. Only a regular file of `.githooks/` is a hook: `status` reports nothing else and `hook:clean`
-      removes nothing else. `hook:clean` always ends with core.hooksPath unset.
+  I1. Only a regular file of the hooks directory is a hook: `status` reports nothing else and
+      `hook:clean` removes nothing else. `hook:clean` always ends with core.hooksPath unset.
   I2. `--keep-junit` changes neither the flap report nor the exit code, and a directory it cannot
       use stops the command before the first pass.
   I3. The failures of a test add up to the passes it failed in, whatever tool wrote the junit file.
 ```
 
-## `status` and `hook:clean` — what is in `.githooks/`
+## `status` and `hook:clean` — what is in the hooks directory
 
-The binary runs against the repository's own `.githooks/`; `ReleaseTestCase` puts its scripts and
-`core.hooksPath` back after every test.
+The binary runs against the repository's own hooks directory, `.alfil/hooks/` since the repository
+moved its hooks there; `ReleaseTestCase` puts its scripts and `core.hooksPath` back after every test.
+The run history only ever sat beside the hooks in the `.githooks/` of before 4.1, so those rows make
+that directory themselves: one in a throwaway repository, the other in this tree, where it is a
+leftover that `hook:clean` also goes through.
 
-| in `.githooks/` | command | result | test |
+| in the hooks directory | command | result | test |
 |---|---|---|---|
-| `history/` | `status --format=json` | not an event | `StatusReleaseTest::it_does_not_report_the_run_history_directory_as_a_hook` |
-| `history/` | `status` | no row in the table | `StatusReleaseTest::the_text_report_has_no_row_for_the_run_history_directory` |
-| a directory named after a configured event, a script that is not configured | `status --format=json` | the event is `missing`, not executable; the script is `orphan` | `StatusReleaseTest::a_directory_named_after_a_configured_event_leaves_it_missing` |
-| scripts and `history/` with a run | `hook:clean` | exit 0, scripts removed, the run intact, `core.hooksPath` unset | `CleanHookTest::it_removes_the_hooks_and_keeps_the_run_history` |
-| scripts and an empty directory · a dotfile | `hook:clean` | exit 0, scripts removed, the entry and `.githooks/` kept, message says so | `CleanHookTest::it_keeps_what_is_not_a_hook_and_the_directory_with_it` |
-| scripts only (*unchanged*) | `hook:clean` | `.githooks/` removed | `CleanHookTest::it_removes_the_directory_when_only_hook_scripts_were_in_it` |
+| `.githooks/`: a script and `history/` | `status`, text and JSON | `history` is not an event and has no row | `AlfilDirectoryReleaseTest::the_run_history_beside_the_hooks_of_before_is_not_reported_as_a_hook` |
+| `.alfil/hooks/`: a directory named after a configured event, a script that is not configured | `status --format=json` | the event is `missing`, not executable; the script is `orphan` | `StatusReleaseTest::a_directory_named_after_a_configured_event_leaves_it_missing` |
+| `.githooks/`: a script and `history/` with a run | `hook:clean` | exit 0, scripts removed, the run intact, `core.hooksPath` unset | `CleanHookTest::it_removes_the_hooks_and_keeps_the_run_history` |
+| `.alfil/hooks/`: scripts and an empty directory · a dotfile | `hook:clean` | exit 0, scripts removed, the entry and `.alfil/hooks/` kept, message says so | `CleanHookTest::it_keeps_what_is_not_a_hook_and_the_directory_with_it` |
+| `.alfil/hooks/`: scripts only | `hook:clean` | `.alfil/hooks/` removed | `CleanHookTest::it_removes_the_directory_when_only_hook_scripts_were_in_it` |
 
 ## `flow --repeat --keep-junit=DIR`
 
@@ -86,6 +88,6 @@ INVARIANTE(S):
 | hooks | scripts in both | `.alfil/hooks` used, the leftover reported and kept; `hook:clean` empties both and unsets `core.hooksPath` | `hooks_left_in_githooks_are_reported_and_hook_clean_removes_both` |
 
 The release tests that run against this repository's own tree (`StatusReleaseTest`, `CleanHookTest`,
-`HookV3ReleaseTest`) cover the legacy directory as a side effect: the repository keeps its hooks in
-`.githooks`.
+`HookV3ReleaseTest`) cover `.alfil/hooks`, where the repository keeps its hooks. `.githooks` is
+covered by the rows above, which make it in the throwaway repository.
 

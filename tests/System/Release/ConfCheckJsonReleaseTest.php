@@ -221,11 +221,6 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
 
         $this->assertSame(0, $exitCode, implode("\n", $stdout));
         $this->assertIsArray($decoded);
-        // The binary runs in this repository, whose own hooks are still in
-        // .githooks: since 4.1 that is one more warning, a deprecation.
-        $warnings = array_values(array_filter($decoded['warnings'], static function (string $warning): bool {
-            return strpos($warning, 'Deprecated:') !== 0;
-        }));
-        $this->assertSame([[], ["Job 'noop': unknown key '$key' for type 'custom'."]], [$decoded['errors'], $warnings]);
+        $this->assertSame([[], ["Job 'noop': unknown key '$key' for type 'custom'."]], [$decoded['errors'], $decoded['warnings']]);
     }
 }
