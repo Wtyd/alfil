@@ -53,3 +53,39 @@ real ones are the fixtures of `tests/Unit/Flaky/fixtures/`.
 | a message of 200, 201 characters; of 2 and 4 bytes a character | cut at 200 characters, ellipsis included | `a_long_message_is_cut_at_two_hundred_characters` |
 | a `message` attribute · an indented text · CDATA · an empty element · `error` before `failure` | the attribute · the first line · the text as it is · an empty reason · the first element | `the_phar_reads_junit_files_other_tools_write` |
 | Pest and a job with a failure that says nothing | the lines under each test, the class without its namespace, `(no message)` | `the_text_report_lists_each_failure_under_its_test` |
+
+## The `.alfil/` directory
+
+`AlfilDirectoryReleaseTest` runs the binary in a throwaway git repository: the hooks are installed
+for real and a commit has to fire them. The decision tables are in
+`tests/Unit/Configuration/factors.md`, `tests/Unit/Hooks/factors-githooks-entries.md` («4.1 · two
+locations») and `tests/Unit/History/factors.md`; every row below fails against the release candidate
+built before the directory existed, except the one marked *unchanged*.
+
+```
+INVARIANTE(S):
+  I4. A project of before 4.1 needs to move nothing: its configuration is read, its hooks fire
+      and its history is charted exactly as they were.
+  I5. The new location wins wherever both exist, and what that leaves unread or unused is said.
+  I6. No command moves or deletes anything by itself; moving the hooks is `hook:clean` + `hook`.
+```
+
+| Part | Found in the project | Result | test |
+|---|---|---|---|
+| configuration | `.alfil/alfil.php` and `alfil.php` | the first is read by `conf:check` and by a run; the other is named as ignored | `the_configuration_of_the_alfil_directory_is_read_first` |
+| configuration | only `alfil.php` (*unchanged*) | read, no warning, no deprecation | `a_project_without_the_directory_reads_its_configuration_as_before` |
+| configuration | `.alfil/alfil.php`, `alfil.local.php` in the root | the override is reported as not applied | `an_override_left_behind_in_the_root_is_reported` |
+| configuration | none; `conf:init -n` | `.alfil/alfil.php` created and read; no `.gitignore` written | `conf_init_creates_the_configuration_in_the_alfil_directory` |
+| history | none; a run with `--save-history` | written to `.alfil/history`; `git status` lists the configuration and nothing of the history | `the_run_history_is_written_to_the_alfil_directory_and_git_does_not_see_it` |
+| history | two runs in `.githooks/history` | `profile:list` shows them with the new one; a window of three, at the fourth run, drops the oldest from the old directory | `a_history_recorded_before_is_read_and_rotated_with_the_new_one` |
+| hooks | none | `.alfil/hooks`, `core.hooksPath` set to it, a commit fires the hook | `a_new_project_gets_its_hooks_in_the_alfil_directory` |
+| hooks | `.githooks/pre-commit` | rewritten in place, the commit fires it, no `.alfil`; `hook`, `status` (text and JSON) and `conf:check` (JSON and stderr) report the deprecation | `hooks_installed_before_keep_working_in_githooks_and_are_reported_as_deprecated` |
+| hooks | `.githooks` with only `history/` | not an installation: `.alfil/hooks` | `a_githooks_directory_with_only_the_history_does_not_keep_the_hooks_there` |
+| hooks | `.githooks/pre-commit` and `history/`; `hook:clean`, then `hook` | hooks in `.alfil/hooks`, the commit fires them, no deprecation left, the history where it was | `hook_clean_and_then_hook_move_the_hooks_to_the_alfil_directory` |
+| hooks | `.alfil/hooks`, `core.hooksPath` still `.githooks` | `status` says to run `alfil hook`; `hook` fixes it | `a_clone_still_pointing_at_githooks_is_told_to_run_hook` |
+| hooks | scripts in both | `.alfil/hooks` used, the leftover reported and kept; `hook:clean` empties both and unsets `core.hooksPath` | `hooks_left_in_githooks_are_reported_and_hook_clean_removes_both` |
+
+The release tests that run against this repository's own tree (`StatusReleaseTest`, `CleanHookTest`,
+`HookV3ReleaseTest`) cover the legacy directory as a side effect: the repository keeps its hooks in
+`.githooks`.
+
