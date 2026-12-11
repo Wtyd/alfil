@@ -22,6 +22,9 @@ class ConfigurationParser
     /** Pre-4.0 name: still looked up, with a deprecation, until 5.0. */
     public const LEGACY_FILE_NAME = 'githooks.php';
 
+    /** Since 4.1: the directory of the project that holds what Alfil reads and writes. */
+    public const DIRECTORY = '.alfil';
+
     private string $rootPath;
 
     private JobRegistry $jobRegistry;
@@ -564,35 +567,22 @@ class ConfigurationParser
      */
     protected function findConfigurationFile(): string
     {
-        // The new name wins over the location: qa/alfil.php beats githooks.php.
-        $candidates = [];
+        // .alfil/alfil.php first (4.1); then the new name wins over the
+        // location: qa/alfil.php beats githooks.php.
+        $inDirectory = self::DIRECTORY . '/' . self::FILE_NAME;
+        $candidates = [$inDirectory];
         foreach ([self::FILE_NAME, self::LEGACY_FILE_NAME] as $name) {
             foreach (['', 'qa/'] as $dir) {
                 $candidates[] = "$dir$name";
             }
         }
         $existing = array_values(array_filter($candidates, function (string $relative): bool {
-            return file_exists("$this->rootPath/$relative");
+            return is_file("$this->rootPath/$relative");
         }));
 
         if (!empty($existing)) {
-            $chosen = $existing[0];
-            if (basename($chosen) === self::LEGACY_FILE_NAME) {
-                $this->lookupDeprecation = new Deprecation(
-                    '',
-                    self::LEGACY_FILE_NAME,
-                    self::FILE_NAME,
-                    '5.0',
-                    Deprecation::KIND_CONFIG_FILE_RENAME
-                );
-            }
-            foreach (array_slice($existing, 1) as $ignored) {
-                if (basename($ignored) === self::LEGACY_FILE_NAME) {
-                    $this->lookupWarnings[] = "'$ignored' is ignored: '$chosen' takes precedence. "
-                        . "Remove it or merge it into '$chosen'.";
-                }
-            }
-            return "$this->rootPath/$chosen";
+            $this->noteLookup($existing[0], array_slice($existing, 1), $inDirectory);
+            return "$this->rootPath/{$existing[0]}";
         }
 
         // A YAML file is no longer looked up, but one left behind by 3.x gets
@@ -604,6 +594,54 @@ class ConfigurationParser
         }
 
         throw new ConfigurationFileNotFoundException();
+    }
+
+    /**
+     * What the lookup has to say about its choice: the deprecation of the
+     * pre-4.0 name, and every file it leaves unread.
+     *
+     * @param string[] $ignored the other candidates that exist, in lookup order
+     */
+    private function noteLookup(string $chosen, array $ignored, string $inDirectory): void
+    {
+        if (basename($chosen) === self::LEGACY_FILE_NAME) {
+            $this->lookupDeprecation = new Deprecation(
+                '',
+                self::LEGACY_FILE_NAME,
+                self::FILE_NAME,
+                '5.0',
+                Deprecation::KIND_CONFIG_FILE_RENAME
+            );
+        }
+        // alfil.php next to qa/alfil.php never said a word; a file that stops
+        // being read because .alfil/ appeared does.
+        foreach ($ignored as $file) {
+            if ($chosen === $inDirectory || basename($file) === self::LEGACY_FILE_NAME) {
+                $this->lookupWarnings[] = "'$file' is ignored: '$chosen' takes precedence. "
+                    . "Remove it or merge it into '$chosen'.";
+            }
+        }
+        if ($chosen === $inDirectory) {
+            $this->warnAboutOverridesLeftBehind($chosen);
+        }
+    }
+
+    /**
+     * The override is read next to the main file. One that stayed in the root
+     * or in qa/ when the configuration moved to .alfil/ is no longer applied,
+     * and nothing else would say so.
+     */
+    private function warnAboutOverridesLeftBehind(string $chosen): void
+    {
+        $expected = self::DIRECTORY . '/' . substr(self::FILE_NAME, 0, -4) . '.local.php';
+        foreach ([self::FILE_NAME, self::LEGACY_FILE_NAME] as $name) {
+            foreach (['', 'qa/'] as $dir) {
+                $local = $dir . substr($name, 0, -4) . '.local.php';
+                if (is_file("$this->rootPath/$local")) {
+                    $this->lookupWarnings[] = "'$local' is ignored: '$chosen' takes precedence. Move it to '$expected'.";
+                }
+            }
+        }
     }
 
     /**

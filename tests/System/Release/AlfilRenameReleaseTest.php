@@ -108,7 +108,8 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
 
         $this->assertSame(1, $exitCode, $stdout);
         $this->assertSame([false, [
-            'Configuration file not found. Expected alfil.php in the project root or in qa/ (or pass --config=PATH).',
+            'Configuration file not found. Expected alfil.php in .alfil/, in the project root or in qa/ '
+                . '(or pass --config=PATH).',
         ]
         ], [$payload['valid'], $payload['errors']]);
     }

@@ -20,10 +20,19 @@ class ConfigurationParserTest extends UnitTestCase
 
     protected function tearDown(): void
     {
-        array_map('unlink', glob($this->fixturesPath . '/qa/*') ?: []);
-        @rmdir($this->fixturesPath . '/qa');
-        array_map('unlink', glob($this->fixturesPath . '/*') ?: []);
-        @rmdir($this->fixturesPath);
+        $this->removeTree($this->fixturesPath);
+    }
+
+    private function removeTree(string $path): void
+    {
+        if (is_dir($path) && !is_link($path)) {
+            foreach (array_diff(scandir($path) ?: [], ['.', '..']) as $entry) {
+                $this->removeTree("$path/$entry");
+            }
+            rmdir($path);
+            return;
+        }
+        @unlink($path);
     }
 
     /** @test */
@@ -33,10 +42,22 @@ class ConfigurationParserTest extends UnitTestCase
 
         $this->expectException(\Wtyd\Alfil\Configuration\Exception\ConfigurationFileNotFoundException::class);
         $this->expectExceptionMessage(
-            'Configuration file not found. Expected alfil.php in the project root or in qa/ (or pass --config=PATH).'
+            'Configuration file not found. Expected alfil.php in .alfil/, in the project root or in qa/ '
+            . '(or pass --config=PATH).'
         );
 
         $parser->parse();
+    }
+
+    /** @test `.alfil/` is the new directory: only the new file name is looked up in it. */
+    public function it_does_not_look_up_the_legacy_name_inside_the_alfil_directory()
+    {
+        mkdir($this->fixturesPath . '/.alfil');
+        file_put_contents($this->fixturesPath . '/.alfil/githooks.php', "<?php return ['jobs' => []];");
+
+        $this->expectException(\Wtyd\Alfil\Configuration\Exception\ConfigurationFileNotFoundException::class);
+
+        (new ConfigurationParser($this->fixturesPath))->parse();
     }
 
     /**
@@ -189,6 +210,12 @@ class ConfigurationParserTest extends UnitTestCase
     ): void {
         @mkdir($this->fixturesPath . '/qa');
         foreach ($files as $relative => $content) {
+            // A key ending in a slash is a directory; any other, a file under its parents.
+            if (substr($relative, -1) === '/') {
+                mkdir("$this->fixturesPath/$relative", 0755, true);
+                continue;
+            }
+            @mkdir(dirname("$this->fixturesPath/$relative"), 0755, true);
             file_put_contents("$this->fixturesPath/$relative", $content);
         }
 
@@ -261,6 +288,68 @@ class ConfigurationParserTest extends UnitTestCase
             ],
             '12b explicit --config wins over a default-named file' => [
                 ['alfil.php' => $v3, 'custom.php' => $v3], 'custom.php', 'custom.php', false, [], null,
+            ],
+
+            // 4.1: .alfil/alfil.php comes first. Whatever it leaves unread is named.
+            '20 only .alfil/alfil.php' => [['.alfil/alfil.php' => $v3], '', '.alfil/alfil.php', false, [], null],
+            '21 .alfil/ wins over the root' => [
+                ['.alfil/alfil.php' => $v3, 'alfil.php' => $v3], '', '.alfil/alfil.php', false,
+                ["'alfil.php' is ignored: '.alfil/alfil.php' takes precedence. Remove it or merge it into '.alfil/alfil.php'."], null,
+            ],
+            '22 .alfil/ wins over qa/' => [
+                ['.alfil/alfil.php' => $v3, 'qa/alfil.php' => $v3], '', '.alfil/alfil.php', false,
+                ["'qa/alfil.php' is ignored: '.alfil/alfil.php' takes precedence."], null,
+            ],
+            '23 .alfil/ wins over the legacy name, without its deprecation' => [
+                ['.alfil/alfil.php' => $v3, 'qa/githooks.php' => $v3], '', '.alfil/alfil.php', false,
+                ["'qa/githooks.php' is ignored: '.alfil/alfil.php' takes precedence."], null,
+            ],
+            '24 .alfil/ wins over every other location, each one named in lookup order' => [
+                ['.alfil/alfil.php' => $v3, 'qa/githooks.php' => $v3, 'githooks.php' => $v3, 'qa/alfil.php' => $v3, 'alfil.php' => $v3],
+                '', '.alfil/alfil.php', false,
+                [
+                    "'alfil.php' is ignored: '.alfil/alfil.php'",
+                    "'qa/alfil.php' is ignored: '.alfil/alfil.php'",
+                    "'githooks.php' is ignored: '.alfil/alfil.php'",
+                    "'qa/githooks.php' is ignored: '.alfil/alfil.php'",
+                ],
+                null,
+            ],
+            '25 .alfil/alfil.php + .alfil/alfil.local.php: merged' => [
+                ['.alfil/alfil.php' => $v3, '.alfil/alfil.local.php' => $local], '', '.alfil/alfil.php', false, [],
+                '.alfil/alfil.local.php',
+            ],
+            '26 the override left behind in the root' => [
+                ['.alfil/alfil.php' => $v3, 'alfil.local.php' => $local], '', '.alfil/alfil.php', false,
+                ["'alfil.local.php' is ignored: '.alfil/alfil.php' takes precedence. Move it to '.alfil/alfil.local.php'."], null,
+            ],
+            '27 the override left behind in qa/, under its legacy name' => [
+                ['.alfil/alfil.php' => $v3, 'qa/githooks.local.php' => $local], '', '.alfil/alfil.php', false,
+                ["'qa/githooks.local.php' is ignored: '.alfil/alfil.php' takes precedence. Move it to '.alfil/alfil.local.php'."], null,
+            ],
+            '28 an override in .alfil/ and another left behind: one merged, the other named' => [
+                ['.alfil/alfil.php' => $v3, '.alfil/alfil.local.php' => $local, 'alfil.local.php' => $local], '',
+                '.alfil/alfil.php', false,
+                ["'alfil.local.php' is ignored: '.alfil/alfil.php' takes precedence."], '.alfil/alfil.local.php',
+            ],
+            '29 .alfil is a regular file: not a location' => [
+                ['.alfil' => 'not a directory', 'alfil.php' => $v3], '', 'alfil.php', false, [], null,
+            ],
+            '30 .alfil/alfil.php is a directory: not a configuration file' => [
+                ['.alfil/alfil.php/' => '', 'qa/alfil.php' => $v3], '', 'qa/alfil.php', false, [], null,
+            ],
+            '31 an empty .alfil/ changes nothing: the root and qa/ as before, no notice' => [
+                ['.alfil/' => '', 'alfil.php' => $v3, 'qa/alfil.php' => $v3], '', 'alfil.php', false, [], null,
+            ],
+            '32 an override in .alfil/ does not pair with the file of the root' => [
+                ['.alfil/alfil.local.php' => $local, 'alfil.php' => $v3], '', 'alfil.php', false, [], null,
+            ],
+            '33 explicit --config=.alfil/alfil.php: the choice of the user, nothing reported' => [
+                ['.alfil/alfil.php' => $v3, 'alfil.php' => $v3, 'alfil.local.php' => $local], '.alfil/alfil.php',
+                '.alfil/alfil.php', false, [], null,
+            ],
+            '34 explicit --config of the root while .alfil/alfil.php exists' => [
+                ['.alfil/alfil.php' => $v3, 'alfil.php' => $v3], 'alfil.php', 'alfil.php', false, [], null,
             ],
         ];
     }

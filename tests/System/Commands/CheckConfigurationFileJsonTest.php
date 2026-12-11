@@ -64,6 +64,27 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
         ], $payload['deprecations']);
     }
 
+    /**
+     * @test
+     * 4.1: `.alfil/alfil.php` is read before the file of the root, and the
+     * file it leaves unread is named among the warnings.
+     */
+    public function it_reads_the_configuration_of_the_alfil_directory_first()
+    {
+        $this->configurationFileBuilder->enableV3Mode()->setName('alfil.php')->buildInFileSystem();
+        mkdir($this->path . '/.alfil');
+        copy($this->path . '/alfil.php', $this->path . '/.alfil/alfil.php');
+
+        $payload = $this->runJsonCommand('conf:check --format=json');
+
+        $this->assertSame(0, $this->lastExit);
+        $this->assertStringEndsWith('/.alfil/alfil.php', $payload['file']['path']);
+        $this->assertSame(
+            [[], ["'alfil.php' is ignored: '.alfil/alfil.php' takes precedence. Remove it or merge it into '.alfil/alfil.php'."]],
+            [$payload['deprecations'], $payload['warnings']]
+        );
+    }
+
     /** @test The 4.0 name: no deprecation. */
     public function it_reads_alfil_php_without_deprecations()
     {

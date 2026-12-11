@@ -55,3 +55,43 @@ inexistente. `flow shards` salía con código 1 antes de ejecutar nada.
 
 (T,T) no mata `&&→||` por sí sola (ambos dan `false`), pero completa la tabla y
 fija el contrato "presente en ambos pools ⇒ válido" contra regresiones futuras.
+
+## `ConfigurationParser::findConfigurationFile()` — qué fichero se lee (4.1, directorio `.alfil/`)
+
+```
+INVARIANTE(S):
+  I1. Sin `.alfil/alfil.php`, la búsqueda elige y avisa exactamente como en 4.0.
+  I2. Un fichero que deja de leerse porque apareció `.alfil/alfil.php` se nombra en un aviso:
+      los otros candidatos y cualquier `.local.php` que se quedó en la raíz o en `qa/`.
+  I3. `--config` es la elección del usuario: ni precedencia ni avisos de búsqueda.
+CLASE PATÓGENA: el override local que no se movió con el fichero principal. Se empareja por
+  vecindad, así que deja de aplicarse sin que nada falle.
+```
+
+Orden de búsqueda: `.alfil/alfil.php` → `alfil.php` → `qa/alfil.php` → `githooks.php` → `qa/githooks.php`.
+Solo cuentan ficheros regulares (`is_file`). En `.alfil/` solo se busca el nombre nuevo.
+
+| `.alfil/alfil.php` | `alfil.php` | `qa/alfil.php` | `githooks.php` (raíz o `qa/`) | Elegido | Avisos | fila |
+|---|---|---|---|---|---|---|
+| sí | no | no | no | `.alfil/alfil.php` | — | 20 |
+| sí | sí | * | * | `.alfil/alfil.php` | uno por cada ignorado, en orden de búsqueda | 21, 24 |
+| sí | no | sí | * | `.alfil/alfil.php` | ídem | 22 |
+| sí | no | no | sí | `.alfil/alfil.php` | ídem; sin deprecación | 23 |
+| no | sí | sí | no | `alfil.php` | — (sin cambio) | 1, 31 |
+| no | * | * | sí | el nombre nuevo si lo hay | legacy ignorado / deprecación (sin cambio) | 3–6 |
+| no | no | no | no | — | «not found», nombra `.alfil/` | — |
+| `--config=X` | * | * | * | `X` | ninguno | 12, 33, 34 |
+
+| Override local | Resultado | fila |
+|---|---|---|
+| `.alfil/alfil.local.php` junto a `.alfil/alfil.php` | se fusiona | 25 |
+| `alfil.local.php` o `githooks.local.php` en la raíz o en `qa/`, con `.alfil/alfil.php` elegido | aviso `… Move it to '.alfil/alfil.local.php'.` | 26, 27 |
+| uno en `.alfil/` y otro fuera | el de `.alfil/` se fusiona, el otro se avisa | 28 |
+| `.alfil/alfil.local.php` con el fichero principal en la raíz | no se empareja, sin aviso | 32 |
+
+Adversarias: `.alfil` es un fichero regular (29); `.alfil/alfil.php` es un directorio (30); `.alfil/` vacío (31);
+`.alfil/githooks.php` no es candidato (`it_does_not_look_up_the_legacy_name_inside_the_alfil_directory`).
+
+Tests: `ConfigurationParserTest::it_resolves_the_configuration_file_name` (filas numeradas),
+`CheckConfigurationFileJsonTest::it_reads_the_configuration_of_the_alfil_directory_first`.
+
