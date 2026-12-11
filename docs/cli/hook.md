@@ -69,6 +69,8 @@ Which directory is used is decided by what is on disk: `.alfil/hooks/` when it e
 
 Do not move the directory with `git mv .githooks .alfil/hooks`: it would take the untracked run history in `.githooks/history/` along, to a place where nothing reads it. Left where it is, that history keeps being read by [`profile`](profile.md).
 
+Until a clone runs `alfil hook` after pulling, its `core.hooksPath` points at a directory with no scripts and git runs no hook at all. [Upgrading to 4.1](../migration/to-4-1.md#the-other-clones) covers that, and moving the configuration and the run history as well.
+
 ## Internal: hook:run
 
 ```

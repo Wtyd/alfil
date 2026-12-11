@@ -2,6 +2,14 @@
 
 Guides for moving onto Alfil (GitHooks until 3.x) from previous versions or competing tools. Pick the route that matches your starting point.
 
+## Already on Alfil 4.0
+
+4.1 gathers the configuration, the hook scripts and the run history in one directory, `.alfil/`. Nothing breaks and nothing is moved for you; `.githooks/` as the hooks directory is deprecated until 5.0.
+
+| Guide | When |
+|---|---|
+| [Upgrading to 4.1: the `.alfil/` directory](to-4-1.md) | Your hooks are in `.githooks/` (`alfil status` says so), or you want the configuration and the history in `.alfil/` too. Two commands and a commit for the hooks; the rest is optional. |
+
 ## Coming from GitHooks 3.x
 
 The tool is called Alfil from 4.0: new package (`wtyd/alfil`), new binary (`vendor/bin/alfil`), new configuration file name (`alfil.php`, with `githooks.php` still read until 5.0). The configuration shape does not change.

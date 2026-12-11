@@ -53,6 +53,8 @@ Nothing has to move for a project that predates the directory. Each part is look
 | Hooks | `.alfil/hooks/` | `.githooks/` (deprecated, removed in 5.0) — see [Moving the hooks](../cli/hook.md#moving-the-hooks-from-githooks) |
 | Run history | `.alfil/history/` | `.githooks/history/`, read together with the new one |
 
+[Upgrading to 4.1](../migration/to-4-1.md) is the step-by-step guide for moving each of the three.
+
 ## Local override (`alfil.local.php`)
 
 Alfil looks for an `alfil.local.php` file in the same location as `alfil.php`. If found, its contents are merged over the main configuration using `array_replace_recursive`. The override pairs with the main file by name (`githooks.php` pairs with `githooks.local.php`); an override whose name does not match its main file is not merged, and the run says which file to rename.
