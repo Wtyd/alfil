@@ -195,4 +195,33 @@ PHP);
         $this->assertSame(true, $decoded['dryRun']);
         $this->assertFileDoesNotExist(self::TESTS_PATH . '/counter', 'the script must not have run');
     }
+
+    /**
+     * @test
+     *
+     * `--keep-junit` keeps what each pass wrote; without it only the last
+     * pass's file survives. A pass that wrote nothing leaves no file, and the
+     * files an earlier run left for the job are gone. Against a binary
+     * without the option it is unknown: exit 1 and no pass runs.
+     */
+    public function keep_junit_keeps_the_file_of_every_pass_and_drops_an_earlier_run(): void
+    {
+        $this->writeConfig('g,n,!');
+        $kept = self::TESTS_PATH . '/kept';
+        mkdir($kept);
+        file_put_contents("$kept/suite.pass-7.xml", 'earlier run');
+        file_put_contents("$kept/notes.txt", 'mine');
+
+        passthru("$this->alfil flow tests --repeat=3 --keep-junit=$kept --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $decoded = json_decode($this->getActualOutput(), true);
+        $this->assertIsArray($decoded, 'stdout must be the flap report and nothing else');
+        $this->assertSame([1, 'flaky'], [$exitCode, $decoded['tests'][0]['class']]);
+        $this->assertSame(
+            ['notes.txt', 'suite.pass-1.xml', 'suite.pass-2.xml'],
+            array_values(array_diff(scandir($kept) ?: [], ['.', '..']))
+        );
+        $this->assertStringNotContainsString('<failure>', (string) file_get_contents("$kept/suite.pass-1.xml"));
+        $this->assertStringContainsString('<failure>boom</failure>', (string) file_get_contents("$kept/suite.pass-2.xml"));
+    }
 }

@@ -34,7 +34,7 @@ alfil flow tests --repeat=10
 alfil flow qa --repeat=10 --only-jobs=tests
 ```
 
-Every pass runs, even after a failure. Before each pass, the declared junit files are deleted, so a pass that crashes without writing one is reported as such and never read as the previous pass's results.
+Every pass runs, even after a failure. Before each pass, the declared junit files are deleted, so a pass that crashes without writing one is reported as such and never read as the previous pass's results. To keep the file of every pass, see [Keeping the junit file of every pass](#keeping-the-junit-file-of-every-pass).
 
 ## 3. Read the report
 
@@ -104,6 +104,31 @@ jq -r '.tests[] | select(.class == "flaky") | .test' reports/flaky.json
 ```
 
 `tests` lists every test with its counts; `anomalies` lists the passes left out (`missing`, `corrupt`, or `stale` when the previous file could not be removed). The other formats (`junit`, `sarif`, `codeclimate`, `agent-hook`) describe a single run and are refused with `--repeat`.
+
+## Keeping the junit file of every pass
+
+Because the junit files are deleted before each pass, only the last pass's file is left when the command ends. To look at what a test printed in the pass where it failed, keep them all with `--keep-junit=DIR`:
+
+```bash
+alfil flow tests --repeat=10 --keep-junit=reports/passes
+```
+
+```text
+reports/passes/
+  tests.pass-1.xml
+  tests.pass-2.xml
+  …
+  tests.pass-10.xml
+```
+
+After every pass, the file of each job that declares `junit` is copied to `DIR` as `<job>.pass-<N>.xml`. In the job's name, anything other than letters, digits, `_`, `-` and `.` becomes `-`.
+
+- **`DIR` is created** when it does not exist. A relative path is resolved from the directory you run Alfil in.
+- **The files of an earlier run are removed first.** Before the first pass, every `<job>.pass-<N>.xml` of a job of this run is deleted from `DIR`, so a run of 3 passes never leaves the `pass-7` of last week beside its own. Any other file in `DIR` is left alone.
+- **Only what the pass wrote is copied.** A pass that wrote no junit file leaves no file for that pass; a file that was written but does not parse is copied as it is — it is the one worth opening.
+- **The report does not change.** The classification, the JSON document and the exit code are the same with and without the option.
+
+The command stops before the first pass, with exit `1`, when `DIR` cannot be used — it is a file, it cannot be created or written to — or when two jobs would be kept under the same name. Without `--repeat` (or with `--repeat=1`) the option warns and is ignored.
 
 ## A setup job before the tests
 

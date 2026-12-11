@@ -86,3 +86,55 @@ mientras no se repitan en el mismo flow, así que la comprobación vive en `runR
 | ausente | sí | ausente | null | — |
 | ausente | no (custom, pest, phpstan…) | — | null | — |
 | no string / vacía | * | * | null (salvo derivación) | warning |
+
+## D. `--keep-junit=DIR` (`JunitArchive`, `FlowRunner::runRepeated()`)
+
+Invariantes:
+
+- **I1** — payload JSON y exit code idénticos con y sin `--keep-junit`. Por construcción: la pasada
+  lee sus `JunitReport` y solo después copia.
+- **I2** — al terminar, `DIR` no contiene ningún `<job>.pass-<N>.xml` de un job del plan que no haya
+  escrito esta ejecución.
+- **I3** — si `DIR` no se puede usar, no corre ninguna pasada.
+
+Clase patógena: restos de una ejecución anterior con más pasadas (`tests.pass-7.xml` cuando ahora
+`--repeat=3`). Sin el borrado previo quedarían junto a las pasadas de esta ejecución como si fueran suyas.
+
+| Factor | Clases de equivalencia | AVL |
+|---|---|---|
+| K1 `--keep-junit` | ausente / vacío · dado | — |
+| K2 modo | `--repeat` < 2 · ≥ 2 · ≥ 2 con `--dry-run` | repeat = 1, 2 |
+| K3 estado de `DIR` | no existe · no se puede crear (un componente es fichero) · es un fichero · no escribible · vacío · con restos propios · con ficheros ajenos | resto con N ≤ repeat, N > repeat |
+| K4 junit de (job, pasada) | `ok` · `corrupt` · `missing` · `stale` | — |
+| K5 nombres de job | planos · con caracteres fuera de `[A-Za-z0-9_.-]` · numéricos · dos que colisionan al sanear | — |
+| K6 patrón de resto | `<job>.pass-<N>.xml` exacto · algo antes o después · sin número · otra extensión · job ajeno al plan · directorio con ese nombre | — |
+
+| K1 | K2 | K3 / K5 | Resultado |
+|---|---|---|---|
+| ausente | * | * | comportamiento de las tablas A–C |
+| dado | repeat < 2 | * | aviso `--keep-junit has no effect without --repeat=N (N >= 2). Ignoring.`; `DIR` ni se crea ni se valida |
+| dado | ≥ 2 + dry-run | * | `run()`; `DIR` intacto, sin aviso |
+| dado | ≥ 2 | nombres que colisionan | error, exit 1, 0 pasadas, `DIR` sin crear |
+| dado | ≥ 2 | es un fichero · no se puede crear · no escribible | error, exit 1, 0 pasadas |
+| dado | ≥ 2 | resto propio imborrable | error, exit 1, 0 pasadas |
+| dado | ≥ 2 | no existe | se crea con sus padres; pasadas normales |
+| dado | ≥ 2 | restos propios | borrados antes de la pasada 1, cualquiera que sea su N |
+| dado | ≥ 2 | ficheros ajenos (K6 salvo el exacto) | intactos |
+
+| K4 | `<job>.pass-<k>.xml` |
+|---|---|
+| `ok` | copia byte a byte |
+| `corrupt` | copia byte a byte: lo escribió esta pasada y es el que hay que abrir |
+| `missing` | no se crea |
+| `stale` | no se crea: es de una pasada anterior |
+
+Un job sin junit declarado nunca genera fichero. Una copia que falla a mitad de ejecución avisa por
+stderr y no cambia nada más: siguen las pasadas y el exit code lo decide el informe.
+
+Saneado del nombre: todo byte fuera de `[A-Za-z0-9_.-]` pasa a `-` (una letra multibyte, un guion por byte).
+
+Sin test: «resto propio imborrable». Con `DIR` escribible, `unlink()` solo falla con sticky bit y
+fichero de otro usuario, o con atributos del sistema de ficheros; no se reproduce sin un segundo usuario.
+El estado `stale` tampoco se reproduce de extremo a extremo por el mismo motivo: K4 se cubre en
+`JunitReportTest` (`wasWritten()`) y las filas `ok`/`corrupt`/`missing` además en `RepeatTest`.
+

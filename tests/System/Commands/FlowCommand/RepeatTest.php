@@ -13,7 +13,8 @@ use Tests\Utils\TestCase\SystemTestCase;
  *
  * Each `suite*` job runs a small PHP writer that reads a counter and writes
  * the outcome of the test `T::t` for that pass from a comma-separated script:
- *   g = passed, n = failed, ! = writes nothing (a crashed run).
+ *   g = passed, n = failed, c = writes a file that is not XML,
+ *   ! = writes nothing (a crashed run).
  */
 class RepeatTest extends SystemTestCase
 {
@@ -38,6 +39,10 @@ file_put_contents($counter, (string) ($pass + 1));
 $token = explode(',', $script)[$pass] ?? '!';
 if ($token === '!') {
     exit(2);
+}
+if ($token === 'c') {
+    file_put_contents($out, '<testsuites><unclosed');
+    exit(1);
 }
 $child = $token === 'n' ? '<failure>boom</failure>' : '';
 file_put_contents($out, '<?xml version="1.0"?><testsuites><testsuite name="s">'
@@ -101,6 +106,20 @@ PHP);
         $path = self::TESTS_PATH . "/$counter";
 
         return is_file($path) ? (int) file_get_contents($path) : 0;
+    }
+
+    /**
+     * @return string[] sorted names of what a directory under the tests path holds
+     */
+    private function entries(string $dir): array
+    {
+        return array_values(array_diff(scandir(self::TESTS_PATH . "/$dir") ?: [], ['.', '..']));
+    }
+
+    private static function junit(string $child = ''): string
+    {
+        return '<?xml version="1.0"?><testsuites><testsuite name="s">'
+            . "<testcase classname=\"T\" name=\"t\">$child</testcase></testsuite></testsuites>";
     }
 
     // ── Table B: when the repeated run happens at all ─────────────────────
@@ -364,5 +383,214 @@ PHP);
         $this->artisan("flow tests --repeat=2 --save-history --monitor --config=$this->configPath")
             ->assertExitCode(0)
             ->containsStringInOutput('Warning: --save-history, --monitor ignored with --repeat.');
+    }
+
+    // ── Table D: --keep-junit ────────────────────────────────────────────
+
+    /**
+     * K4 end to end: what each pass wrote is kept, byte for byte, under the
+     * job's name; a pass that wrote nothing leaves no file, and a job without
+     * a junit file never has one. The directory is relative on purpose.
+     *
+     * @test
+     */
+    public function keep_junit_keeps_the_file_each_pass_wrote(): void
+    {
+        $this->writeConfig([
+            'suite' => $this->suiteJob('g,n,c,!'),
+            'lint'  => ['type' => 'custom', 'script' => 'true'],
+        ]);
+        $kept = self::TESTS_PATH . '/kept/passes';
+
+        $this->artisan("flow tests --repeat=4 --keep-junit=$kept --config=$this->configPath")
+            ->assertExitCode(1);
+
+        $this->assertSame(['suite.pass-1.xml', 'suite.pass-2.xml', 'suite.pass-3.xml'], $this->entries('kept/passes'));
+        $this->assertSame(
+            [self::junit(), self::junit('<failure>boom</failure>'), '<testsuites><unclosed'],
+            [
+                file_get_contents("$kept/suite.pass-1.xml"),
+                file_get_contents("$kept/suite.pass-2.xml"),
+                file_get_contents("$kept/suite.pass-3.xml"),
+            ]
+        );
+    }
+
+    /**
+     * I1: keeping the files changes neither the report nor the exit code.
+     * Every kind of row the report can carry is in the fixture — a flaky
+     * test, a stable one, a corrupt and a missing pass, a job without junit
+     * that fails — and the whole payload is compared.
+     *
+     * @test
+     */
+    public function keep_junit_changes_neither_the_report_nor_the_exit_code(): void
+    {
+        $this->writeConfig([
+            'suite_a' => $this->suiteJob('g,n,c,!', 'a.xml', 'counter_a'),
+            'suite_b' => $this->suiteJob('g,g,g,g', 'b.xml', 'counter_b'),
+            'lint'    => ['type' => 'custom', 'script' => 'false'],
+        ]);
+        $command = "flow tests --repeat=4 --format=json --output=$this->reportPath --config=$this->configPath";
+
+        $plainExit = $this->artisan($command)->run();
+        $plain = $this->flapReport();
+        unlink($this->reportPath);
+        unlink(self::TESTS_PATH . '/counter_a');
+        unlink(self::TESTS_PATH . '/counter_b');
+
+        $keptExit = $this->artisan($command . ' --keep-junit=' . self::TESTS_PATH . '/kept')->run();
+
+        $this->assertSame([$plainExit, $plain], [$keptExit, $this->flapReport()]);
+        $this->assertSame(
+            [
+                'suite_a.pass-1.xml',
+                'suite_a.pass-2.xml',
+                'suite_a.pass-3.xml',
+                'suite_b.pass-1.xml',
+                'suite_b.pass-2.xml',
+                'suite_b.pass-3.xml',
+                'suite_b.pass-4.xml',
+            ],
+            $this->entries('kept')
+        );
+    }
+
+    /**
+     * The pathogenic class: an earlier run with more passes left its files.
+     * They are removed before the first pass; what is not a pass of a job of
+     * this run stays.
+     *
+     * @test
+     */
+    public function keep_junit_removes_the_passes_an_earlier_run_left(): void
+    {
+        $this->writeConfig(['suite' => $this->suiteJob('g,g')]);
+        $kept = self::TESTS_PATH . '/kept';
+        mkdir($kept);
+        foreach (['suite.pass-1.xml', 'suite.pass-2.xml', 'suite.pass-3.xml', 'suite.pass-7.xml', 'other.pass-1.xml', 'notes.txt'] as $file) {
+            file_put_contents("$kept/$file", 'earlier run');
+        }
+
+        $this->artisan("flow tests --repeat=2 --keep-junit=$kept --config=$this->configPath")
+            ->assertExitCode(0);
+
+        $this->assertSame(['notes.txt', 'other.pass-1.xml', 'suite.pass-1.xml', 'suite.pass-2.xml'], $this->entries('kept'));
+        $this->assertSame(
+            [self::junit(), self::junit(), 'earlier run', 'earlier run'],
+            array_map(static fn(string $file): string => (string) file_get_contents("$kept/$file"), [
+                'suite.pass-1.xml', 'suite.pass-2.xml', 'other.pass-1.xml', 'notes.txt',
+            ])
+        );
+    }
+
+    /**
+     * @test
+     * @dataProvider singleRunInvocations
+     */
+    public function keep_junit_without_a_repeat_of_two_or_more_warns_and_creates_nothing(string $flags): void
+    {
+        $this->writeConfig(['suite' => $this->suiteJob('g,g,g')]);
+        $kept = self::TESTS_PATH . '/kept';
+
+        $this->artisan("flow tests $flags --keep-junit=$kept --config=$this->configPath")
+            ->assertExitCode(0)
+            ->containsStringInOutput('--keep-junit has no effect without --repeat=N (N >= 2). Ignoring.');
+
+        $this->assertSame(1, $this->passesRun());
+        $this->assertDirectoryDoesNotExist($kept);
+    }
+
+    /** @test */
+    public function a_dry_run_ignores_keep_junit_and_creates_nothing(): void
+    {
+        $this->writeConfig(['suite' => $this->suiteJob('g,g,g')]);
+        $kept = self::TESTS_PATH . '/kept';
+
+        $this->artisan("flow tests --repeat=3 --dry-run --keep-junit=$kept --config=$this->configPath")
+            ->assertExitCode(0)
+            ->notContainsStringInOutput('--keep-junit');
+
+        $this->assertSame(0, $this->passesRun());
+        $this->assertDirectoryDoesNotExist($kept);
+    }
+
+    /**
+     * I3: a directory that cannot be used is found out before the first pass.
+     *
+     * @test
+     * @dataProvider unusableDirectories
+     */
+    public function keep_junit_with_a_directory_it_cannot_use_runs_no_pass(string $suffix, string $message): void
+    {
+        $this->writeConfig(['suite' => $this->suiteJob('g,g')]);
+        $dir = $this->writer . $suffix;
+
+        $this->artisan("flow tests --repeat=2 --keep-junit=$dir --config=$this->configPath")
+            ->assertExitCode(1)
+            ->containsStringInOutput(sprintf($message, $dir));
+
+        $this->assertSame(0, $this->passesRun());
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public function unusableDirectories(): array
+    {
+        return [
+            'a regular file'       => ['', "--keep-junit: '%s' is not a directory."],
+            'below a regular file' => ['/kept', "--keep-junit: cannot create directory '%s'."],
+        ];
+    }
+
+    /** @test */
+    public function keep_junit_refuses_two_jobs_that_would_share_a_file_name(): void
+    {
+        $this->writeConfig([
+            'api/tests' => $this->suiteJob('g,g', 'a.xml', 'counter_a'),
+            'api-tests' => $this->suiteJob('g,g', 'b.xml', 'counter_b'),
+        ]);
+        $kept = self::TESTS_PATH . '/kept';
+
+        $this->artisan("flow tests --repeat=2 --keep-junit=$kept --config=$this->configPath")
+            ->assertExitCode(1)
+            ->containsStringInOutput(
+                "--keep-junit: jobs 'api/tests' and 'api-tests' would both be kept as 'api-tests.pass-N.xml'. Rename one of them."
+            );
+
+        $this->assertSame([0, 0], [$this->passesRun('counter_a'), $this->passesRun('counter_b')]);
+        $this->assertDirectoryDoesNotExist($kept);
+    }
+
+    /**
+     * A copy that fails half way — here a job takes the write permission away
+     * from the directory — is said on stderr and changes nothing else: every
+     * pass still runs and the report decides the exit code.
+     *
+     * @test
+     */
+    public function a_copy_that_fails_during_the_run_warns_and_leaves_the_report_alone(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\' || (function_exists('posix_getuid') && posix_getuid() === 0)) {
+            $this->markTestSkipped('A read-only directory stops neither Windows nor root.');
+        }
+        $kept = self::TESTS_PATH . '/kept';
+        $this->writeConfig([
+            'lock'  => ['type' => 'custom', 'script' => "chmod 0555 $kept"],
+            'suite' => $this->suiteJob('g,g'),
+        ]);
+
+        try {
+            $this->artisan("flow tests --repeat=2 --keep-junit=$kept --config=$this->configPath")
+                ->assertExitCode(0)
+                ->containsStringInOutput("Warning: --keep-junit could not copy the junit file of job 'suite' for pass 1.")
+                ->containsStringInOutput("Warning: --keep-junit could not copy the junit file of job 'suite' for pass 2.")
+                ->containsStringInOutput('Summary: 1 stable, 0 flaky, 0 suspect, 0 failing, 0 always skipped.');
+
+            $this->assertSame([2, []], [$this->passesRun(), $this->entries('kept')]);
+        } finally {
+            chmod($kept, 0755);
+        }
     }
 }

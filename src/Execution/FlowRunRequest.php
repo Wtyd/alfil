@@ -68,6 +68,9 @@ class FlowRunRequest
     /** FEAT-25: minimum min(passed, failed) for a mixed test to count as flaky. */
     public int $flapThreshold;
 
+    /** With `repeat` >= 2: directory each job's junit file is copied to after every pass. */
+    public ?string $keepJunitDir;
+
     /**
      * @param string[] $excludeJobs
      * @param string[] $onlyJobs
@@ -98,7 +101,8 @@ class FlowRunRequest
         bool $monitor,
         bool $saveHistory = false,
         int $repeat = 1,
-        int $flapThreshold = 1
+        int $flapThreshold = 1,
+        ?string $keepJunitDir = null
     ) {
         $this->flowName = $flowName;
         $this->configFile = $configFile;
@@ -122,5 +126,6 @@ class FlowRunRequest
         $this->saveHistory = $saveHistory;
         $this->repeat = $repeat;
         $this->flapThreshold = $flapThreshold;
+        $this->keepJunitDir = $keepJunitDir;
     }
 }

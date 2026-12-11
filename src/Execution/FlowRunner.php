@@ -12,6 +12,7 @@ use Wtyd\Alfil\Execution\Concerns\EmitsRunnerStderr;
 use Wtyd\Alfil\Flaky\FlapAggregator;
 use Wtyd\Alfil\Flaky\FlapReport;
 use Wtyd\Alfil\Flaky\FlapReportRenderer;
+use Wtyd\Alfil\Flaky\JunitArchive;
 use Wtyd\Alfil\Flaky\JunitReport;
 use Wtyd\Alfil\History\RunHistoryStore;
 use Wtyd\Alfil\Output\ConditionsHeaderEmitter;
@@ -160,6 +161,9 @@ class FlowRunner
      * differs entirely — one flap report instead of one FlowResult — which is
      * why it is a sibling and not a branch inside run() (see
      * tests/Unit/Flaky/factors.md, table B).
+     *
+     * @SuppressWarnings(PHPMD.CyclomaticComplexity) A flat chain of pre-flight
+     *   guards, each an early return; splitting it would only hide the order.
      */
     public function runRepeated(FlowRunRequest $request, OutputInterface $output, RenderOptions $renderOptions): int
     {
@@ -188,6 +192,11 @@ class FlowRunner
                 return 1;
             }
 
+            $archive = $this->junitArchive($request->keepJunitDir, $junitPaths, $output);
+            if ($archive === false) {
+                return 1;
+            }
+
             $this->warnInertFlags($request, $renderOptions, $output);
             $this->executor->setOutputHandler(new NullOutputHandler());
             $this->executor->setStructuredFormat(false);
@@ -202,7 +211,7 @@ class FlowRunner
                 $output
             );
 
-            $passes = $this->runPasses($plan, $junitPaths, $request->repeat, $format, $renderOptions, $output);
+            $passes = $this->runPasses($plan, $junitPaths, $request->repeat, $format, $renderOptions, $output, $archive);
 
             $this->warningsEmitter->emit($config->getValidation(), $output);
 
@@ -279,12 +288,39 @@ class FlowRunner
     }
 
     /**
+     * The `--keep-junit` directory, made ready before the first pass: a
+     * directory that cannot be used is found out now, not after ten passes.
+     *
+     * @param array<string, string> $junitPaths
+     * @return JunitArchive|false|null null without `--keep-junit`; false when
+     *   the directory cannot be used (already reported)
+     */
+    private function junitArchive(?string $dir, array $junitPaths, OutputInterface $output)
+    {
+        if ($dir === null) {
+            return null;
+        }
+
+        $archive = new JunitArchive($this->absolutePath($dir));
+        $unusable = $archive->prepare(array_map('strval', array_keys($junitPaths)));
+        if ($unusable !== null) {
+            $this->emitError($output, $unusable);
+            return false;
+        }
+
+        return $archive;
+    }
+
+    /**
      * Run the passes. Before each one every declared junit file is removed:
      * a pass that crashes without writing one must read as "not written",
-     * never as the previous pass's results.
+     * never as the previous pass's results. With `--keep-junit`, what a pass
+     * wrote is copied once its reports have been read, so keeping the files
+     * cannot change what is read from them.
      *
      * @param array<string, string> $junitPaths
      * @return list<array{reports: array<string, JunitReport>, jobs: array<string, string>}>
+     * @SuppressWarnings(PHPMD.ExcessiveParameterList) Private; the pass loop needs all of them.
      */
     private function runPasses(
         FlowPlan $plan,
@@ -292,7 +328,8 @@ class FlowRunner
         int $repeat,
         string $format,
         RenderOptions $renderOptions,
-        OutputInterface $output
+        OutputInterface $output,
+        ?JunitArchive $archive
     ): array {
         $passes = [];
         for ($pass = 1; $pass <= $repeat; $pass++) {
@@ -307,10 +344,37 @@ class FlowRunner
                     : JunitReport::fromFile($this->absolutePath($path));
             }
             $passes[] = ['reports' => $reports, 'jobs' => $this->jobOutcomes($result)];
+            if ($archive !== null) {
+                $this->keepJunitFiles($archive, $junitPaths, $reports, $pass, $output);
+            }
 
             $this->emitPassProgress($result, $pass, $repeat, $format, $renderOptions, $output);
         }
         return $passes;
+    }
+
+    /**
+     * Copy the junit file each job wrote in this pass: one that parsed and one
+     * that did not, alike — the corrupt file is the one worth opening. A
+     * missing file has nothing to copy and a stale one belongs to an earlier
+     * pass. A copy that fails is reported and changes nothing else.
+     *
+     * @param array<string, string> $junitPaths
+     * @param array<string, JunitReport> $reports
+     */
+    private function keepJunitFiles(
+        JunitArchive $archive,
+        array $junitPaths,
+        array $reports,
+        int $pass,
+        OutputInterface $output
+    ): void {
+        foreach ($junitPaths as $job => $path) {
+            $job = (string) $job;
+            if ($reports[$job]->wasWritten() && !$archive->store($job, $pass, $this->absolutePath($path))) {
+                $this->emitStderr($output, "Warning: --keep-junit could not copy the junit file of job '$job' for pass $pass.");
+            }
+        }
     }
 
     /**

@@ -82,6 +82,7 @@ class FlowCommand extends Command
                             {--branch= : Override the detected branch name used to evaluate flow.on rules (FEAT-2)}
                             {--repeat= : Run the flow N times and report the tests whose outcome changes between passes (reads each job\'s junit file)}
                             {--flap-threshold= : With --repeat: a test that both passed and failed is flaky when the rarer outcome occurs at least this many times (default 1); below it, it is listed as suspect}
+                            {--keep-junit= : With --repeat: copy each job\'s junit file to DIR after every pass, as <job>.pass-<N>.xml}
                             {--config= : Path to configuration file}';
 
     protected $description = 'Execute a flow (group of jobs) defined in the configuration file';
@@ -149,7 +150,7 @@ class FlowCommand extends Command
     }
 
     /**
-     * @param array{repeat: int, flapThreshold: int} $repeatFlags
+     * @param array{repeat: int, flapThreshold: int, keepJunit: ?string} $repeatFlags
      */
     private function buildRunRequest(array $repeatFlags): FlowRunRequest
     {
@@ -179,7 +180,8 @@ class FlowCommand extends Command
             (bool) $this->option('monitor'),
             (bool) $this->option('save-history'),
             $repeatFlags['repeat'],
-            $repeatFlags['flapThreshold']
+            $repeatFlags['flapThreshold'],
+            $repeatFlags['keepJunit']
         );
     }
 

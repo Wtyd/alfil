@@ -319,6 +319,51 @@ class FlowRunnerTest extends UnitTestCase
     }
 
     /**
+     * `--keep-junit` with a directory that cannot be used is found out before
+     * the first pass (tests/Unit/Flaky/factors.md, table D, I3).
+     *
+     * @test
+     */
+    public function run_repeated_runs_no_pass_when_the_keep_junit_directory_cannot_be_used(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'keep-junit-');
+        $executor = $this->createMock(FlowExecutor::class);
+        $executor->expects($this->never())->method('execute');
+        $output = new RoutingBufferedOutput();
+
+        try {
+            $exit = $this->makeRepeatRunner($executor, $this->createMock(ConditionsHeaderEmitter::class), $this->createMock(FlowResultRenderer::class))
+                ->runRepeated($this->req(['repeat' => 2, 'keepJunitDir' => $file]), $output, $this->renderOpts());
+        } finally {
+            unlink($file);
+        }
+
+        $this->assertSame([1, ["<error>--keep-junit: '$file' is not a directory.</error>"]], [$exit, $output->lines]);
+    }
+
+    /**
+     * The directory is made ready before the first pass, and a pass that
+     * wrote no junit file leaves nothing in it.
+     *
+     * @test
+     */
+    public function run_repeated_prepares_the_keep_junit_directory_and_copies_nothing_for_a_missing_file(): void
+    {
+        $dir = sys_get_temp_dir() . '/keep-junit-' . uniqid();
+        $executor = $this->createMock(FlowExecutor::class);
+        $executor->expects($this->exactly(2))->method('execute')->willReturn($this->successfulResult());
+
+        try {
+            $this->makeRepeatRunner($executor, $this->createMock(ConditionsHeaderEmitter::class), $this->createMock(FlowResultRenderer::class))
+                ->runRepeated($this->req(['repeat' => 2, 'keepJunitDir' => $dir]), new RoutingBufferedOutput(), $this->renderOpts());
+
+            $this->assertSame(['.', '..'], scandir($dir));
+        } finally {
+            @rmdir($dir);
+        }
+    }
+
+    /**
      * A flow whose only job declares a junit file that is never written.
      *
      * Whether stderr is a terminal is pinned: left to the real stream, the
@@ -463,6 +508,7 @@ class FlowRunnerTest extends UnitTestCase
             'dryRun' => false,
             'monitor' => false,
             'repeat' => 1,
+            'keepJunitDir' => null,
         ];
         $m = array_merge($defaults, $overrides);
         return new FlowRunRequest(
@@ -486,7 +532,9 @@ class FlowRunnerTest extends UnitTestCase
             $m['dryRun'],
             $m['monitor'],
             false,
-            $m['repeat']
+            $m['repeat'],
+            1,
+            $m['keepJunitDir']
         );
     }
 

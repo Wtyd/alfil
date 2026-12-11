@@ -106,6 +106,15 @@ final class JunitReport
         return $this->fileState === self::FILE_OK;
     }
 
+    /**
+     * Whether the file is what this pass wrote, readable or not: a missing
+     * file was not written and a stale one belongs to an earlier pass.
+     */
+    public function wasWritten(): bool
+    {
+        return in_array($this->fileState, [self::FILE_OK, self::FILE_CORRUPT], true);
+    }
+
     public function getFileState(): string
     {
         return $this->fileState;

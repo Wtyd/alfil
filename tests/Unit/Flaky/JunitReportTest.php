@@ -168,6 +168,31 @@ class JunitReportTest extends UnitTestCase
         }
     }
 
+    /**
+     * `--keep-junit` copies what the pass wrote (table D, K4): a file that
+     * parsed and one that did not, never one that is missing or left over.
+     *
+     * @test
+     * @dataProvider fileStates
+     */
+    public function it_tells_whether_the_file_is_what_the_pass_wrote(JunitReport $report, string $state, bool $written): void
+    {
+        $this->assertSame([$state, $written], [$report->getFileState(), $report->wasWritten()]);
+    }
+
+    /**
+     * @return array<string, array{JunitReport, string, bool}>
+     */
+    public function fileStates(): array
+    {
+        return [
+            'ok'      => [JunitReport::fromString(self::wrap('<testcase classname="T" name="t"/>')), JunitReport::FILE_OK, true],
+            'corrupt' => [JunitReport::fromString('<testsuites><testsuite'), JunitReport::FILE_CORRUPT, true],
+            'missing' => [JunitReport::missing(), JunitReport::FILE_MISSING, false],
+            'stale'   => [JunitReport::stale(), JunitReport::FILE_STALE, false],
+        ];
+    }
+
     /** @test */
     public function the_unreadable_factories_carry_their_state(): void
     {
