@@ -62,7 +62,9 @@ Until 4.0 the hooks lived in `.githooks/`. That directory is deprecated and will
 ```bash
 alfil hook:clean     # removes the scripts from .githooks/, leaves the rest of it alone
 alfil hook           # no installation left there: installs in .alfil/hooks/
-git add -A .githooks .alfil/hooks && git commit -m "chore: move the git hooks to .alfil/hooks"
+git add -A .alfil/hooks
+git add -A .githooks # records the removed scripts; skip it if they were never committed
+git commit -m "chore: move the git hooks to .alfil/hooks"
 ```
 
 Which directory is used is decided by what is on disk: `.alfil/hooks/` when it exists; otherwise `.githooks/` when it holds a hook; otherwise `.alfil/hooks/`. So the other clones need nothing special: once they pull the commit, their next `alfil hook` points `core.hooksPath` at the new directory, and until then `status` tells them to run it.
