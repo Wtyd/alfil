@@ -14,7 +14,17 @@
 
 # 1. Wtyd/Alfil
 
-Alfil (GitHooks until 3.x) is a standalone CLI tool (.phar) for managing git hooks and running QA tools in PHP projects. Built with Laravel Zero. Upgrading from GitHooks 3.x? See [Upgrading from 3.x to 4.0](https://wtyd.github.io/alfil/migration/to-4-0/). Already on 4.0? 4.1 gathers the configuration, the hooks and the run history in `.alfil/`: see [Upgrading to 4.1](https://wtyd.github.io/alfil/migration/to-4-1/).
+Alfil (GitHooks until 3.x) is a standalone CLI tool (.phar) for managing git hooks and running QA tools in PHP projects. Built with Laravel Zero. Already on 4.0? 4.1 gathers the configuration, the hooks and the run history in `.alfil/`: see [Upgrading to 4.1](https://wtyd.github.io/alfil/migration/to-4-1/).
+
+> **Formerly GitHooks.** Up to 3.x this project was published as `wtyd/githooks`, with the binary `vendor/bin/githooks`. From 4.0 it is `wtyd/alfil`: the same tool and the same repository, renamed. `wtyd/githooks` is marked as abandoned on Packagist in favour of `wtyd/alfil`, and its last release is 3.8.1. A `githooks.php` configuration is still read until 5.0. To switch, replace the package and regenerate the hooks:
+>
+> ```bash
+> composer remove --dev wtyd/githooks
+> composer require --dev wtyd/alfil
+> vendor/bin/alfil hook
+> ```
+>
+> The rest of the changes are in [Upgrading from 3.x to 4.0](https://wtyd.github.io/alfil/migration/to-4-0/).
 
 **Why Alfil?**
 * **Standalone binary** — distributed as `.phar`, so its dependencies don't interfere with your project.
