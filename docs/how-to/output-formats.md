@@ -569,7 +569,8 @@ alfil flow qa --fast-dirty --format=agent-hook
 ```
 
 `--hook-event=pre-tool-use|post-tool-use` shapes the payload for a hook that runs around a tool
-call instead of at the end of the turn.
+call instead of at the end of the turn. That works with Claude Code only: GitHub Copilot CLI
+expects another answer on its tool-call events.
 
 See the dedicated guide: [AI Agent Hooks](ai-hooks.md).
 

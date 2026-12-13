@@ -250,6 +250,16 @@ tool has already run, and the agent receives the reason next to its result. Both
 with Claude Code 2.1.334. A hook like this runs on every matching tool call, so point it at a
 fast flow or a single job.
 
+!!! warning "Claude Code only"
+    Hooks around a tool call work with Claude Code only. GitHub Copilot CLI has its own
+    `preToolUse` and `postToolUse` events, but its
+    [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) expects a
+    different answer: `permissionDecision` at the top level of the JSON, not inside
+    `hookSpecificOutput`, and `additionalContext` after the tool, while it reads
+    `decision`/`reason` only on `agentStop` and `subagentStop`. Going by that reference, an Alfil
+    hook on those events would not stop the tool, and nothing would report it. With Copilot CLI, use the
+    [`agentStop` hook](#github-copilot-cli).
+
 !!! note "A PreToolUse hook without `--hook-event`"
     Claude Code still accepts the Stop shape on PreToolUse — it maps the deprecated top-level
     `"decision": "block"` to `"deny"` — so a PreToolUse hook written without the option blocks
@@ -312,10 +322,23 @@ not a JSON object, is an invocation error (stderr, exit `1`, no job runs), and s
 `--hook-input` with a format other than `agent-hook`. The stop hook and the edited-file hook
 above were run with Claude Code 2.1.334.
 
+The field names are Claude Code's. Copilot CLI writes its events with camelCase names, except
+`stop_hook_active`, so on an `agentStop` hook only the loop guard could apply. `--hook-input` has
+not been tested with Copilot CLI: the [Copilot example](#github-copilot-cli) keeps the shell
+guard.
+
 ## Other agents
 
-OpenAI Codex CLI (`Stop`) and Gemini CLI (`AfterAgent`) document the same JSON shape, but
-Alfil has not been tested with them. Cursor's `stop` hook uses a different field
+What works with each agent:
+
+| | Claude Code | GitHub Copilot CLI |
+|---|---|---|
+| Stop hook (`--format=agent-hook`) | yes | yes (`agentStop`) |
+| Around a tool call (`--hook-event`) | yes | no: its reference expects another answer |
+| Reading the event (`--hook-input`) | yes | not tested |
+
+OpenAI Codex CLI (`Stop`) and Gemini CLI (`AfterAgent`) document the same JSON shape for the
+stop hook, but Alfil has not been tested with them. Cursor's `stop` hook uses a different field
 (`followup_message`) and is not supported. There is deliberately **no** auto-detection from
 environment variables: the format you want is always explicit.
 
