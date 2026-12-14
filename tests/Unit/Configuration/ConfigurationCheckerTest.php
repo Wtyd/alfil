@@ -357,4 +357,39 @@ class ConfigurationCheckerTest extends UnitTestCase
     {
         $this->assertFalse($this->checker->executableExists('definitely-not-a-real-binary-' . uniqid()));
     }
+
+    /**
+     * @test
+     * @dataProvider commandLineExecutables
+     *
+     * A declared executable can be a command line. Only its first token is the
+     * binary, and it resolves like a bare executable does: as a file, then on
+     * the PATH. `{tool}` stands for a file that exists and is neither
+     * executable nor on the PATH, so only the filesystem check can find it.
+     */
+    public function executable_exists_resolves_the_first_token_of_a_command_line(
+        string $executable,
+        bool $expected
+    ): void {
+        $tool = $this->tmpDir . '/my-tool';
+        file_put_contents($tool, '#!/bin/sh');
+        chmod($tool, 0644);
+
+        $this->assertSame(
+            $expected,
+            $this->checker->executableExists(str_replace('{tool}', $tool, $executable))
+        );
+    }
+
+    /** @return array<string, array{0: string, 1: bool}> */
+    public function commandLineExecutables(): array
+    {
+        return [
+            'a file followed by arguments'           => ['{tool} --flag', true],
+            'a PATH binary followed by arguments'    => ['sh -c true', true],
+            'a missing binary followed by arguments' => ['definitely-not-a-real-binary run lint', false],
+            'a missing binary followed by a file'    => ['definitely-not-a-real-binary {tool}', false],
+            'nothing but blanks'                     => ['   ', false],
+        ];
+    }
 }

@@ -186,6 +186,17 @@ class CommitMessageValidatorTest extends UnitTestCase
         $this->assertSame('Subject must match pattern: /^feat: /', $outcome->getReason());
     }
 
+    /** @test A `pattern-message` replaces the built-in reason; it is not added to it. */
+    public function a_custom_pattern_with_its_own_message_reports_that_message_alone(): void
+    {
+        $outcome = $this->validator->validate(
+            'nope',
+            ['pattern' => '/^feat: /', 'pattern-message' => 'Start the subject with "feat: ".']
+        );
+
+        $this->assertSame('Start the subject with "feat: ".', $outcome->getReason());
+    }
+
     /**
      * @test
      * @dataProvider subjectExtractionCases

@@ -1048,6 +1048,37 @@ PHP;
         );
     }
 
+    /**
+     * @test
+     * A parent declared after its child is resolved early, on the child's
+     * behalf, and reached again when its own turn comes. Its error is reported
+     * once, not once per visit.
+     */
+    public function an_error_of_a_parent_resolved_on_behalf_of_its_child_is_reported_once()
+    {
+        $config = <<<'PHP'
+<?php
+return [
+    'flows' => [
+        'qa' => ['jobs' => ['child']],
+    ],
+    'jobs' => [
+        'child'  => ['extends' => 'parent'],
+        'parent' => ['extends' => 'ghost_parent', 'type' => 'phpstan'],
+    ],
+];
+PHP;
+        file_put_contents($this->fixturesPath . '/alfil.php', $config);
+
+        $parser = new ConfigurationParser($this->fixturesPath);
+        $errors = $parser->parse()->getValidation()->getErrors();
+
+        $this->assertSame(
+            ["Job 'parent' extends 'ghost_parent' which is not defined."],
+            array_values(array_filter($errors, fn($e) => strpos($e, 'ghost_parent') !== false))
+        );
+    }
+
     /** @test */
     public function it_reports_error_when_extends_is_not_a_string()
     {

@@ -100,6 +100,20 @@ class HooksDirectoryTest extends UnitTestCase
     }
 
     /**
+     * @test
+     * `alfil hook` and `alfil status` print this sentence, and their tests
+     * build the expected text with the same method, so nothing else pins what
+     * it says.
+     */
+    public function the_leftover_notice_names_the_ignored_directory_before_the_one_in_use(): void
+    {
+        $this->assertSame(
+            "'.githooks' still holds hook scripts that are no longer run: '.alfil/hooks' takes precedence. Remove them.",
+            HooksDirectory::leftoverNotice()
+        );
+    }
+
+    /**
      * `dir` makes the directory, `file` a regular file in its place,
      * `parent-only` only its parent; any other entry is created inside it — a
      * directory when it ends in a slash, a file under its parents otherwise.

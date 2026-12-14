@@ -14,6 +14,7 @@ use Wtyd\Alfil\Configuration\HookRef;
 use Wtyd\Alfil\Configuration\JobConfiguration;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
 use Wtyd\Alfil\Configuration\ValidationResult;
+use Wtyd\Alfil\Execution\ExecutionMode;
 use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPreparer;
 use Wtyd\Alfil\Execution\FlowResult;
@@ -804,6 +805,88 @@ class HookRunnerTest extends UnitTestCase
             [0, "No flows or jobs configured for event 'post-merge'.\n"],
             [$exitCode, $output->fetch()]
         );
+    }
+
+    /**
+     * @test When every ref of the event is filtered out by its conditions, the
+     *       hook says exactly that instead of claiming nothing is configured.
+     */
+    public function run_event_reports_that_every_ref_was_skipped_by_its_conditions()
+    {
+        $this->fileUtils->setCurrentBranch('main');
+        $config = $this->buildConfigWithBranchRef('phpcs', [], ['main']);
+        $this->executor->expects($this->never())->method('execute');
+        $output = new BufferedOutput();
+
+        $exitCode = $this->runnerParsing($config)->runEvent('pre-commit', 'githooks.php', $output);
+
+        $this->assertSame(
+            [
+                0,
+                "All hook refs for event 'pre-commit' were skipped by execution conditions"
+                    . " (only-on, exclude-on, only-files, exclude-files).\n",
+            ],
+            [$exitCode, $output->fetch()]
+        );
+    }
+
+    /**
+     * @test
+     * @dataProvider mainBranchCases
+     *
+     * The branch that fast-branch diffs against is the one of the config; the
+     * one detected in the repository is used only when the config names none.
+     *
+     * @param string[] $expectedDiffedAgainst
+     */
+    public function the_configured_main_branch_wins_over_the_detected_one(
+        ?string $configured,
+        ?string $detected,
+        array $expectedDiffedAgainst
+    ): void {
+        $fileUtils = new class extends FileUtilsFake {
+            /** @var string[] */
+            public array $diffedAgainst = [];
+
+            public function getBranchDiffFiles(string $mainBranch): ?array
+            {
+                $this->diffedAgainst[] = $mainBranch;
+                return [];
+            }
+        };
+        $fileUtils->setDetectedMainBranch($detected);
+        $captured = null;
+        $this->preparer->method('prepareSingleJob')
+            ->willReturnCallback(function ($jobConfig, $options, $context) use (&$captured) {
+                $captured = $context;
+                return $this->createMock(FlowPlan::class);
+            });
+        $this->executor->method('execute')->willReturn(new FlowResult('phpcs', [], '0.00s'));
+        $config = new ConfigurationResult(
+            'githooks.php',
+            new OptionsConfiguration(false, 1, $configured),
+            ['phpcs' => new JobConfiguration('phpcs', 'phpcs', [])],
+            [],
+            new HookConfiguration(['pre-commit' => [new HookRef('phpcs')]]),
+            new ValidationResult()
+        );
+
+        (new HookRunner($this->preparer, $this->executor, $fileUtils))->run('pre-commit', $config);
+
+        $this->assertNotNull($captured, 'the runner must reach the preparer');
+        $captured->getEffectiveSet(ExecutionMode::FAST_BRANCH);
+        $this->assertSame($expectedDiffedAgainst, $fileUtils->diffedAgainst);
+    }
+
+    /** @return array<string, array{0: ?string, 1: ?string, 2: string[]}> */
+    public function mainBranchCases(): array
+    {
+        return [
+            'configured and detected: the config wins' => ['develop', 'main', ['develop']],
+            'only detected'                            => [null, 'main', ['main']],
+            'only configured'                          => ['develop', null, ['develop']],
+            'neither: no diff is asked for'            => [null, null, []],
+        ];
     }
 
     private function runnerParsing(ConfigurationResult $config): HookRunner

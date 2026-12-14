@@ -71,6 +71,31 @@ class PercentilesTest extends UnitTestCase
         $this->assertSame(100.0, $stats['max']);
     }
 
+    /**
+     * @test
+     * @dataProvider rankBoundaries
+     *
+     * Two properties of the rank that the series above cannot tell apart,
+     * because on them every rank is a whole number or ends in one half.
+     */
+    public function nearest_rank_rounds_up_and_divides_by_a_hundred(int $count, float $p50, float $p95): void
+    {
+        $stats = Percentiles::compute(array_map('floatval', range(1, $count)));
+
+        $this->assertSame([$p50, $p95], [$stats['p50'], $stats['p95']]);
+    }
+
+    /** @return array<string, array{0: int, 1: float, 2: float}> */
+    public function rankBoundaries(): array
+    {
+        return [
+            // .95 * 11 = 10.45: rounded to the nearest, the rank would be 10.
+            'a fraction below one half still rounds up'   => [11, 6.0, 11.0],
+            // .50 * 250 = 125 and .95 * 250 = 237.5: over 101 they are 123.8 and 235.1.
+            'on a long series the divisor is one hundred' => [250, 125.0, 238.0],
+        ];
+    }
+
     /** @test */
     public function percentiles_are_order_independent(): void
     {

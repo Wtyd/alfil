@@ -304,9 +304,11 @@ class RectorJobTest extends UnitTestCase
         ]));
 
         $this->assertSame([sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'rector_cached_files'], $job->getCachePaths());
-        $warning = $job->getCacheResolutionWarning();
-        $this->assertNotNull($warning);
-        $this->assertStringContainsString('could not parse cacheDirectory', $warning);
+        $this->assertSame(
+            "could not parse cacheDirectory() in rector.php (uses a variable or helper); "
+                . "declare 'cache-dir' on the job to override (last-resort, see docs)",
+            $job->getCacheResolutionWarning()
+        );
     }
 
     /** @test */

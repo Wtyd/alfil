@@ -163,6 +163,21 @@ class PrinterTest extends TestCase
 
     /**
      * @test
+     * Rows 4 and 5 seen from inside the suite: off CI the default printer
+     * colours exactly when stdout is a terminal. Which of the two rows a run
+     * exercises depends on how PHPUnit was launched. The child process above
+     * pins the pipe row whatever that is, but mutation testing does not reach
+     * the code a child process loads, and this test is the one it sees.
+     */
+    public function off_ci_the_default_printer_colours_only_on_a_terminal(): void
+    {
+        $expected = stream_isatty(STDOUT) ? "\e[36mlint\e[0m" : 'lint';
+
+        $this->assertSame($expected, (new Printer())->paint('lint', '36'));
+    }
+
+    /**
+     * @test
      * @dataProvider framedErrorBlockCases
      *
      * The error block is framed by two 80-wide rules. Output up to 20 + 3 lines
@@ -189,12 +204,17 @@ class PrinterTest extends TestCase
     /** @return array<string, array{int, string[]}> */
     public function framedErrorBlockCases(): array
     {
-        // TODO(usuario): rows por clase de equivalencia de $lineCount frente a
-        // headLines + tailLines = 23. Formato: 'clase' => [lineCount, expectedBody].
-        // Helpers: self::numberedLines($from, $to) → ['l<from>', …, 'l<to>'];
-        // self::omittedMarker($n) → la línea "... (n lines omitted — …)".
         return [
             'one line: shown whole' => [1, ['l1']],
+            'at the limit of 23: shown whole' => [23, self::numberedLines(1, 23)],
+            'one over the limit: a single line left out' => [
+                24,
+                array_merge(self::numberedLines(1, 20), [self::omittedMarker(1)], self::numberedLines(22, 24)),
+            ],
+            'well over the limit: first 20 and last 3' => [
+                30,
+                array_merge(self::numberedLines(1, 20), [self::omittedMarker(7)], self::numberedLines(28, 30)),
+            ],
         ];
     }
 

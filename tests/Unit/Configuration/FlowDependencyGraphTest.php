@@ -170,6 +170,28 @@ class FlowDependencyGraphTest extends UnitTestCase
         );
     }
 
+    /**
+     * @test
+     * The duplicate alone rejects the flow. In B5 the second entry also needs a
+     * job that is not in the flow, so the graph came back null either way.
+     */
+    public function B5b_duplicate_job_declaration_alone_rejects_the_flow()
+    {
+        $refs = [
+            $this->ref('eslint'),
+            $this->ref('phpcs'),
+            $this->ref('eslint'),
+        ];
+        $result = new ValidationResult();
+
+        $graph = FlowDependencyGraph::build('qa', $refs, $result);
+
+        $this->assertSame(
+            [null, ["Flow 'qa': job 'eslint' is declared more than once."]],
+            [$graph, $result->getErrors()]
+        );
+    }
+
     /** @test */
     public function C1_topological_order_respects_dependencies()
     {
