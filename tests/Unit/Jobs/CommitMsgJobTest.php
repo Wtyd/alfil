@@ -279,6 +279,24 @@ class CommitMsgJobTest extends UnitTestCase
 
         $this->assertStringContainsString("\n  Subject:   Add stuff.\n", $result->getOutput());
     }
+    /**
+     * @test
+     *
+     * A long subject is echoed cut at 100 characters, not at 100 bytes: cut by
+     * bytes, a subject in a script of multibyte letters shows half as much,
+     * and can end in the middle of a letter.
+     */
+    public function the_failure_block_cuts_a_long_subject_by_characters(): void
+    {
+        $job = $this->job(['preset' => 'conventional-commits']);
+
+        $result = $this->runWithContext($job, $this->contextWithMessage(str_repeat('ñ', 120)));
+
+        $this->assertStringContainsString(
+            "\n  Subject:   " . str_repeat('ñ', 100) . "\n",
+            $result->getOutput()
+        );
+    }
 
     /**
      * @test

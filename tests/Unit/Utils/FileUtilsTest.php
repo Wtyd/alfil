@@ -415,4 +415,38 @@ class FileUtilsTest extends ZeroTestCase
             $this->removeRecursive($dir);
         }
     }
+    /**
+     * @test
+     *
+     * The files come back sorted by path, whatever order the filesystem lists
+     * them in. The fixture is created in an order that is neither ascending nor
+     * descending, so a filesystem that lists by creation order, or by its
+     * reverse, does not hand it back sorted by accident.
+     */
+    public function expand_directory_returns_the_files_sorted_by_path(): void
+    {
+        $dir = sys_get_temp_dir() . '/expand-dir-' . uniqid('', true);
+        mkdir($dir . '/sub', 0755, true);
+        try {
+            foreach (['d.php', 'a.php', 'sub/c.php', 'b.php', 'f.php', 'sub/e.php'] as $name) {
+                file_put_contents($dir . '/' . $name, '<?php');
+            }
+
+            $found = (new \Wtyd\Alfil\Utils\FileUtils())->expandDirectory($dir, []);
+
+            $this->assertSame(
+                [
+                    $dir . '/a.php',
+                    $dir . '/b.php',
+                    $dir . '/d.php',
+                    $dir . '/f.php',
+                    $dir . '/sub/c.php',
+                    $dir . '/sub/e.php',
+                ],
+                $found
+            );
+        } finally {
+            $this->removeRecursive($dir);
+        }
+    }
 }

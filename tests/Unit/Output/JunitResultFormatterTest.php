@@ -26,6 +26,16 @@ class JunitResultFormatterTest extends UnitTestCase
         $dom = new DOMDocument();
         $this->assertTrue($dom->loadXML($xml), 'Output must be valid XML');
     }
+    /** @test The XML is pretty-printed: each element on its own line, indented under its parent. */
+    function output_is_indented_with_one_element_per_line()
+    {
+        $xml = (new JunitResultFormatter())->format(
+            new FlowResult('qa', [new JobResult('phpstan_src', true, '', '1.23s')], '1.23s')
+        );
+
+        $this->assertStringContainsString("\n  <testsuite ", $xml);
+        $this->assertStringContainsString("\n    <testcase ", $xml);
+    }
 
     /** @test */
     function it_creates_testsuites_structure()

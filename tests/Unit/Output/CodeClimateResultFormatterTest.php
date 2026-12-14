@@ -246,6 +246,37 @@ class CodeClimateResultFormatterTest extends UnitTestCase
         $this->assertSame('Method not found', $data[0]['description']);
         $this->assertSame('src/User.php', $data[0]['location']['path']);
     }
+    /**
+     * A job that printed nothing is stepped over the same way: the jobs
+     * declared after it keep their issues.
+     *
+     * @test
+     * @dataProvider emptyStdouts
+     */
+    function a_job_without_output_does_not_drop_the_issues_of_the_jobs_after_it(?string $stdout)
+    {
+        $phpstanStdout = json_encode([
+            'files' => ['src/User.php' => ['messages' => [['message' => 'Method not found', 'line' => 14]]]],
+        ]);
+
+        $result = new FlowResult('qa', [
+            new JobResult('phpstan_tests', true, '', '1s', false, null, 'phpstan', 0, [], false, null, $stdout),
+            new JobResult('phpstan_src', false, '', '1s', false, null, 'phpstan', 1, [], false, null, $phpstanStdout),
+        ], '1s');
+
+        $data = json_decode((new CodeClimateResultFormatter())->format($result), true);
+
+        $this->assertSame(['Method not found'], array_column($data, 'description'));
+    }
+
+    /** @return array<string, array{0: ?string}> */
+    function emptyStdouts(): array
+    {
+        return [
+            'no stdout captured' => [null],
+            'empty stdout'       => [''],
+        ];
+    }
 
     /** @test */
     function output_uses_pretty_printed_json_with_unescaped_unicode_and_slashes()

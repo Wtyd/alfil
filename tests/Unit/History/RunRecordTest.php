@@ -105,6 +105,38 @@ class RunRecordTest extends UnitTestCase
             $this->record([], 'backup-20260610-143005-qa.json')->getTimestampLabel()
         );
     }
+    /**
+     * @test
+     * @dataProvider dateCases
+     *
+     * The calendar day `--since` filters by: the day of the start time when
+     * the run recorded one, otherwise the `Ymd` prefix of the filename.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function date_comes_from_the_start_time_and_falls_back_to_the_filename_prefix(
+        array $payload,
+        string $sourceFile,
+        ?string $expected
+    ): void {
+        $this->assertSame($expected, $this->record($payload, $sourceFile)->getDate());
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string, 2: ?string}>
+     */
+    public function dateCases(): array
+    {
+        $startedOnTheTenth = ['runtime' => ['startedAt' => '2026-06-10T14:30:05+00:00']];
+
+        return [
+            'start time recorded: it wins over the filename' => [$startedOnTheTenth, '20260101-000000-qa.json', '2026-06-10'],
+            'no start time: the filename prefix'             => [[], '20260610-143005-qa.json', '2026-06-10'],
+            'start time that is not a date: the filename'    => [['runtime' => ['startedAt' => 'yesterday']], '20260610-143005-qa.json', '2026-06-10'],
+            'neither'                                        => [[], 'whatever.json', null],
+            'digits in the middle are not a prefix'          => [[], 'backup-20260610-143005-qa.json', null],
+        ];
+    }
 
     /**
      * @test

@@ -2006,4 +2006,32 @@ class FlowExecutorTest extends UnitTestCase
         $executor->execute($plan);
         // Mock expectations enforce the assertion automatically.
     }
+
+    /**
+     * The parallel path registers every job of the plan on the dashboard, by
+     * display name and in plan order, as the sequential path does. It is what
+     * gives the dashboard its queued lane before the first job starts.
+     *
+     * @test
+     */
+    public function parallel_path_registers_every_job_on_the_dashboard(): void
+    {
+        $dashboard = $this->createMock(DashboardOutputHandler::class);
+        $dashboard->expects($this->once())
+            ->method('registerJobs')
+            ->with(['a', 'b']);
+
+        $jobs = [
+            new CustomJob(new JobConfiguration('a', 'custom', ['script' => 'unused-by-fake'])),
+            new CustomJob(new JobConfiguration('b', 'custom', ['script' => 'unused-by-fake'])),
+        ];
+        $pool = new FakeProcessPool(2);
+        $pool->programResult('a', 0, '', '', 1);
+        $pool->programResult('b', 0, '', '', 1);
+
+        $executor = new InjectableFlowExecutor($dashboard);
+        $executor->injectPool($pool);
+
+        $executor->execute(new FlowPlan('test', $jobs, new OptionsConfiguration(false, 2)));
+    }
 }
