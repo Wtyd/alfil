@@ -79,6 +79,24 @@ class HistoryPersistenceTest extends SystemTestCase
     }
 
     /**
+     * @test
+     * `--save-history` with no configured size keeps a window of 100 runs:
+     * with 100 older runs on disk, the new one pushes out exactly the oldest.
+     */
+    public function save_history_flag_without_config_keeps_a_window_of_one_hundred_runs(): void
+    {
+        $this->buildConfig();
+        for ($second = 0; $second < 100; $second++) {
+            Storage::put(sprintf('%s/20200101-0000%02d-qa.json', RunHistoryStore::HISTORY_DIR, $second), '{}');
+        }
+
+        $this->artisan("flow qa --save-history --config=$this->configPath")->assertExitCode(0);
+
+        $this->assertSame(100, $this->historyCount());
+        $this->assertFalse(Storage::exists(RunHistoryStore::HISTORY_DIR . '/20200101-000000-qa.json'));
+    }
+
+    /**
      * Per-command variant of `save_history_flag_persists_without_config`:
      * the `flows` runner resolves the default size in its own code path
      * (FlowsRunner:170) — the escaped GreaterThan mutant there broke

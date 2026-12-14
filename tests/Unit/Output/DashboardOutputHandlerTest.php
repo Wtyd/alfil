@@ -190,6 +190,56 @@ class DashboardOutputHandlerTest extends UnitTestCase
         $this->assertSame('', $this->readStream($stream));
     }
 
+    /**
+     * @test
+     * A job waiting for its `needs` gets its own lane naming every dependency,
+     * and is not drawn a second time as merely queued.
+     */
+    function waiting_job_renders_in_the_waiting_lane_with_its_dependencies_in_tty()
+    {
+        $stream = fopen('php://memory', 'rw');
+        $handler = new DashboardOutputHandler(true, $stream);
+        $handler->registerJobs(['yarn', 'composer', 'eslint']);
+        ftruncate($stream, 0);
+        rewind($stream);
+
+        $handler->onJobWaiting('eslint', ['yarn', 'composer']);
+        $output = $this->readStream($stream);
+
+        $this->assertStringContainsString("⏸ eslint (waiting yarn, composer)", $output);
+        $this->assertStringNotContainsString('⏺ eslint', $output);
+    }
+
+    /** @test An empty dependency list takes the job out of the waiting lane, back to queued. */
+    function waiting_with_no_dependencies_left_moves_the_job_back_to_queued_in_tty()
+    {
+        $stream = fopen('php://memory', 'rw');
+        $handler = new DashboardOutputHandler(true, $stream);
+        $handler->registerJobs(['yarn', 'eslint']);
+        $handler->onJobWaiting('eslint', ['yarn']);
+        ftruncate($stream, 0);
+        rewind($stream);
+
+        $handler->onJobWaiting('eslint', []);
+        $output = $this->readStream($stream);
+
+        $this->assertStringNotContainsString('⏸ eslint', $output);
+        $this->assertStringContainsString('⏺ eslint', $output);
+    }
+
+    /** @test Off-TTY the waiting state is not printed: it would only be noise in CI logs. */
+    function waiting_is_silent_outside_a_tty()
+    {
+        $handler = new DashboardOutputHandler(false);
+        $handler->registerJobs(['yarn', 'eslint']);
+
+        $output = $this->captureStdoutRaw(function () use ($handler) {
+            $handler->onJobWaiting('eslint', ['yarn']);
+        });
+
+        $this->assertSame('', $output);
+    }
+
     /** @test */
     function on_job_skipped_removes_job_from_queued_state_in_tty_render()
     {

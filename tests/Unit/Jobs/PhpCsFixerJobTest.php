@@ -468,6 +468,15 @@ class PhpCsFixerJobTest extends UnitTestCase
                 '/dist.cache',
                 'kills LogicalAnd on is_file && is_readable',
             ],
+            'both readable — .php-cs-fixer.php wins, as php-cs-fixer itself picks it' => [
+                [
+                    '.php-cs-fixer.php'      => "<?php\nreturn (new PhpCsFixer\\Config())->setCacheFile('/main.cache');\n",
+                    '.php-cs-fixer.dist.php' => "<?php\nreturn (new PhpCsFixer\\Config())->setCacheFile('/dist.cache');\n",
+                ],
+                null,
+                '/main.cache',
+                'kills ArrayItemRemoval of the first candidate',
+            ],
         ];
     }
 

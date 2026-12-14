@@ -766,4 +766,51 @@ class HookRunnerTest extends UnitTestCase
         $this->assertStringContainsString("Job 'a': 'processes' must be a positive integer.", $emitted);
         $this->assertStringContainsString("Job 'b': unknown type 'nope'.", $emitted);
     }
+
+    /** @test A config without `hooks` says so and stops there: nothing else is run or printed. */
+    public function run_event_without_hooks_section_reports_it_and_runs_nothing()
+    {
+        $config = new ConfigurationResult(
+            'githooks.php',
+            new OptionsConfiguration(),
+            [],
+            [],
+            null,
+            new ValidationResult()
+        );
+        $output = new BufferedOutput();
+
+        $exitCode = $this->runnerParsing($config)->runEvent('pre-commit', 'githooks.php', $output);
+
+        $this->assertSame(
+            [0, "No 'hooks' section found in configuration. Nothing to run.\n"],
+            [$exitCode, $output->fetch()]
+        );
+    }
+
+    /**
+     * @test An event with nothing configured is reported as such, even when the
+     *       config carries warnings unrelated to execution conditions.
+     */
+    public function run_event_with_no_refs_ignores_warnings_unrelated_to_conditions()
+    {
+        $config = $this->buildConfigWithJobRef('phpcs_src', [], []);
+        $config->getValidation()->addWarning("Job 'phpcs_src': key 'foo' is unknown.");
+        $output = new BufferedOutput();
+
+        $exitCode = $this->runnerParsing($config)->runEvent('post-merge', 'githooks.php', $output);
+
+        $this->assertSame(
+            [0, "No flows or jobs configured for event 'post-merge'.\n"],
+            [$exitCode, $output->fetch()]
+        );
+    }
+
+    private function runnerParsing(ConfigurationResult $config): HookRunner
+    {
+        $parser = $this->createMock(ConfigurationParser::class);
+        $parser->method('parse')->willReturn($config);
+
+        return new HookRunner($this->preparer, $this->executor, $this->fileUtils, null, $parser);
+    }
 }

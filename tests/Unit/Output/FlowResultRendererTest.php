@@ -451,6 +451,39 @@ class FlowResultRendererTest extends UnitTestCase
         $this->assertStringContainsString('Thread monitor: peak ~3 threads (budget: 8)', $output->fetch());
     }
 
+    /**
+     * @test
+     * @dataProvider peakAgainstBudget
+     * The warning fires only when the estimated peak goes past the budget;
+     * reaching it exactly is the pool working as configured.
+     */
+    public function monitor_report_warns_only_when_the_peak_exceeds_the_budget(int $peak, string $expected): void
+    {
+        $output = new BufferedOutput();
+
+        (new FlowResultRenderer(new Container()))->renderMonitorReport(
+            new FlowResult('qa', [], '1s', $peak, 8),
+            new RenderOptions('text', null, true, true, false, []),
+            $output
+        );
+
+        $this->assertSame($expected, $output->fetch());
+    }
+
+    /**
+     * @return array<string, array{0: int, 1: string}>
+     */
+    public function peakAgainstBudget(): array
+    {
+        return [
+            'peak < budget'  => [7, "\nThread monitor: peak ~7 threads (budget: 8)\n"],
+            'peak == budget' => [8, "\nThread monitor: peak ~8 threads (budget: 8)\n"],
+            'peak > budget'  => [9, "\nThread monitor: peak ~9 threads (budget: 8)\n"
+                . "  Warning: estimated peak (9) exceeded budget (8). Consider reducing 'processes' or tool parallelism.\n"
+            ],
+        ];
+    }
+
     // ---- renderFormattedResult dispatch ----
 
     private function successResult(): FlowResult

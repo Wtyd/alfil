@@ -6,6 +6,9 @@ namespace Tests\Unit\Configuration;
 
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\ConfigurationChecker;
+use Wtyd\Alfil\Configuration\JobConfiguration;
+use Wtyd\Alfil\Configuration\ValidationResult;
+use Wtyd\Alfil\Jobs\JobRegistry;
 
 /**
  * Unit tests for the pure-validation rules extracted from
@@ -146,6 +149,35 @@ class ConfigurationCheckerTest extends UnitTestCase
         file_put_contents($file, '<phpunit/>');
 
         $this->assertSame([], $this->checker->validatePaths([$file]));
+    }
+
+    // ───────── validateJob ─────────
+
+    /**
+     * @test
+     * validateJob gathers the three rules in order: executable, then paths,
+     * then the config files. Each fixture value fails its rule, so a rule that
+     * stops feeding the list shows up as a missing warning.
+     */
+    public function validate_job_reports_every_rule_that_fails_in_order(): void
+    {
+        $result = new ValidationResult();
+        $registry = new JobRegistry();
+        $jobConfig = JobConfiguration::fromArray('stan', [
+            'type'            => 'phpstan',
+            'executable-path' => '/nope/phpstan',
+            'paths'           => ['/nope-src'],
+            'config'          => '/nope.neon',
+        ], $result, $registry);
+        $this->assertNotNull($jobConfig);
+
+        $warnings = $this->checker->validateJob($registry->create($jobConfig), $jobConfig);
+
+        $this->assertSame([
+            "executable '/nope/phpstan' not found",
+            "path '/nope-src' not found",
+            "config file '/nope.neon' not found",
+        ], $warnings);
     }
 
     // ───────── validateConfigFiles ─────────

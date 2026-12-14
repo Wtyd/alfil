@@ -1849,6 +1849,7 @@ class JobConfigurationTest extends UnitTestCase
             ],
             'empty junit on custom'             => ['custom', ['script' => 'true', 'junit' => ''], [$notAPath]],
             'array junit on phpunit'            => ['phpunit', ['junit' => ['out.xml']], [$notAPath]],
+            'empty junit next to a log-junit'   => ['phpunit', ['junit' => '', 'log-junit' => 'tool.xml'], [$notAPath]],
         ];
     }
 }

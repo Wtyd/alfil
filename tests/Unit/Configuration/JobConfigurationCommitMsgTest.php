@@ -137,6 +137,35 @@ class JobConfigurationCommitMsgTest extends UnitTestCase
         );
     }
 
+    /** @test Checking the pattern does not leak the warning `preg_match` raises on it. */
+    public function an_invalid_regex_pattern_raises_no_php_warning(): void
+    {
+        error_clear_last();
+
+        $this->validate(['type' => 'commit-msg', 'rules' => ['pattern' => '/[invalid']]);
+
+        $this->assertNull(error_get_last());
+    }
+
+    /** @test The error handler that silences `preg_match` is put back afterwards. */
+    public function checking_the_pattern_leaves_the_error_handler_as_it_found_it(): void
+    {
+        $mine = static function (): bool {
+            return true;
+        };
+        set_error_handler($mine);
+
+        try {
+            $this->validate(['type' => 'commit-msg', 'rules' => ['pattern' => '/[invalid']]);
+            $current = set_error_handler(null);
+            restore_error_handler();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame($mine, $current);
+    }
+
     /** @test */
     public function min_not_less_than_max_is_an_error(): void
     {
@@ -155,6 +184,17 @@ class JobConfigurationCommitMsgTest extends UnitTestCase
 
         $this->assertContains(
             "Job 'commit-format' (commit-msg): rule 'min-length' must be a positive integer.",
+            $result->getErrors()
+        );
+    }
+
+    /** @test A length that is not an integer is reported once, as any other invalid length. */
+    public function non_integer_length_is_an_error(): void
+    {
+        $result = $this->validate(['type' => 'commit-msg', 'rules' => ['min-length' => 'ten']]);
+
+        $this->assertSame(
+            ["Job 'commit-format' (commit-msg): rule 'min-length' must be a positive integer."],
             $result->getErrors()
         );
     }

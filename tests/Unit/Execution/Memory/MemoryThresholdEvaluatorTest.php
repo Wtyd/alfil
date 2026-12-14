@@ -55,6 +55,19 @@ class MemoryThresholdEvaluatorTest extends UnitTestCase
         $this->assertSame(MemoryThresholdEvaluator::REASON_FAIL, $eval['reason']);
     }
 
+    /** @test Boundary: a peak equal to fail-above fails, like warn-above warns at its exact value. */
+    public function returns_failed_at_exact_fail_above(): void
+    {
+        $rawArray = ['warn-above' => 1000, 'fail-above' => 2000];
+        $threshold = MemoryThreshold::fromArray($rawArray, new \Wtyd\Alfil\Configuration\ValidationResult(), 'job');
+        $this->assertNotNull($threshold);
+
+        $eval = MemoryThresholdEvaluator::evaluate(2000, $threshold);
+
+        $this->assertSame(MemoryThresholdEvaluator::STATE_FAILED, $eval['state']);
+        $this->assertSame(MemoryThresholdEvaluator::REASON_FAIL, $eval['reason']);
+    }
+
     /** @test */
     public function fail_takes_precedence_over_warn_when_both_cross(): void
     {

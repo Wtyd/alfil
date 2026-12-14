@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Tests\Unit\Output;
 
 use Tests\Utils\TestCase\UnitTestCase;
+use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\StreamOutput;
+use Symfony\Component\Console\Style\SymfonyStyle;
 use Wtyd\Alfil\Execution\Diagnostics;
 use Wtyd\Alfil\Output\DiagnosticsHeaderEmitter;
 use Wtyd\Alfil\Output\HeaderOptions;
@@ -71,5 +74,36 @@ class DiagnosticsHeaderEmitterTest extends UnitTestCase
         $this->emitter->emit($this->inCi(), self::TS, false, new HeaderOptions('json', false), $out);
 
         $this->assertSame('', $out->fetch());
+    }
+
+    /**
+     * @test
+     * @dataProvider structuredFormatOnSymfonyStyle
+     * On a SymfonyStyle a structured format has an error side to write to,
+     * but the header goes there only with --show-progress: without it stderr
+     * stays silent (the contract for runs from CI, pipes and agents).
+     */
+    public function structured_format_on_symfony_style_writes_to_stderr_only_with_show_progress(
+        bool $showProgress,
+        bool $expectHeader
+    ): void {
+        $stream = fopen('php://memory', 'w+');
+        $this->assertIsResource($stream);
+        $style = new SymfonyStyle(new ArrayInput([]), new StreamOutput($stream));
+
+        $this->emitter->emit($this->inCi(), self::TS, false, new HeaderOptions('json', $showProgress), $style);
+
+        rewind($stream);
+        $captured = (string) stream_get_contents($stream);
+        $this->assertSame($expectHeader, strpos($captured, 'alfil 3.5.0 on linux · gitlab-ci · ' . self::TS) !== false);
+    }
+
+    /** @return array<string, array{bool, bool}> */
+    public function structuredFormatOnSymfonyStyle(): array
+    {
+        return [
+            'without --show-progress → silent' => [false, false],
+            'with --show-progress → stderr'    => [true, true],
+        ];
     }
 }

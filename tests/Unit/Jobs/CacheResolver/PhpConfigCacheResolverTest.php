@@ -49,6 +49,15 @@ class PhpConfigCacheResolverTest extends UnitTestCase
         $this->assertNull(PhpConfigCacheResolver::resolve($this->sandbox . '/missing.php', 'cacheDirectory'));
     }
 
+    /**
+     * @test A directory is readable but is not a config file: it is refused up
+     *       front instead of being read (which raises "Is a directory").
+     */
+    public function returns_null_when_the_path_is_a_directory()
+    {
+        $this->assertNull(PhpConfigCacheResolver::resolve($this->sandbox, 'cacheDirectory'));
+    }
+
     /** @test */
     public function returns_null_when_method_is_not_called_in_file()
     {

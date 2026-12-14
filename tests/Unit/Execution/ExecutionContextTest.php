@@ -384,6 +384,26 @@ class ExecutionContextTest extends UnitTestCase
 
     /**
      * @test
+     * Same sticky-failure contract for the worktree diff (`fast-dirty`): a
+     * failed lookup is remembered, so the second call answers null without
+     * asking git again.
+     */
+    function fast_dirty_failure_is_cached_and_not_retried()
+    {
+        $fileUtils = Mockery::mock(FileUtilsInterface::class);
+        $fileUtils->shouldReceive('getWorktreeDiffFiles')->once()->andReturn(null);
+
+        $context = ExecutionContext::create($fileUtils, 'master');
+
+        $first = $context->getEffectiveSet(ExecutionMode::FAST_DIRTY);
+        $second = $context->getEffectiveSet(ExecutionMode::FAST_DIRTY);
+
+        $this->assertNull($first);
+        $this->assertNull($second);
+    }
+
+    /**
+     * @test
      * record the failure and never query FileUtils. Mockery's `->never()`
      * on getBranchDiffFiles enforces the "never queries" contract.
      */

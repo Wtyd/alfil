@@ -79,6 +79,12 @@ class MessageFileResolverTest extends UnitTestCase
         $this->assertSame([], $resolver->tempWrites, 'nothing is materialised unless inline is the winner');
     }
 
+    /** @test A root given with a trailing slash still yields a fallback path with a single separator. */
+    public function the_fallback_path_has_no_double_slash_when_the_root_ends_in_one(): void
+    {
+        $this->assertSame('/root/.git/COMMIT_EDITMSG', $this->resolver(true)->resolve(null, null, null, '/root/'));
+    }
+
     /** @return array<string, array{?string, ?string, ?string, bool, ?string}> */
     public function sourcePriorityTable(): array
     {

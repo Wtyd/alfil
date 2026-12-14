@@ -403,6 +403,29 @@ PHP;
         $this->assertStringContainsString('must be an array', $rejected['not_an_array'][0]);
     }
 
+    /**
+     * @test A non-array job is an error on its own: with no other error around
+     *       it, the config must still not be reported as valid.
+     */
+    public function a_non_array_job_alone_makes_the_config_invalid()
+    {
+        $config = <<<'PHP'
+<?php
+return [
+    'flows' => ['qa' => ['jobs' => ['good']]],
+    'jobs' => [
+        'good'         => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
+        'not_an_array' => 'nope',
+    ],
+];
+PHP;
+        file_put_contents($this->fixturesPath . '/alfil.php', $config);
+
+        $result = (new ConfigurationParser($this->fixturesPath))->parse();
+
+        $this->assertSame(["Job 'not_an_array' must be an array."], $result->getValidation()->getErrors());
+    }
+
     /** @test A config whose jobs all parse records no rejections */
     public function it_records_no_rejected_jobs_for_a_valid_config()
     {

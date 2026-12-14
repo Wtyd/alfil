@@ -71,6 +71,30 @@ class FlowDependencyGraphTest extends UnitTestCase
         );
     }
 
+    /**
+     * @test
+     * The DFS reaches the cycle through a job that is not part of it
+     * (Z → A → B → A). The message names the cycle only, not the path that
+     * led to it.
+     */
+    public function B2b_cycle_reached_through_a_lead_in_job_reports_only_the_cycle()
+    {
+        $refs = [
+            $this->ref('Z', ['A']),
+            $this->ref('A', ['B']),
+            $this->ref('B', ['A']),
+        ];
+        $result = new ValidationResult();
+
+        $graph = FlowDependencyGraph::build('qa', $refs, $result);
+
+        $this->assertNull($graph);
+        $this->assertErrorEquals(
+            "Flow 'qa': 'needs' has a cycle: A -> B -> A.",
+            $result
+        );
+    }
+
     /** @test */
     public function B3_cycle_of_three_returns_error_with_full_chain()
     {

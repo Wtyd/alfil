@@ -124,6 +124,19 @@ class StdinReaderTest extends UnitTestCase
         $this->assertSame('', $this->readerOn($directory)->read());
     }
 
+    /** @test The failed read is silenced: no PHP warning reaches the standard handler. */
+    public function it_raises_no_php_warning_on_a_stream_that_cannot_be_read()
+    {
+        $this->file = (string) tempnam(sys_get_temp_dir(), 'alfil-stdin-');
+        $writeOnly = fopen($this->file, 'w');
+        $this->assertIsResource($writeOnly);
+        error_clear_last();
+
+        $this->readerOn($writeOnly)->read();
+
+        $this->assertNull(error_get_last());
+    }
+
     /** @test The error handler in place while reading is put back afterwards. */
     public function it_leaves_the_error_handler_as_it_found_it()
     {

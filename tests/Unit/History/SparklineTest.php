@@ -49,4 +49,10 @@ class SparklineTest extends UnitTestCase
 
         $this->assertSame('▁█', $line);
     }
+
+    /** @test A value halfway between two blocks rounds to the nearest, upwards on a tie (3.5 → ▅, not ▄). */
+    public function a_midpoint_value_rounds_to_the_nearest_block(): void
+    {
+        $this->assertSame('▁▅█', Sparkline::render([0.0, 1.0, 2.0]));
+    }
 }

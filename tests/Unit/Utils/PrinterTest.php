@@ -23,9 +23,9 @@ use Wtyd\Alfil\Utils\Printer;
  * | null  | no  | yes | yes     |
  * | null  | no  | no  | no      |
  *
- * The two TTY rows cannot be pinned under PHPUnit, whose stdout may or may not
- * be a terminal; the pipe row is covered on the real binary by
- * OutputFormatsReleaseTest::text_output_through_a_pipe_carries_no_ansi_escapes.
+ * The TTY row cannot be pinned under PHPUnit, whose stdout may or may not be a
+ * terminal; the pipe row is pinned in a child process here, and on the real
+ * binary by OutputFormatsReleaseTest::text_output_through_a_pipe_carries_no_ansi_escapes.
  */
 class PrinterTest extends TestCase
 {
@@ -137,6 +137,78 @@ class PrinterTest extends TestCase
         putenv("$variable=$value");
 
         $this->assertSame("\e[41m\e[30mbad\e[0m", (new Printer())->paint('bad', '41', '30'));
+    }
+
+    /**
+     * @test
+     * Row 5 of the table, pinned in a child process whose stdout is a pipe —
+     * never a terminal, whoever runs the suite. In-process the answer would
+     * depend on how PHPUnit was launched.
+     */
+    public function off_ci_and_through_a_pipe_the_default_printer_writes_plain_text(): void
+    {
+        $env = getenv();
+        unset($env['GITHUB_ACTIONS'], $env['GITLAB_CI']);
+        $script = 'require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
+            . ' echo (new \Wtyd\Alfil\Utils\Printer())->paint("lint", "36");';
+
+        $process = proc_open([PHP_BINARY, '-r', $script], [1 => ['pipe', 'w']], $pipes, null, $env);
+        $this->assertIsResource($process);
+        $stdout = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        proc_close($process);
+
+        $this->assertSame('lint', $stdout);
+    }
+
+    /**
+     * @test
+     * @dataProvider framedErrorBlockCases
+     *
+     * The error block is framed by two 80-wide rules. Output up to 20 + 3 lines
+     * is shown whole; longer output keeps the first 20 and the last 3 lines
+     * around a marker that counts the lines left out.
+     *
+     * @param string[] $expectedBody the lines inside the frame, without the `  │ ` prefix
+     */
+    public function framed_error_block_shows_head_and_tail_of_long_output(int $lineCount, array $expectedBody): void
+    {
+        $printed = $this->capture(function () use ($lineCount): void {
+            (new Printer(false))->framedErrorBlock('phpstan', implode("\n", self::numberedLines(1, $lineCount)));
+        });
+
+        $rows = explode("\n", $printed);
+        $this->assertSame('', array_pop($rows), 'the block ends with a newline');
+        $this->assertSame('  ┌' . str_repeat('─', 79), array_shift($rows));
+        $this->assertSame('  └' . str_repeat('─', 79), array_pop($rows));
+        $this->assertSame(array_map(static function (string $line): string {
+            return "  │ $line";
+        }, $expectedBody), $rows);
+    }
+
+    /** @return array<string, array{int, string[]}> */
+    public function framedErrorBlockCases(): array
+    {
+        // TODO(usuario): rows por clase de equivalencia de $lineCount frente a
+        // headLines + tailLines = 23. Formato: 'clase' => [lineCount, expectedBody].
+        // Helpers: self::numberedLines($from, $to) → ['l<from>', …, 'l<to>'];
+        // self::omittedMarker($n) → la línea "... (n lines omitted — …)".
+        return [
+            'one line: shown whole' => [1, ['l1']],
+        ];
+    }
+
+    /** @return string[] 'l1', 'l2', … */
+    private static function numberedLines(int $from, int $to): array
+    {
+        return array_map(static function (int $n): string {
+            return "l$n";
+        }, range($from, $to));
+    }
+
+    private static function omittedMarker(int $omitted): string
+    {
+        return "... ($omitted lines omitted — run 'alfil job phpstan' for full output)";
     }
 
     /** @return array<string, array{string, string}> */

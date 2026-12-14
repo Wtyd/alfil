@@ -99,6 +99,24 @@ class ValidationResultTest extends UnitTestCase
         $this->assertSame([$depA, $depB], $merged->getDeprecations());
     }
 
+    /**
+     * @test
+     * Both sides carry a rejected job: collapsing the merge to either operand
+     * would drop the other side's job, and conf:check would stop reporting it.
+     */
+    public function it_merges_rejected_jobs_from_both_sides()
+    {
+        $a = new ValidationResult();
+        $a->addRejectedJob('job_a', ['reason A']);
+
+        $b = new ValidationResult();
+        $b->addRejectedJob('job_b', ['reason B']);
+
+        $merged = $a->merge($b);
+
+        $this->assertSame(['job_a' => ['reason A'], 'job_b' => ['reason B']], $merged->getRejectedJobs());
+    }
+
     /** @test */
     public function merge_does_not_mutate_operands()
     {

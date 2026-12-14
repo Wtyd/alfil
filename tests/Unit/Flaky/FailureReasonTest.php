@@ -161,6 +161,7 @@ class FailureReasonTest extends UnitTestCase
             'prefixed with the type'            => ['PDOException: database is gone', $text, 'database is gone'],
             'not stripped of the test name'     => ['testX timed out', $text, 'testX timed out'],
             'an attribute and no text'          => ['database is gone', '', 'database is gone'],
+            'leading blank lines: the first line with text' => ["\n  \ndatabase is gone", $text, 'database is gone'],
         ];
     }
 
@@ -188,6 +189,17 @@ class FailureReasonTest extends UnitTestCase
 
         $expected = str_repeat($character, $keptOfTheMessage) . ($keptOfTheMessage < $length ? '…' : '');
         $this->assertSame([$expected, min($length, 200)], [$message, mb_strlen($message, 'UTF-8')]);
+    }
+
+    /**
+     * @test The cut keeps the beginning of the message: a line of one repeated
+     *       character cannot tell which end was kept.
+     */
+    public function a_cut_message_keeps_its_beginning(): void
+    {
+        $message = FailureReason::fromJunit('', '', 'start' . str_repeat('a', 300), 't')->getMessage();
+
+        $this->assertSame('start' . str_repeat('a', 194) . '…', $message);
     }
 
     /**

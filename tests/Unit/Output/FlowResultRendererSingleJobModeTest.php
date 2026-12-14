@@ -7,6 +7,7 @@ namespace Tests\Unit\Output;
 use Illuminate\Container\Container;
 use Tests\Utils\TestCase\UnitTestCase;
 use Symfony\Component\Console\Output\OutputInterface;
+use Tests\Concerns\CapturesStdout;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
 use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPlan;
@@ -34,6 +35,8 @@ use Wtyd\Alfil\Output\StreamingTextOutputHandler;
  */
 class FlowResultRendererSingleJobModeTest extends UnitTestCase
 {
+    use CapturesStdout;
+
     /**
      * @test
      * @dataProvider singleJobModeMatrix
@@ -46,6 +49,26 @@ class FlowResultRendererSingleJobModeTest extends UnitTestCase
         $handler = $this->resolveSingleJobHandler($isDecorated, $stdoutIsTty);
 
         $this->assertInstanceOf($expectedHandlerClass, $handler);
+    }
+
+    /**
+     * @test
+     * The dashboard picked for a single job in a terminal is the live one: it
+     * redraws in place (cursor-up escapes) instead of appending lines.
+     */
+    function the_single_job_dashboard_in_a_terminal_redraws_in_place(): void
+    {
+        $handler = $this->resolveSingleJobHandler(true, true);
+        $this->assertInstanceOf(DashboardOutputHandler::class, $handler);
+
+        $emitted = $this->captureStdoutRaw(function () use ($handler) {
+            $handler->registerJobs(['only']);
+            $handler->onJobStart('only');
+            $handler->tick();
+            $handler->onJobSuccess('only', '1.00s');
+        });
+
+        $this->assertMatchesRegularExpression('/\x1b\[\d+A/', $emitted);
     }
 
     /**
