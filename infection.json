@@ -35,7 +35,7 @@
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::150",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::154",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::155",
-                "Wtyd\\Alfil\\Jobs\\CommitMsgJob::formatTime::167",
+                "Wtyd\\Alfil\\Jobs\\CommitMsgJob::formatTime",
                 "Wtyd\\Alfil\\Output\\ClaudeCodeResultFormatter::timeBudgetReason::107",
                 "Wtyd\\Alfil\\Output\\ToolOutputParser\\PhpmdOutputParser::parse::48",
                 "Wtyd\\Alfil\\Configuration\\KeySuggestion::suggestionFor",
@@ -63,13 +63,12 @@
                 "Wtyd\\Alfil\\Utils\\FileUtils::detectMainBranch::206",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::terminateAll::204",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::terminateAll::210",
-                "Wtyd\\Alfil\\Execution\\ProcessPool::buildAdmissionContext::152",
                 "Wtyd\\Alfil\\Execution\\Memory\\MacOsRssSampler::parseListing::111",
-                "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath::44",
+                "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath",
                 "Wtyd\\Alfil\\Configuration\\ConfigurationChecker::executableExists::192",
                 "Wtyd\\Alfil\\Execution\\Admission\\AdmissionContext::fits::91",
                 "Wtyd\\Alfil\\Execution\\FlowExecutor::applyExplicitCoresOverrides::370",
-                "Wtyd\\Alfil\\Execution\\ProcessPool::buildAdmissionContext::199",
+                "Wtyd\\Alfil\\Execution\\ProcessPool::buildAdmissionContext",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::terminateAll::399",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::155",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::156",
@@ -102,7 +101,7 @@
         },
         "CastInt": {
             "ignore": [
-                "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows::22",
+                "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows",
                 "Wtyd\\Alfil\\Output\\ToolOutputParser\\PhpmdOutputParser::parse::42",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::fillPool::102",
                 "Wtyd\\Alfil\\Execution\\Memory\\MacOsRssSampler::parseListing::111",
@@ -115,7 +114,6 @@
                 "Wtyd\\Alfil\\Output\\JunitResultFormatter::boundsFor::134",
                 "Wtyd\\Alfil\\Output\\JunitResultFormatter::parseSeconds::151",
                 "Wtyd\\Alfil\\Output\\ToolOutputParser\\PhpmdOutputParser::parse::48",
-                "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows::41",
                 "Wtyd\\Alfil\\Execution\\Process\\MacOsProcessTree::parseChildren",
                 "Wtyd\\Alfil\\Execution\\Process\\MacOsProcessTree::parseStates",
                 "Wtyd\\Alfil\\Utils\\MemoryDetector::detectMacOS",
@@ -208,7 +206,7 @@
             "ignore": [
                 "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows::29",
                 "Wtyd\\Alfil\\Output\\ProgressOutputHandler::write::94",
-                "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath::45",
+                "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath",
                 "Wtyd\\Alfil\\Output\\CI\\GitLabCIDecorator::onJobError::92",
                 "Wtyd\\Alfil\\Configuration\\ConfigurationChecker::executableExists::193",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetPlan::__construct::40",
@@ -392,7 +390,7 @@
         },
         "UnwrapStrReplace": {
             "ignore": [
-                "Wtyd\\Alfil\\Utils\\FileUtils::expandDirectory::241"
+                "Wtyd\\Alfil\\Utils\\FileUtils::expandDirectory"
             ]
         },
         "ElseIfNegation": {
@@ -402,7 +400,7 @@
         },
         "LogicalOr": {
             "ignore": [
-                "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath::47",
+                "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpstanCacheResolver::resolveRecursive::39",
                 "Wtyd\\Alfil\\Utils\\MemoryDetector::readMacOSAvailableMb::93"
             ]
