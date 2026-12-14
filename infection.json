@@ -22,7 +22,7 @@
                 "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows",
                 "Wtyd\\Alfil\\Utils\\Platform::isWindows",
                 "Wtyd\\Alfil\\Output\\ToolOutputParser\\PhpmdOutputParser::parse::42",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeDryRun::150",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeDryRun::145",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::allocate::23",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::allocate::64",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::allocate::72",
@@ -30,7 +30,7 @@
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::calculateMaxParallel::54",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::terminateAll::204",
                 "Wtyd\\Alfil\\Utils\\FileUtils::getCurrentBranch::73",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildProcessPool::646",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildProcessPool::641",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::terminateAll::399",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::150",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::154",
@@ -58,7 +58,7 @@
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::allocate::57",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::allocate::61",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::allocate::64",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::239",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::234",
                 "Wtyd\\Alfil\\Utils\\FileUtils::detectMainBranch::144",
                 "Wtyd\\Alfil\\Utils\\FileUtils::detectMainBranch::206",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::terminateAll::204",
@@ -68,7 +68,7 @@
                 "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath::44",
                 "Wtyd\\Alfil\\Configuration\\ConfigurationChecker::executableExists::192",
                 "Wtyd\\Alfil\\Execution\\Admission\\AdmissionContext::fits::91",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::applyExplicitCoresOverrides::375",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::applyExplicitCoresOverrides::370",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::buildAdmissionContext::199",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::terminateAll::399",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::155",
@@ -163,16 +163,16 @@
         },
         "TrueValue": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::220",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::756",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::215",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::751",
                 "Wtyd\\Alfil\\Execution\\Memory\\LinuxRssSampler::readTreeRssMb::64",
                 "Wtyd\\Alfil\\Execution\\Memory\\LinuxRssSampler::readTreeRssMb::75",
                 "Wtyd\\Alfil\\Execution\\Memory\\MacOsRssSampler::sumTreeKb::132",
                 "Wtyd\\Alfil\\Execution\\Memory\\MacOsRssSampler::sumTreeKb::143",
                 "Wtyd\\Alfil\\Execution\\InputFilesResolver::expandAndValidate::211",
                 "Wtyd\\Alfil\\Execution\\InputFilesResolver::expandAndValidate::222",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::836",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::863",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::831",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::858",
                 "Wtyd\\Alfil\\Execution\\InputFilesResolver::expandAndValidate::213",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpstanCacheResolver::resolveRecursive::46",
                 "Wtyd\\Alfil\\Execution\\InputFilesResolver::readManifest",
@@ -182,11 +182,11 @@
         },
         "FalseValue": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::685",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::777",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::680",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::772",
                 "Wtyd\\Alfil\\Execution\\ExecutionContext::getBranchDiffFilesLazy::275",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::770",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::863"
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::765",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::858"
             ]
         },
         "SharedCaseRemoval": {
@@ -220,11 +220,11 @@
         "MethodCallRemoval": {
             "ignore": [
                 "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows::29",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::propagateContext::249",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::propagateContext::244",
                 "Wtyd\\Alfil\\Output\\StatsTableRenderer::render::43",
                 "Wtyd\\Alfil\\Output\\StatsTableRenderer::renderTable::65",
                 "Wtyd\\Alfil\\Output\\StatsTableRenderer::renderAttribution::124",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::863",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::858",
                 "Wtyd\\Alfil\\Output\\StatsTableRenderer::render::52",
                 "Wtyd\\Alfil\\Output\\StatsTableRenderer::renderTable::81",
                 "Wtyd\\Alfil\\Output\\DiagnosticsHeaderEmitter::emit"
@@ -243,7 +243,7 @@
         "FunctionCallRemoval": {
             "ignore": [
                 "Wtyd\\Alfil\\Utils\\CpuDetector::execCommand::98",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::239",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::234",
                 "Wtyd\\Alfil\\Jobs\\PhpunitJob::getCachePaths::32",
                 "Wtyd\\Alfil\\Jobs\\PhpunitJob::getCachePaths::33",
                 "Wtyd\\Alfil\\Jobs\\PhpcsJob::extractCacheFromRuleset::85",
@@ -273,7 +273,7 @@
                 "Wtyd\\Alfil\\Execution\\Admission\\AdmissionContext::isJobReady::104",
                 "Wtyd\\Alfil\\Configuration\\JobConfiguration::validateCoresKey::463",
                 "Wtyd\\Alfil\\Execution\\ExecutionContext::filterFilesForMode::245",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::captureStagedBaseline::355",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::captureStagedBaseline::350",
                 "Wtyd\\Alfil\\Execution\\FlowPreparer::filterJobForMode::372",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::fillPool::115",
                 "Wtyd\\Alfil\\Hooks\\HookRunner::run::150",
@@ -297,8 +297,8 @@
         },
         "Coalesce": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::updatePeakThreads::280",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildResult::1113",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::updatePeakThreads::275",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildResult::1108",
                 "Wtyd\\Alfil\\Output\\CI\\GitLabCIDecorator::onJobStart::62"
             ]
         },
@@ -310,7 +310,7 @@
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::calculateMaxParallel::91",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::calculateMaxParallel::101",
                 "Wtyd\\Alfil\\Execution\\ThreadBudgetAllocator::calculateMaxParallel::111",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::228",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::223",
                 "Wtyd\\Alfil\\Execution\\FlowMemoryHandler::setup::71",
                 "Wtyd\\Alfil\\Execution\\FlowMemoryHandler::setup::72"
             ]
@@ -338,30 +338,30 @@
         },
         "NotIdentical": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::235"
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::230"
             ]
         },
         "Minus": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::235"
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::230"
             ]
         },
         "GreaterThanOrEqualTo": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::235"
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::230"
             ]
         },
         "GreaterThanOrEqualToNegotiation": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::235"
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::230"
             ]
         },
         "LogicalAnd": {
             "ignore": [
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::235",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::executeParallel::230",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows::22",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::detectUnix::55",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildProcessPool::673",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildProcessPool::668",
                 "Wtyd\\Alfil\\Jobs\\CommitMessage\\MessageFileResolver::fileExists::66",
                 "Wtyd\\Alfil\\Jobs\\PhpCsFixerJob::locateConfigFile::95",
                 "Wtyd\\Alfil\\Jobs\\PhpunitJob::locateConfigFile::62",
@@ -376,7 +376,7 @@
         "GreaterThan": {
             "ignore": [
                 "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows::22",
-                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildProcessPool::673",
+                "Wtyd\\Alfil\\Execution\\FlowExecutor::buildProcessPool::668",
                 "Wtyd\\Alfil\\Output\\JunitResultFormatter::boundsFor::134"
             ]
         },

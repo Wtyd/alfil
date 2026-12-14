@@ -27,9 +27,9 @@ trait CreatesApplication
     /**
      * Fail-safe against the BUG-21 fork-bomb pattern: if our PHPUnit invocation
      * is itself a *child* of another PHPUnit invocation (because something in
-     * the suite spawned `vendor/bin/phpunit` via `JobExecutor` /
-     * `FlowExecutor`, which use `Process::fromShellCommandLine()` with
-     * `setTimeout(null)` and run outside
+     * the suite spawned `vendor/bin/phpunit` via
+     * `FlowExecutor`, which uses `Process::fromShellCommandLine()` with
+     * `setTimeout(null)` and runs outside
      * any process fake), abort the child immediately. This
      * caps the recursion at depth 1 and prevents the OOM cascade observed on
      * 2026-05-28 (see `incidente-fork-bomb/INFORME.md`).

@@ -14,7 +14,7 @@ class PhpstanJob extends JobAbstract
     /**
      * PHPStan emits this on stderr when every input file is filtered out by
      * `excludePaths.analyse` of the active config. The wrapper concatenates
-     * stderr after stdout in JobExecutor/FlowExecutor before consulting
+     * stderr after stdout in FlowExecutor before consulting
      * isEmptyInputTolerated(), so a single str_contains over $output is enough.
      */
     private const EMPTY_INPUT_MARKER = 'No files found to analyse';

@@ -121,7 +121,7 @@ class ToolOutputFixturesRegressionTest extends UnitTestCase
 
     /**
      * Carga un fixture devolviendo (exitCode, output) donde output replica
-     * la concatenación que hace JobExecutor/FlowExecutor: stdout + stderr.
+     * la concatenación que hace FlowExecutor: stdout + stderr.
      *
      * @return array{int, string}
      */

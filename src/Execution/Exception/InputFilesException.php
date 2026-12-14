@@ -19,7 +19,6 @@ class InputFilesException extends RuntimeException implements AlfilExceptionInte
     public const EMPTY_INPUT                 = 'empty-input';
     public const ALL_INVALID                 = 'all-invalid';
     public const EXCLUDE_PATTERN_REQUIRES_INPUT = 'exclude-pattern-requires-input';
-    public const EXCLUDE_ELIMINATED_ALL      = 'exclude-eliminated-all';
 
     private string $errorCode;
 
@@ -71,14 +70,6 @@ class InputFilesException extends RuntimeException implements AlfilExceptionInte
         return new self(
             self::EXCLUDE_PATTERN_REQUIRES_INPUT,
             '--exclude-pattern requires --files or --files-from'
-        );
-    }
-
-    public static function excludeEliminatedAll(): self
-    {
-        return new self(
-            self::EXCLUDE_ELIMINATED_ALL,
-            '--exclude-pattern eliminated all input files'
         );
     }
 }

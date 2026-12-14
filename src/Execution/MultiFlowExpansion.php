@@ -43,20 +43,6 @@ final class MultiFlowExpansion
     }
 
     /**
-     * Union of jobs from the given normal flows, first-occurrence dedup by name.
-     *
-     * @param string[] $flowNames
-     * @return string[]
-     */
-    public static function mergeFlowJobs(array $flowNames, ConfigurationResult $config): array
-    {
-        return array_map(
-            static fn(JobRef $ref): string => $ref->getTarget(),
-            self::mergeFlowJobRefs($flowNames, $config)
-        );
-    }
-
-    /**
      * Union of job *references* from the given normal flows, preserving each
      * entry's attributes (needs / only-files / exclude-files), with
      * first-occurrence dedup by target.

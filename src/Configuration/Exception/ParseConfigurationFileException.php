@@ -13,12 +13,4 @@ use Wtyd\Alfil\Exception\AlfilExceptionInterface;
  */
 class ParseConfigurationFileException extends \RuntimeException implements AlfilExceptionInterface
 {
-    public static function forMessage(string $message): ParseConfigurationFileException
-    {
-        $exception = new self(
-            $message
-        );
-
-        return $exception;
-    }
 }

@@ -60,31 +60,6 @@ final class Deprecation
         $this->kind = $kind;
     }
 
-    public function getJob(): string
-    {
-        return $this->job;
-    }
-
-    public function getOldKey(): string
-    {
-        return $this->oldKey;
-    }
-
-    public function getNewKey(): string
-    {
-        return $this->newKey;
-    }
-
-    public function getRemovalVersion(): string
-    {
-        return $this->removalVersion;
-    }
-
-    public function getKind(): string
-    {
-        return $this->kind;
-    }
-
     /**
      * Canonical user-facing warning text emitted alongside the structured record.
      * Stable: any change here is a contract break for consumers parsing warnings.

@@ -80,11 +80,6 @@ class FlowExecutor
         $this->humanFormatter = $humanFormatter ?? new HumanIssueFormatter(new ToolOutputParserRegistry());
     }
 
-    public function getOutputHandler(): OutputHandler
-    {
-        return $this->outputHandler;
-    }
-
     public function setOutputHandler(OutputHandler $outputHandler): void
     {
         $this->outputHandler = $outputHandler;

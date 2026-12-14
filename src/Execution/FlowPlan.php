@@ -125,22 +125,4 @@ class FlowPlan
     {
         return $this->effectiveOptions;
     }
-
-    /**
-     * Return a clone with the given EffectiveOptionsResolution attached.
-     */
-    public function withEffectiveOptions(EffectiveOptionsResolution $resolution): self
-    {
-        return new self(
-            $this->flowName,
-            $this->jobs,
-            $this->options,
-            $this->context,
-            $this->skippedJobs,
-            $this->executionMode,
-            $this->inputFiles,
-            $this->expandedFlows,
-            $resolution
-        );
-    }
 }

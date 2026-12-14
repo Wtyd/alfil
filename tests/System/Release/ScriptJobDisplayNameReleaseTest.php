@@ -13,7 +13,7 @@ use Tests\ReleaseTestCase;
  * the executor. After the fix every Job type (including `script`) returns its
  * config key — the override in `src/Jobs/ScriptJob.php` is gone.
  *
- * Required as @group release because the consumer (`Wtyd\Alfil\Execution\JobExecutor`)
+ * Required as @group release because the consumer (`Wtyd\Alfil\Execution\FlowExecutor`)
  * lives inside the `.phar`; an asserted regression here means the fix is embedded
  * in the bundled binary.
  *
@@ -48,7 +48,7 @@ class ScriptJobDisplayNameReleaseTest extends ReleaseTestCase
 
         $this->assertEquals(0, $exitCode);
         $output = $this->getActualOutput();
-        // The success line is the canonical "name - OK. Time: X" emitted by JobExecutor.
+        // The success line is the canonical "name - OK. Time: X" emitted by the executor.
         // Before the fix it was "/bin/echo run-shared-tests - OK. Time: X" — the executable
         // path bled into the log and shadowed the job key.
         $this->assertStringContainsString('shard_alpha - OK', $output);
