@@ -11,6 +11,8 @@ class PhpstanJob extends JobAbstract
 {
     public const SUPPORTS_FAST = true;
 
+    protected const FILE_EXTENSIONS = ['php'];
+
     /**
      * PHPStan emits this on stderr when every input file is filtered out by
      * `excludePaths.analyse` of the active config. The wrapper concatenates

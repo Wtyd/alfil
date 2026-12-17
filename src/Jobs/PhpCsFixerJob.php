@@ -10,6 +10,8 @@ class PhpCsFixerJob extends JobAbstract
 {
     public const SUPPORTS_FAST = true;
 
+    protected const FILE_EXTENSIONS = ['php'];
+
     protected const ARGUMENT_MAP = [
         'config'      => ['flag' => '--config', 'type' => 'value'],
         'rules'       => ['flag' => '--rules', 'type' => 'value'],

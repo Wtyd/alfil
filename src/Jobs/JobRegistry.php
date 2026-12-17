@@ -81,6 +81,21 @@ class JobRegistry
     }
 
     /**
+     * Extensions of the files a job type reads; null when it reads any file.
+     *
+     * @return string[]|null
+     */
+    public function getFileExtensions(string $type): ?array
+    {
+        if (!$this->isSupported($type)) {
+            return null;
+        }
+        /** @var class-string<JobAbstract> */
+        $class = self::TYPE_MAP[$type];
+        return $class::getFileExtensions();
+    }
+
+    /**
      * Get the ARGUMENT_MAP for a job type (for validation without instantiation).
      *
      * @return array<string, array<string, string>>

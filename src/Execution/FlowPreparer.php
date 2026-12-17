@@ -365,14 +365,17 @@ class FlowPreparer
             return $jobConfig;
         }
 
-        $filteredFiles = $context->filterFilesForMode($mode, $jobConfig->getPaths());
+        $filteredFiles = $this->keepReadableFiles($jobConfig, $context->filterFilesForMode($mode, $jobConfig->getPaths()));
 
         if ($filteredFiles === null && $mode === ExecutionMode::FAST_BRANCH) {
             $fallbackMode = $options->getFastBranchFallback();
             if ($fallbackMode === ExecutionMode::FULL) {
                 return $jobConfig;
             }
-            $filteredFiles = $context->filterFilesForMode(ExecutionMode::FAST, $jobConfig->getPaths());
+            $filteredFiles = $this->keepReadableFiles(
+                $jobConfig,
+                $context->filterFilesForMode(ExecutionMode::FAST, $jobConfig->getPaths())
+            );
             if (empty($filteredFiles)) {
                 if ($config !== null) {
                     $config->getValidation()->addWarning("Job '$jobName' was skipped: no staged files match its paths (fast-branch fallback to fast).");
@@ -391,6 +394,26 @@ class FlowPreparer
         }
 
         return $jobConfig->withInputFiles($filteredFiles);
+    }
+
+    /**
+     * Drop the files the job's tool does not read (a README.md under src/ for
+     * phpstan), so they never reach its command line. Null stays null: it
+     * means the diff failed, not that nothing is left.
+     *
+     * @param string[]|null $files
+     * @return string[]|null
+     */
+    private function keepReadableFiles(JobConfiguration $jobConfig, ?array $files): ?array
+    {
+        $extensions = $this->jobRegistry->getFileExtensions($jobConfig->getType());
+        if ($files === null || $extensions === null) {
+            return $files;
+        }
+
+        return array_values(array_filter($files, static function (string $file) use ($extensions): bool {
+            return in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), $extensions, true);
+        }));
     }
 
     /**

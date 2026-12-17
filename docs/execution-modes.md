@@ -38,6 +38,16 @@ When running with `--fast`, `--fast-branch`, `--fast-dirty` or `--files` / `--fi
 | phpunit, phpcpd | **No** | phpunit runs tests (not source), phpcpd needs the full codebase for duplication detection |
 | custom | **No** | Opt-in via `accelerable: true` in structured mode |
 
+An accelerable job only receives the files its tool reads. A `README.md` or a `composer.json` under `src/` changes nothing for phpstan, so it is left out of the list instead of making phpstan fail on it:
+
+| Type | Files it receives |
+|---|---|
+| phpstan, psalm, rector, php-cs-fixer, pint | `.php` |
+| parallel-lint | `.php`, `.phtml`, `.php3`, `.php4`, `.php5`, `.phpt` |
+| phpcs, phpcbf, phpmd, custom | every file: the tool picks by extension itself, or the script decides |
+
+The extension is compared in any case (`.PHP` counts). When nothing is left, the job is skipped as when no file is under its `paths`. If your phpstan reads other extensions (`fileExtensions` in its `.neon`), those files are only analyzed in `full` mode.
+
 You can override the default for any job:
 
 ```php

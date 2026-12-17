@@ -10,6 +10,8 @@ class ParallelLintJob extends JobAbstract
 {
     public const SUPPORTS_FAST = true;
 
+    protected const FILE_EXTENSIONS = ['php', 'phtml', 'php3', 'php4', 'php5', 'phpt'];
+
     protected const ARGUMENT_MAP = [
         'jobs'    => ['flag' => '-j', 'type' => 'value', 'separator' => ' '],
         'exclude' => ['flag' => '--exclude', 'type' => 'repeat'],

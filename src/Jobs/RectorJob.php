@@ -10,6 +10,8 @@ class RectorJob extends JobAbstract
 {
     public const SUPPORTS_FAST = true;
 
+    protected const FILE_EXTENSIONS = ['php'];
+
     protected const ARGUMENT_MAP = [
         'config'          => ['flag' => '--config', 'type' => 'value'],
         'dry-run'         => ['flag' => '--dry-run', 'type' => 'boolean'],

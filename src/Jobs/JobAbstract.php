@@ -39,6 +39,14 @@ abstract class JobAbstract
 {
     protected const ARGUMENT_MAP = [];
 
+    /**
+     * Extensions (lowercase, no dot) of the files the tool reads when it is
+     * handed the files one by one. Null: the tool sorts them out itself.
+     *
+     * @var string[]|null
+     */
+    protected const FILE_EXTENSIONS = null;
+
     protected string $name;
 
     protected string $type;
@@ -157,6 +165,12 @@ abstract class JobAbstract
     }
 
     abstract public static function getDefaultExecutable(): string;
+
+    /** @return string[]|null */
+    public static function getFileExtensions(): ?array
+    {
+        return static::FILE_EXTENSIONS;
+    }
 
     public function getExecutable(): string
     {
