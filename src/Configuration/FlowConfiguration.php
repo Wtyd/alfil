@@ -131,6 +131,9 @@ class FlowConfiguration
         $options = null;
         if (array_key_exists('options', $raw) && is_array($raw['options'])) {
             $options = OptionsConfiguration::fromArray($raw['options'], $result);
+            if ($options->hasKey('merge-files')) {
+                $result->addWarning("Flow '$name': 'merge-files' is only read from 'flows.options'; it is ignored here.");
+            }
         }
 
         $execution = null;

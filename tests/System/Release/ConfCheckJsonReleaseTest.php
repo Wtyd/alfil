@@ -53,7 +53,7 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
 
         $expectedKeys = [
             'processes', 'failFast', 'mainBranch', 'fastBranchFallback', 'executablePrefix',
-            'reports', 'timeBudget', 'memoryBudget', 'allocator', 'stats', 'historySize',
+            'reports', 'timeBudget', 'memoryBudget', 'allocator', 'stats', 'historySize', 'mergeFiles',
         ];
         foreach ($expectedKeys as $key) {
             $this->assertArrayHasKey($key, $decoded['options'], "options must expose '$key' in the .phar");

@@ -120,7 +120,7 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
         // so a consumer never has to guess whether a key is simply absent.
         foreach (
             ['processes', 'failFast', 'mainBranch', 'fastBranchFallback', 'executablePrefix',
-                'reports', 'timeBudget', 'memoryBudget', 'allocator', 'stats', 'historySize'
+                'reports', 'timeBudget', 'memoryBudget', 'allocator', 'stats', 'historySize', 'mergeFiles'
             ] as $key
         ) {
             $this->assertArrayHasKey($key, $payload['options'], "options must expose '$key'");

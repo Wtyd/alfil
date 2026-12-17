@@ -147,6 +147,7 @@ class HookRunner
 
         // Create lazy context — does not force any execution mode.
         // Execution mode is determined per-job via config (HookRef, flow, job).
+        $this->fileUtils->setReviewWholeMerge($config->getGlobalOptions()->reviewsWholeMerge());
         $mainBranch = $config->getGlobalOptions()->getMainBranch()
             ?? $this->fileUtils->detectMainBranch();
         $context = $this->attachMessageFile(

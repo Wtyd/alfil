@@ -52,6 +52,32 @@ class OptionsConfigurationTest extends UnitTestCase
     }
 
     /**
+     * @test
+     * @dataProvider mergeFilesProvider
+     */
+    public function it_validates_merge_files(array $raw, array $errors, bool $wholeMerge): void
+    {
+        $result = new ValidationResult();
+        $options = OptionsConfiguration::fromArray($raw, $result);
+
+        $this->assertSame($errors, $result->getErrors());
+        $this->assertSame([], $result->getWarnings());
+        $this->assertSame($wholeMerge, $options->reviewsWholeMerge());
+    }
+
+    public function mergeFilesProvider(): array
+    {
+        $error = ["'merge-files' must be 'own' or 'all'."];
+        return [
+            'absent'        => [[], [], false],
+            'own'           => [['merge-files' => 'own'], [], false],
+            'all'           => [['merge-files' => 'all'], [], true],
+            'another value' => [['merge-files' => 'mine'], $error, false],
+            'a boolean'     => [['merge-files' => true], $error, false],
+        ];
+    }
+
+    /**
      * FEAT-5 · history-size validation factor table.
      *
      * @test

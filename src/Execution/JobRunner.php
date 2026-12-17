@@ -176,6 +176,7 @@ class JobRunner
             $context = ExecutionContext::forInputFiles($request->inputFiles, $this->fileUtils);
             $invocationMode = ExecutionMode::FAST;
         } else {
+            $this->fileUtils->setReviewWholeMerge($config->getGlobalOptions()->reviewsWholeMerge());
             $mainBranch = $config->getGlobalOptions()->getMainBranch()
                 ?? $this->fileUtils->detectMainBranch();
             $context = ExecutionContext::create($this->fileUtils, $mainBranch);

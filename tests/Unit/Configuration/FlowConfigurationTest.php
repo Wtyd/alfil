@@ -28,6 +28,22 @@ class FlowConfigurationTest extends UnitTestCase
         $this->assertNull($flow->getOptions());
     }
 
+    /** @test The conditions of a hook read it before any flow is chosen. */
+    public function it_warns_that_merge_files_is_ignored_in_a_flow()
+    {
+        $result = new ValidationResult();
+        FlowConfiguration::fromArray('lint', [
+            'options' => ['merge-files' => 'all'],
+            'jobs'    => ['phpcs_src'],
+        ], ['phpcs_src'], $result);
+
+        $this->assertSame([], $result->getErrors());
+        $this->assertSame(
+            ["Flow 'lint': 'merge-files' is only read from 'flows.options'; it is ignored here."],
+            $result->getWarnings()
+        );
+    }
+
     /** @test */
     public function it_parses_flow_with_options()
     {

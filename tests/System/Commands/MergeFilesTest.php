@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\System\Commands;
+
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
+use Tests\Utils\Traits\MergeInProgressTrait;
+
+/**
+ * `merge-files` reaches every command that filters files, and the notice goes
+ * to stderr.
+ *
+ * Factor table: tests/Integration/factors-merge-files.md.
+ *
+ * @group git
+ */
+class MergeFilesTest extends TestCase
+{
+    use MergeInProgressTrait;
+
+    private const NOTICE = 'ℹ Merge in progress: 1 of 2 changed files come as they are';
+
+    protected function tearDown(): void
+    {
+        $this->tearDownGitSandbox();
+        parent::tearDown();
+    }
+
+    /**
+     * @test
+     * @dataProvider invocations
+     */
+    public function each_command_reviews_what_the_merge_changes(array $arguments): void
+    {
+        $alfil = getcwd() . '/alfil';
+        $this->mergeInProgress();
+
+        $process = $this->alfil($alfil, $arguments);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertSame(1, substr_count($process->getErrorOutput(), self::NOTICE), $process->getErrorOutput());
+        $this->assertStringContainsString('src/conflict.php', $process->getOutput());
+        $this->assertStringNotContainsString('src/theirs.php', $process->getOutput());
+        $this->assertStringNotContainsString('Merge in progress', $process->getOutput());
+    }
+
+    /**
+     * @test
+     * @dataProvider invocations
+     */
+    public function each_command_reviews_the_whole_merge_when_configured(array $arguments): void
+    {
+        $alfil = getcwd() . '/alfil';
+        $this->mergeInProgress('all');
+
+        $process = $this->alfil($alfil, $arguments);
+
+        $this->assertStringNotContainsString('Merge in progress', $process->getErrorOutput());
+        $this->assertStringContainsString('src/conflict.php', $process->getOutput());
+        $this->assertStringContainsString('src/theirs.php', $process->getOutput());
+    }
+
+    public function invocations(): array
+    {
+        return [
+            'flow --fast'       => [['flow', 'qa', '--fast', '--format=json']],
+            'flow --fast-dirty' => [['flow', 'qa', '--fast-dirty', '--format=json']],
+            'flows --fast'      => [['flows', 'qa', '--fast', '--format=json']],
+            'job --fast'        => [['job', 'seen', '--fast', '--format=json']],
+        ];
+    }
+
+    /**
+     * The conditions of a hook look at the same files as its jobs.
+     *
+     * @test
+     * @dataProvider hookConditions
+     */
+    public function a_hook_runs_for_what_the_merge_changes(string $mergeFiles, string $event, bool $runs): void
+    {
+        $alfil = getcwd() . '/alfil';
+        $this->mergeInProgress($mergeFiles);
+
+        $process = $this->alfil($alfil, ['hook:run', $event]);
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $assert = $runs ? 'assertStringNotContainsString' : 'assertStringContainsString';
+        $this->$assert('skipped by execution conditions', $process->getOutput());
+    }
+
+    public function hookConditions(): array
+    {
+        return [
+            'had a conflict'            => ['', 'pre-commit', true],
+            'comes as it is'            => ['', 'pre-push', false],
+            'comes as it is · all'      => ['all', 'pre-push', true],
+        ];
+    }
+
+    private function alfil(string $alfil, array $arguments): Process
+    {
+        $process = new Process(array_merge([PHP_BINARY, $alfil], $arguments));
+        $process->run();
+        return $process;
+    }
+}

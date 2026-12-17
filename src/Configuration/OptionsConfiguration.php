@@ -19,6 +19,10 @@ class OptionsConfiguration
      */
     public const VALID_REPORT_FORMATS = OutputFormats::STRUCTURED;
 
+    /** While a merge is in progress: only the files it changes itself, or everything it brings. */
+    public const MERGE_FILES_OWN = 'own';
+    public const MERGE_FILES_ALL = 'all';
+
     private bool $failFast;
 
     private int $processes;
@@ -43,6 +47,9 @@ class OptionsConfiguration
     /** Number of runs to keep in `.alfil/history/` per flow. 0 disables persistence (FEAT-5). */
     private int $historySize;
 
+    /** Only read from the global options: hook conditions need it before any flow is known. */
+    private string $mergeFiles;
+
     /** @var array<string, true> Keys explicitly declared in raw config (used by EffectiveOptionsResolver) */
     private array $declaredKeys = [];
 
@@ -62,7 +69,8 @@ class OptionsConfiguration
         ?MemoryBudgetConfiguration $memoryBudget = null,
         string $allocator = AllocatorStrategy::FIFO,
         bool $stats = false,
-        int $historySize = 0
+        int $historySize = 0,
+        string $mergeFiles = self::MERGE_FILES_OWN
     ) {
         $this->failFast = $failFast;
         $this->processes = $processes;
@@ -75,6 +83,7 @@ class OptionsConfiguration
         $this->allocator = $allocator;
         $this->stats = $stats;
         $this->historySize = $historySize;
+        $this->mergeFiles = $mergeFiles;
     }
 
     /**
@@ -159,6 +168,7 @@ class OptionsConfiguration
         $allocator = self::parseAllocator($raw, $result);
         $stats = self::parseStats($raw, $result);
         $historySize = self::parseHistorySize($raw, $result);
+        $mergeFiles = self::parseMergeFiles($raw, $result);
 
         self::reportUnknownAndCliOnlyKeys($raw, $result);
 
@@ -173,7 +183,8 @@ class OptionsConfiguration
             $memoryBudget,
             $allocator,
             $stats,
-            $historySize
+            $historySize,
+            $mergeFiles
         );
         foreach (self::knownTopLevelKeys() as $key) {
             if (array_key_exists($key, $raw)) {
@@ -233,6 +244,7 @@ class OptionsConfiguration
             'allocator',
             'stats',
             'history-size',
+            'merge-files',
         ];
     }
 
@@ -300,6 +312,19 @@ class OptionsConfiguration
             return 0;
         }
         return $raw['history-size'];
+    }
+
+    /**
+     * @param array<string, mixed> $raw
+     */
+    private static function parseMergeFiles(array $raw, ValidationResult $result): string
+    {
+        $value = $raw['merge-files'] ?? self::MERGE_FILES_OWN;
+        if ($value !== self::MERGE_FILES_OWN && $value !== self::MERGE_FILES_ALL) {
+            $result->addError("'merge-files' must be 'own' or 'all'.");
+            return self::MERGE_FILES_OWN;
+        }
+        return $value;
     }
 
     /**
@@ -394,6 +419,11 @@ class OptionsConfiguration
     public function getHistorySize(): int
     {
         return $this->historySize;
+    }
+
+    public function reviewsWholeMerge(): bool
+    {
+        return $this->mergeFiles === self::MERGE_FILES_ALL;
     }
 
     public static function defaults(): self

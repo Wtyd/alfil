@@ -79,7 +79,7 @@ mode).
 The `options` object always carries the **full execution-option set** with a
 stable shape — `processes`, `failFast`, `mainBranch`, `fastBranchFallback`,
 `executablePrefix`, `reports`, `timeBudget`, `memoryBudget`, `allocator`,
-`stats`, `historySize`. The two budgets are serialised **symmetrically**: `null`
+`stats`, `historySize`, `mergeFiles`. The two budgets are serialised **symmetrically**: `null`
 when unset, or an object (`timeBudget: {warnAfter, failAfter}`,
 `memoryBudget: {warnAbove, failAbove}`) when declared — so a consumer never has
 to guess whether a key is simply absent. `reports` is always an object, `{}`

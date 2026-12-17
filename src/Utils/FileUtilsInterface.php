@@ -5,9 +5,16 @@ namespace Wtyd\Alfil\Utils;
 interface FileUtilsInterface
 {
     /**
-     * @return array Files modified and staged since last commit.
+     * @return array Files modified and staged since last commit. While a merge is in progress, only
+     *               the ones the merge itself changes ({@see MergeFilter}), unless told otherwise.
      */
     public function getModifiedFiles(): array;
+
+    /**
+     * Whether getModifiedFiles() and getWorktreeDiffFiles() return, while a merge is in progress,
+     * everything that comes from the branch being merged (`merge-files: all`). Default false.
+     */
+    public function setReviewWholeMerge(bool $wholeMerge): void;
 
     /**
      * Check if two files are the same file. The problem comes when the configuration file file is preceded by the string

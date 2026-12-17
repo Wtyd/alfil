@@ -192,6 +192,7 @@ class CheckConfigurationFileCommand extends Command
             'allocator' => $options->getAllocator(),
             'stats' => $options->isStats(),
             'historySize' => $options->getHistorySize(),
+            'mergeFiles' => $options->reviewsWholeMerge() ? 'all' : 'own',
         ];
     }
 
@@ -334,6 +335,9 @@ class CheckConfigurationFileCommand extends Command
         }
         if ($options->hasKey('history-size')) {
             $optionRows[] = ['history-size', (string) $options->getHistorySize()];
+        }
+        if ($options->hasKey('merge-files')) {
+            $optionRows[] = ['merge-files', $options->reviewsWholeMerge() ? 'all' : 'own'];
         }
         $this->table(['Option', 'Value'], $optionRows);
 

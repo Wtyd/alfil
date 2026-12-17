@@ -124,6 +124,33 @@ When `--fast-branch` still cannot compute the diff (the branch started further b
 ],
 ```
 
+## Committing a merge
+
+When a merge stops on a conflict, everything the other branch brings is staged next to the files you resolve, and it was already reviewed there. While the merge is in progress, `fast` and `fast-dirty` review only what the merge itself changes:
+
+| File | Reviewed |
+|---|---|
+| Comes as it is from the branch being merged | no |
+| Had a conflict, whatever it was resolved with: your version, theirs or a mix | yes |
+| Changed on both sides and merged by git without a conflict | yes |
+| Edited by hand during the merge, or added to it | yes |
+| Untracked (`--fast-dirty`) | yes |
+
+In a merge of several branches, a file is left out when it is the same as in any of them. The [`only-files` / `exclude-files` conditions of a hook](configuration/hooks.md#conditional-execution) look at the same set, and so does `fast-branch` for the staged files it adds to the diff. The run says on stderr how many files it leaves out.
+
+A file that comes as it is can still break against your branch: it may call something you removed. That is for the CI of the merge to catch. To review everything before committing, as up to 4.1:
+
+```php
+'flows' => [
+    'options' => ['merge-files' => 'all'],
+],
+```
+
+This only applies to a merge that stops before its commit (a conflict, or `git merge --no-commit`):
+
+- A merge without conflicts does not fire `pre-commit` but `pre-merge-commit`, and git has not yet recorded the merge when it runs that hook: there `fast` reviews everything the other branch brings.
+- `git merge --squash` records no merge either: its commit is reviewed whole.
+
 ## Fast-dirty mode (`--fast-dirty`)
 
 `--fast-dirty` analyzes the **unified working tree** — everything dirty vs `HEAD`, regardless of stage state, plus untracked files that are not ignored. The set is the union of:

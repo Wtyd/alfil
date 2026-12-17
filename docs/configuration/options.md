@@ -18,6 +18,7 @@ Execution options control how flows run their jobs. They can be set globally (fo
 | `allocator` | String | `'fifo'` | Admission strategy when the pool fills: `fifo` (strict order) or `greedy` (first-fit scan). See [Allocator strategy](#allocator-strategy-allocator). |
 | `stats` | Boolean | `false` | Activate RSS sampling and emit the `--stats` summary table. See [Stats](#stats-stats). |
 | `history-size` | Integer | `0` | Persist each run under `.alfil/history/` and keep the last N per flow (FIFO) for [`profile`](../cli/profile.md). `0` disables it. See [`alfil profile`](../cli/profile.md#enabling-history). |
+| `merge-files` | String | `'own'` | Which files are reviewed while a merge is being committed: `'own'`, the ones the merge itself changes; `'all'`, everything the other branch brings. Only in `flows.options`. See [Committing a merge](../execution-modes.md#committing-a-merge). |
 
 ## Priority
 

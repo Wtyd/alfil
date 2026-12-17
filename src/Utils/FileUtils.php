@@ -12,6 +12,10 @@ class FileUtils implements FileUtilsInterface
     /** The prefix a tool may put in front of a path it reports as the project root. */
     private const ROOT_PATH = './';
 
+    private bool $reviewWholeMerge = false;
+
+    private bool $mergeNoticeShown = false;
+
     /**
      * @return array Files modified and staged since last commit.
      */
@@ -21,7 +25,44 @@ class FileUtils implements FileUtilsInterface
         exec('git diff --cached --name-only --diff-filter=ACMR', $modifiedFiles);
         //git diff --cached --name-status
 
-        return $modifiedFiles;
+        return $this->withoutMergedAsIs($modifiedFiles, '--cached');
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function setReviewWholeMerge(bool $wholeMerge): void
+    {
+        $this->reviewWholeMerge = $wholeMerge;
+    }
+
+    /**
+     * @param string[] $files what differs from HEAD
+     * @param string $scope see {@see MergeFilter::ownFiles()}
+     * @return string[]
+     */
+    private function withoutMergedAsIs(array $files, string $scope): array
+    {
+        $own = $this->reviewWholeMerge ? null : (new MergeFilter())->ownFiles($files, $scope);
+        if ($own === null) {
+            return $files;
+        }
+
+        $excluded = count(array_diff($files, $own));
+        if ($excluded > 0 && !$this->mergeNoticeShown) {
+            $this->mergeNoticeShown = true;
+            $this->emitNotice(
+                "ℹ Merge in progress: $excluded of " . count($files) . ' changed files come as they are from the branch'
+                . " being merged and are not reviewed ('merge-files' => 'all' reviews them)"
+            );
+        }
+        return $own;
+    }
+
+    /** Seam for tests: production writes to STDERR. */
+    protected function emitNotice(string $message): void
+    {
+        fwrite(STDERR, $message . PHP_EOL);
     }
 
     /**
@@ -152,6 +193,8 @@ class FileUtils implements FileUtilsInterface
         if ($returnCode !== 0) {
             return null;
         }
+
+        $tracked = $this->withoutMergedAsIs($tracked, '');
 
         // Untracked, respecting .gitignore.
         $untracked = [];
