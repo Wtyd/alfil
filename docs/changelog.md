@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 
 **A run stopped from outside takes its jobs with it.** When a CI runner canceled the job, or you pressed Ctrl-C, Alfil died on the spot: the test workers it had started went on running with nobody waiting for them, and `--format=json` left an empty stdout. On `SIGTERM`, `SIGINT` and `SIGHUP` it now stops every job in flight with its whole process tree, skips the rest, prints the report of what it got to and exits with `128` + the signal. The jobs cut short say `killedReason: "interrupted by SIGTERM"`. It applies to `flow`, `flows`, `job` and `hook:run`, needs the `pcntl` extension, and does not work on Windows. See [Stopping a run](troubleshooting.md#stopping-a-run).
 
+**`timeout` kills a job that hangs.** `fail-after` judges a job once it has ended, so one that never ended kept the whole run waiting. With `'timeout' => 1800` in a job, it is killed with everything it started when it is still running after that many seconds, and is KO with `killedReason: "timeout of 1800s exceeded"`. Only that job dies: the rest of the flow goes on. `fail-after` works as before. See [Killing a job that hangs](configuration/jobs.md#killing-a-job-that-hangs-timeout).
+
 ### Changed
 
 - A job killed by the flow's `memory-budget` now says so where its output is shown (`Job killed: flow memory-budget exceeded`) and in the `message` of its JUnit failure. Before, only `killedReason` and the agent hook said it.

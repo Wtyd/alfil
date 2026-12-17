@@ -51,6 +51,7 @@ The following keywords are available for all job types (except `custom` and `com
 | `cores` | Integer | Reserve N cores in the [thread budget](options.md#thread-budget). See [Reserving cores explicitly](#reserving-cores-cores-or-the-tools-native-flag) below. |
 | `memory` | Integer or Object | Per-job memory threshold (MB) — and 2D allocator reservation when given as a short integer. See [Per-job memory threshold](#per-job-memory-threshold-memory) below. |
 | `warn-after` / `fail-after` | Integer | Per-job time thresholds (seconds). See [Per-job time threshold](#per-job-time-threshold-warn-after-fail-after) below. |
+| `timeout` | Integer | Seconds after which the job is killed. See [Killing a job that hangs](#killing-a-job-that-hangs-timeout) below. |
 | `junit` | String | Path of the junit XML file the job's tool writes. Read by [`flow --repeat`](../how-to/flaky-tests.md) after each pass; ignored otherwise. `phpunit` and `paratest` jobs fall back to their `log-junit`. `conf:check` warns when it differs from `log-junit`. |
 
 !!! tip
@@ -224,6 +225,34 @@ CLI override on a single-job run: `alfil job <name> --warn-after=N
 --fail-after=N` (or `--no-time-budget` to disable both layers for that
 run). See [Time budget](options.md#time-budget-time-budget) for the
 flow-level counterpart and the cross-layer rules.
+
+## Killing a job that hangs (`timeout`)
+
+`fail-after` judges a job once it has ended, so a job that hangs keeps
+hanging. `timeout` (seconds) puts an end to it:
+
+```php
+'jobs' => [
+    'phpunit' => [
+        'type'       => 'phpunit',
+        'fail-after' => 600,    // KO if it takes longer, once it ends
+        'timeout'    => 1800,   // killed if it is still running by then
+    ],
+],
+```
+
+The job is killed with everything it started (`SIGTERM`, then `SIGKILL`
+after 5 seconds) and is KO, also with `ignore-errors-on-exit`. Its
+`killedReason` is `timeout of 1800s exceeded`, shown in every format. The
+other jobs of the flow keep running; the ones that `need` it are skipped,
+and `fail-fast` applies as with any other failure. The time counts from the
+moment the job starts, not while it waits in the queue.
+
+A job without `timeout` has no limit. `conf:check` rejects values that are
+not positive integers, and warns when `timeout` is lower than `warn-after` or
+`fail-after`, which would never be reached. `commit-msg` jobs do not accept
+it. On Windows, or without the `posix` PHP extension, only the job's own
+process is stopped and what it started may survive.
 
 ## Job inheritance (`extends`)
 

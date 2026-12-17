@@ -110,7 +110,7 @@ How it differs from `custom`:
 | `paths` / `--fast` | Not supported | Structured mode, opt-in via `accelerable` |
 | `re-stage` | Not supported | Supported |
 
-The [common keywords](../configuration/jobs.md#common-keywords) (`executable-prefix`, `ignore-errors-on-exit`, `fail-fast`, `cores`, `warn-after`/`fail-after`, `memory`) apply as in any other type.
+The [common keywords](../configuration/jobs.md#common-keywords) (`executable-prefix`, `ignore-errors-on-exit`, `fail-fast`, `cores`, `warn-after`/`fail-after`, `timeout`, `memory`) apply as in any other type.
 
 For new configurations prefer `custom`, which covers the same case (simple mode) and more. `script` remains useful for its minimal shape: several jobs sharing one runner with different arguments via [`extends`](../configuration/jobs.md), each reported under its own job name.
 

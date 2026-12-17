@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Execution;
+
+use Tests\Utils\TestCase\UnitTestCase;
+use Wtyd\Alfil\Configuration\FlowDependencyGraph;
+use Wtyd\Alfil\Configuration\JobConfiguration;
+use Wtyd\Alfil\Configuration\JobRef;
+use Wtyd\Alfil\Configuration\OptionsConfiguration;
+use Wtyd\Alfil\Configuration\ValidationResult;
+use Wtyd\Alfil\Execution\FlowExecutor;
+use Wtyd\Alfil\Execution\FlowPlan;
+use Wtyd\Alfil\Execution\FlowResult;
+use Wtyd\Alfil\Execution\JobResult;
+use Wtyd\Alfil\Jobs\CustomJob;
+use Wtyd\Alfil\Output\NullOutputHandler;
+
+/**
+ * The per-job `timeout` in both execution loops, against real processes.
+ *
+ * @see factors-timeout.md
+ */
+class FlowExecutorTimeoutTest extends UnitTestCase
+{
+    private const REASON = 'timeout of 1s exceeded';
+
+    public function paths(): array
+    {
+        return ['sequential' => [1], 'parallel' => [2]];
+    }
+
+    /**
+     * @test
+     * @dataProvider paths
+     */
+    public function a_job_is_killed_when_it_runs_past_its_timeout(int $processes): void
+    {
+        $start = microtime(true);
+        $result = $this->runJobs($processes, [
+            $this->job('stuck', 'echo half; sleep 20', ['timeout' => 1]),
+            $this->job('next', 'sleep 0.1'),
+        ]);
+
+        $this->assertLessThan(6, microtime(true) - $start);
+        $this->assertFalse($result->isSuccess());
+        $this->assertKilled($result->getJobResult('stuck'));
+        $this->assertStringContainsString('half', $result->getJobResult('stuck')->getOutput());
+        $this->assertTrue($result->getJobResult('next')->isSuccess());
+    }
+
+    /**
+     * @test
+     * @dataProvider paths
+     */
+    public function a_job_that_ends_in_time_keeps_its_own_result(int $processes): void
+    {
+        $result = $this->runJobs($processes, [
+            $this->job('passes', 'exit 0', ['timeout' => 5]),
+            $this->job('fails', 'exit 3', ['timeout' => 5]),
+        ]);
+
+        $this->assertTrue($result->getJobResult('passes')->isSuccess());
+        $this->assertSame(3, $result->getJobResult('fails')->getExitCode());
+        $this->assertNull($result->getJobResult('passes')->getKilledReason());
+        $this->assertNull($result->getJobResult('fails')->getKilledReason());
+    }
+
+    /**
+     * @test
+     * @dataProvider paths
+     */
+    public function ignoring_the_errors_of_a_job_does_not_ignore_its_timeout(int $processes): void
+    {
+        $result = $this->runJobs($processes, [
+            $this->job('stuck', 'sleep 20', ['timeout' => 1, 'ignore-errors-on-exit' => true]),
+            $this->job('next', 'true'),
+        ]);
+
+        $this->assertKilled($result->getJobResult('stuck'));
+    }
+
+    /** @test */
+    public function the_jobs_running_next_to_it_end_by_themselves(): void
+    {
+        $result = $this->runJobs(3, [
+            $this->job('stuck', 'sleep 20', ['timeout' => 1]),
+            $this->job('also_stuck', 'sleep 20', ['timeout' => 1]),
+            $this->job('slow', 'sleep 1.6; echo done'),
+        ]);
+
+        $this->assertKilled($result->getJobResult('stuck'));
+        $this->assertKilled($result->getJobResult('also_stuck'));
+        $this->assertTrue($result->getJobResult('slow')->isSuccess());
+        $this->assertStringContainsString('done', $result->getJobResult('slow')->getOutput());
+    }
+
+    /**
+     * The cores and the memory of the killed job have to come back: `waiting`
+     * needs all of them, and would never be admitted otherwise.
+     *
+     * @test
+     */
+    public function what_it_had_reserved_is_released(): void
+    {
+        $result = $this->runJobs(2, [
+            $this->job('stuck', 'sleep 20', ['timeout' => 1, 'cores' => 2]),
+            $this->job('waiting', 'echo in', ['cores' => 2]),
+        ]);
+
+        $this->assertKilled($result->getJobResult('stuck'));
+        $this->assertTrue($result->getJobResult('waiting')->isSuccess());
+    }
+
+    /**
+     * @test
+     * @dataProvider paths
+     */
+    public function the_jobs_that_need_it_are_skipped(int $processes): void
+    {
+        $refs = [new JobRef('stuck'), new JobRef('dependent', null, null, ['stuck'])];
+        $result = $this->runJobs($processes, [
+            $this->job('stuck', 'sleep 20', ['timeout' => 1]),
+            $this->job('dependent', 'true'),
+        ], false, FlowDependencyGraph::build('qa', $refs, new ValidationResult()));
+
+        $this->assertKilled($result->getJobResult('stuck'));
+        $this->assertSame('needs stuck failed', $result->getJobResult('dependent')->getSkipReason());
+    }
+
+    /**
+     * @test
+     * @dataProvider paths
+     */
+    public function it_triggers_fail_fast_like_any_other_failure(int $processes): void
+    {
+        $result = $this->runJobs($processes, [
+            $this->job('stuck', 'sleep 20', ['timeout' => 1, 'cores' => $processes]),
+            $this->job('queued', 'true', ['cores' => $processes]),
+        ], true);
+
+        $this->assertKilled($result->getJobResult('stuck'));
+        $this->assertSame('skipped by fail-fast', $result->getJobResult('queued')->getSkipReason());
+    }
+
+    /**
+     * @test
+     * @dataProvider paths
+     */
+    public function fail_after_still_waits_for_the_job_to_end(int $processes): void
+    {
+        $result = $this->runJobs($processes, [
+            $this->job('slow', 'sleep 1.2; echo done', ['fail-after' => 1]),
+            $this->job('next', 'true'),
+        ]);
+
+        $slow = $result->getJobResult('slow');
+        $this->assertFalse($slow->isSuccess());
+        $this->assertNull($slow->getKilledReason());
+        $this->assertSame(0, $slow->getExitCode());
+        $this->assertStringContainsString('done', $slow->getOutput());
+    }
+
+    private function assertKilled(?JobResult $result): void
+    {
+        $this->assertNotNull($result);
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame(self::REASON, $result->getKilledReason());
+    }
+
+    private function job(string $name, string $script, array $extra = []): CustomJob
+    {
+        return new CustomJob(new JobConfiguration($name, 'custom', ['script' => $script] + $extra));
+    }
+
+    /** @param CustomJob[] $jobs */
+    private function runJobs(
+        int $processes,
+        array $jobs,
+        bool $failFast = false,
+        ?FlowDependencyGraph $graph = null
+    ): FlowResult {
+        $options = new OptionsConfiguration($failFast, $processes);
+        $plan = new FlowPlan('qa', $jobs, $options, null, [], 'full', null, null, null, $graph);
+        return (new FlowExecutor(new NullOutputHandler()))->execute($plan);
+    }
+}

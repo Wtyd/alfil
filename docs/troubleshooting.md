@@ -59,6 +59,7 @@ See [Job dependencies (`needs`)](configuration/flows.md#job-dependencies-needs).
 | `'warn-after' (N) must be less than 'fail-after' (M).` | Inverted thresholds. | `warn-after` must trigger before `fail-after`. |
 | `'warn-above' (N) must be less than 'fail-above' (M).` | Inverted memory thresholds. | Same rule. |
 | `'fail-after' must be a positive integer (seconds).` | Zero, negative or non-integer. | Use a positive integer. |
+| `'timeout' (N) is lower than 'fail-after' (M), which will never be reached.` | The job is killed before the threshold can judge it. | Raise `timeout` or drop the threshold. |
 | `'warn-above' must be a positive integer (MB).` | Same family for memory budgets. | Use a positive integer in megabytes. |
 | `'memory' must be either a positive integer (MB) or an object …` | Wrong shape on per-job `memory`. | Use `'memory' => 1500` (short form) or `'memory' => ['reserved' => N, 'warn-above' => …, 'fail-above' => …]`. |
 | `'reports' must be a map of format => path.` | Wrong shape. | Use `'reports' => ['sarif' => 'reports/qa.sarif']`. |

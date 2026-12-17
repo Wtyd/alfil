@@ -1202,6 +1202,61 @@ class JobConfigurationTest extends UnitTestCase
         $this->assertStringContainsString('(45)', $errorText);
     }
 
+    /**
+     * @test
+     * @dataProvider validTimeouts
+     */
+    public function it_warns_about_the_thresholds_a_timeout_makes_unreachable(array $config, array $warnings): void
+    {
+        $result = new ValidationResult();
+        JobConfiguration::fromArray('tests', ['type' => 'phpunit'] + $config, $result, new JobRegistry());
+
+        $this->assertSame([], $result->getErrors());
+        $this->assertSame($warnings, $result->getWarnings());
+    }
+
+    public function validTimeouts(): array
+    {
+        $unreachable = static function (string $key): string {
+            return "Job 'tests': 'timeout' (60) is lower than '$key' (61), which will never be reached.";
+        };
+        return [
+            'alone'                    => [['timeout' => 1], []],
+            'above both thresholds'    => [['timeout' => 60, 'warn-after' => 10, 'fail-after' => 59], []],
+            'equal to fail-after'      => [['timeout' => 60, 'fail-after' => 60], []],
+            'below fail-after'         => [['timeout' => 60, 'fail-after' => 61], [$unreachable('fail-after')]],
+            'below warn-after'         => [['timeout' => 60, 'warn-after' => 61], [$unreachable('warn-after')]],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider invalidTimeouts
+     * @param mixed $timeout
+     */
+    public function it_rejects_a_timeout_that_is_not_a_positive_integer(string $type, $timeout, string $error): void
+    {
+        $result = new ValidationResult();
+        $config = ['type' => $type, 'timeout' => $timeout] + ($type === 'custom' ? ['script' => 'true'] : []);
+        JobConfiguration::fromArray('tests', $config, $result, new JobRegistry());
+
+        $this->assertSame([$error], $result->getErrors());
+        $this->assertSame([], $result->getWarnings());
+    }
+
+    public function invalidTimeouts(): array
+    {
+        $error = "Job 'tests': 'timeout' must be a positive integer (seconds).";
+        return [
+            'zero'       => ['phpunit', 0, $error],
+            'negative'   => ['custom', -1, $error],
+            'string'     => ['phpunit', '60', $error],
+            'float'      => ['phpunit', 1.5, $error],
+            'null'       => ['phpunit', null, $error],
+            'commit-msg' => ['commit-msg', 60, "Job 'tests': key 'timeout' is not applicable to type 'commit-msg'."],
+        ];
+    }
+
     /** @test */
     public function it_rejects_zero_warn_after_in_job()
     {

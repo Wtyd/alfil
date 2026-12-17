@@ -67,6 +67,9 @@ abstract class JobAbstract
 
     protected ?int $failAfter = null;
 
+    /** Seconds after which the job is killed. */
+    protected ?int $timeout = null;
+
     protected ?int $memoryReserve = null;
 
     protected ?MemoryThreshold $memoryThreshold = null;
@@ -89,6 +92,7 @@ abstract class JobAbstract
         $this->coresOverride = $this->extractCoresOverride();
         $this->warnAfter = $this->extractPositiveInt('warn-after');
         $this->failAfter = $this->extractPositiveInt('fail-after');
+        $this->timeout = $this->extractPositiveInt('timeout');
         $this->memoryReserve = $config->getMemoryReserve();
         $this->memoryThreshold = $config->getMemoryThreshold();
         unset($this->args['memory']);
@@ -441,6 +445,15 @@ abstract class JobAbstract
     public function getFailAfter(): ?int
     {
         return $this->failAfter;
+    }
+
+    /**
+     * Seconds the job may run before it is killed, or null when it has no
+     * limit. Unlike `fail-after`, which judges the job once it has ended.
+     */
+    public function getTimeout(): ?int
+    {
+        return $this->timeout;
     }
 
     /**

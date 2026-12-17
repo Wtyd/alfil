@@ -245,7 +245,7 @@ alfil flow qa --format=json
 | `memoryReserved` | integer or null | MB reserved by the 2D allocator for this job. `null` when no short-form `memory:` was declared. |
 | `memoryPeak` | integer or null | Peak RSS observed (MB). `null` when the sampler did not run (no stats / Windows). |
 | `memoryThreshold` | object or null | Per-job memory threshold state. `null` when no `memory` threshold configured. See [Per-job memory threshold block](#per-job-memory-threshold-block). |
-| `killedReason` | string or null | Set when the job was killed mid-run: `"flow memory-budget exceeded"`, or `"interrupted by SIGTERM"` (`SIGINT`, `SIGHUP`) when the run was [stopped from outside](../troubleshooting.md#stopping-a-run). `null` otherwise. |
+| `killedReason` | string or null | Set when the job was killed mid-run: `"flow memory-budget exceeded"`, `"timeout of 60s exceeded"` (the job's [`timeout`](../configuration/jobs.md#killing-a-job-that-hangs-timeout)), or `"interrupted by SIGTERM"` (`SIGINT`, `SIGHUP`) when the run was [stopped from outside](../troubleshooting.md#stopping-a-run). `null` otherwise. |
 | `inputFiles` | object | Present on accelerable jobs in files mode. The slice of input files that matched this job's `paths`. |
 
 ### Time budget block

@@ -232,6 +232,34 @@ class JobConfiguration
                 "Job '$name': key 'time-budget' is not valid in jobs; use 'warn-after'/'fail-after' instead."
             );
         }
+
+        self::validateTimeoutKey($name, $config, ['warn-after' => $warnAfter, 'fail-after' => $failAfter], $result);
+    }
+
+    /**
+     * `timeout` kills the job; the thresholds judge how long it took once it
+     * ended. A threshold above the timeout can never be reached.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, ?int> $thresholds
+     */
+    private static function validateTimeoutKey(
+        string $name,
+        array $config,
+        array $thresholds,
+        ValidationResult $result
+    ): void {
+        $timeout = self::extractPositiveInt($name, 'timeout', $config, $result);
+        if ($timeout === null) {
+            return;
+        }
+        foreach ($thresholds as $key => $seconds) {
+            if ($seconds !== null && $timeout < $seconds) {
+                $result->addWarning(
+                    "Job '$name': 'timeout' ($timeout) is lower than '$key' ($seconds), which will never be reached."
+                );
+            }
+        }
     }
 
     /**
@@ -515,7 +543,7 @@ class JobConfiguration
             // 'time-budget' is recognised so the unknown-key loop doesn't emit a
             // duplicate warning; the dedicated check in validateTimeBudgetKeys()
             // already rejects it as an error (BUG-10).
-            ['executable-path', 'other-arguments', 'ignore-errors-on-exit', 'fail-fast', 'paths', 'rules', 'script', 'accelerable', 'execution', 'executable-prefix', 'cores', 'warn-after', 'fail-after', 'memory', 'time-budget', 'cache-dir', 'junit']
+            ['executable-path', 'other-arguments', 'ignore-errors-on-exit', 'fail-fast', 'paths', 'rules', 'script', 'accelerable', 'execution', 'executable-prefix', 'cores', 'warn-after', 'fail-after', 'timeout', 'memory', 'time-budget', 'cache-dir', 'junit']
         );
 
         self::reportUnknownAndCliOnlyJobKeys($name, $type, $config, $knownKeys, $result);
@@ -645,7 +673,7 @@ class JobConfiguration
         array $config,
         ValidationResult $result
     ): void {
-        $sharedKeys = ['executable-path', 'other-arguments', 'ignore-errors-on-exit', 'fail-fast', 'paths', 'accelerable', 'execution', 'executable-prefix', 'cores', 'warn-after', 'fail-after', 'memory', 'junit'];
+        $sharedKeys = ['executable-path', 'other-arguments', 'ignore-errors-on-exit', 'fail-fast', 'paths', 'accelerable', 'execution', 'executable-prefix', 'cores', 'warn-after', 'fail-after', 'timeout', 'memory', 'junit'];
         $knownKeys = $type === 'custom'
             ? array_merge(['script', 're-stage'], $sharedKeys)
             : $sharedKeys;

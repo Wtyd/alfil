@@ -423,6 +423,26 @@ class ProcessPool
         return $terminated;
     }
 
+    /**
+     * Terminate only these jobs, releasing what they had reserved, and return
+     * their entries. The rest keep running.
+     *
+     * @param string[] $names
+     * @return array<string, array{process: ?Process, job: JobAbstract, start: float, result?: JobResult}>
+     */
+    public function terminateJobs(array $names): array
+    {
+        $terminated = array_intersect_key($this->running, array_flip($names));
+        $this->terminator()->terminate(array_values(array_filter(array_column($terminated, 'process'))));
+
+        foreach (array_keys($terminated) as $name) {
+            $this->releaseReservation($name);
+            unset($this->running[$name]);
+        }
+
+        return $terminated;
+    }
+
     private function terminator(): ProcessTerminator
     {
         if ($this->terminator === null) {

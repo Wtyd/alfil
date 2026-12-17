@@ -882,8 +882,7 @@ class FlowExecutor
                 $memoryHandler->tick($pool->getRunning());
             }
 
-            foreach ($pool->pollCompleted() as $entry) {
-                $result = $this->collectResult($entry);
+            foreach ($this->collectFinished($pool) as $result) {
                 $results[] = $result;
                 $pool->notifyResult($result->getJobName(), $result->isSuccess(), false);
 
@@ -936,6 +935,45 @@ class FlowExecutor
         }
 
         return $this->attachNeedsToResults($results, $dependencyGraph);
+    }
+
+    /**
+     * Results of the jobs that ended since the last poll, plus those of the
+     * ones that ran past their `timeout`, which are killed here. Polling goes
+     * first: a job that ended by itself is judged by what it did.
+     *
+     * @return JobResult[]
+     */
+    private function collectFinished(ProcessPool $pool): array
+    {
+        $results = [];
+        foreach ($pool->pollCompleted() as $entry) {
+            $results[] = $this->collectResult($entry);
+        }
+
+        $overdue = [];
+        foreach ($pool->getRunning() as $name => $entry) {
+            if ($this->isOverdue($entry['job'], $entry['start'])) {
+                $overdue[] = $name;
+            }
+        }
+        if ($overdue !== []) {
+            foreach ($pool->terminateJobs($overdue) as $entry) {
+                $results[] = $this->collectResult($entry, $this->timeoutReason($entry['job']));
+            }
+        }
+
+        return $results;
+    }
+
+    private function isOverdue(JobAbstract $job, float $start): bool
+    {
+        return $job->getTimeout() !== null && $this->now() - $start >= $job->getTimeout();
+    }
+
+    private function timeoutReason(JobAbstract $job): string
+    {
+        return "timeout of {$job->getTimeout()}s exceeded";
     }
 
     /**
@@ -1076,10 +1114,10 @@ class FlowExecutor
         // keep their exact clock-call count (timing tests script a fixed clock).
         $lastTick = $dashboard !== null ? $this->now() : 0.0;
         while ($process->isRunning()) {
-            if ($this->signals()->received() !== null) {
-                $this->emitKillNotice(ucfirst($this->interruptReason()));
+            $killReason = $this->reasonToKill($job, $start);
+            if ($killReason !== null) {
                 $this->createTerminator()->terminate([$process]);
-                return $this->buildResult($job, $process, $start, $this->interruptReason());
+                return $this->buildResult($job, $process, $start, $killReason);
             }
             if ($dashboard !== null && ($this->now() - $lastTick) >= 0.2) {
                 $dashboard->tick();
@@ -1090,6 +1128,16 @@ class FlowExecutor
         $process->wait();
 
         return $this->buildResult($job, $process, $start, $this->signals()->received() !== null ? $this->interruptReason() : null);
+    }
+
+    /** Why the job running on its own has to die now, or null to let it run. */
+    private function reasonToKill(JobAbstract $job, float $start): ?string
+    {
+        if ($this->signals()->received() !== null) {
+            $this->emitKillNotice(ucfirst($this->interruptReason()));
+            return $this->interruptReason();
+        }
+        return $this->isOverdue($job, $start) ? $this->timeoutReason($job) : null;
     }
 
     /**

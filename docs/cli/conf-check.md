@@ -28,6 +28,7 @@ alfil conf:check [--config=PATH] [--format=text|json]
 - [Meta-flows](../configuration/flows.md#meta-flows): each `flows.<X>` declares exactly one of `jobs` or `flows`; `flows.<alias>.flows` only references existing **normal** flows (no nesting); the jobs/flows/meta-flows namespace is flat.
 - [Multi-report](../configuration/options.md#multi-report): only `json`, `junit`, `sarif`, `codeclimate` keys are accepted; paths must be strings and writable.
 - [Time budget](../configuration/options.md#time-budget-time-budget): positive integers; `warn-after < fail-after`; `time-budget` rejected inside a job (canonical keys at job level are flat `warn-after` / `fail-after`).
+- [Job timeout](../configuration/jobs.md#killing-a-job-that-hangs-timeout): positive integer; a warning when it is lower than the job's `warn-after` or `fail-after`.
 - [Memory budget](../configuration/options.md#memory-budget-memory-budget): positive integers; `warn-above < fail-above`; per-job `memory > memory-budget.warn-above` is flagged as a could-never-run configuration.
 - [Allocator](../configuration/options.md#allocator-strategy-allocator): only `fifo` and `greedy` are valid.
 - [Cores / native thread flag](../configuration/jobs.md#reserving-cores-cores-or-the-tools-native-flag): `cores` must be a positive integer; declaring both `cores` and the tool's native flag (`parallel`, `threads`, `jobs`, `processes`) emits a conflict warning; declaring `cores > 1` on a single-threaded tool (`phpmd`, `phpunit`, `phpcpd`) emits a no-benefit warning.

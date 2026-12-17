@@ -126,7 +126,7 @@ When your convention is not Conventional Commits, drop the preset and use `patte
 
 ## Accepted keywords
 
-`commit-msg` only accepts `type`, `preset`, `rules`, `warn-after` and `fail-after`. The path-oriented and process-oriented common keywords (`paths`, `executable-path`, `other-arguments`, `accelerable`, `execution`, `executable-prefix`, `cores`, `memory`) do **not** apply to an inline, path-agnostic validator and are rejected by `conf:check`:
+`commit-msg` only accepts `type`, `preset`, `rules`, `warn-after` and `fail-after`. The path-oriented and process-oriented common keywords (`paths`, `executable-path`, `other-arguments`, `accelerable`, `execution`, `executable-prefix`, `cores`, `memory`, `timeout`) do **not** apply to an inline, path-agnostic validator and are rejected by `conf:check`:
 
 ```
 $ alfil conf:check
