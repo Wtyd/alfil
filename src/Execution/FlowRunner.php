@@ -21,6 +21,7 @@ use Wtyd\Alfil\Output\Diagnostics\DiagnosticsCollector;
 use Wtyd\Alfil\Output\DiagnosticsHeaderEmitter;
 use Wtyd\Alfil\Output\FlowResultRenderer;
 use Wtyd\Alfil\Output\HeaderOptions;
+use Wtyd\Alfil\Output\Heartbeat;
 use Wtyd\Alfil\Output\NullOutputHandler;
 use Wtyd\Alfil\Output\OutputFormats;
 use Wtyd\Alfil\Output\RenderOptions;
@@ -204,6 +205,7 @@ class FlowRunner
 
             $this->warnInertFlags($request, $renderOptions, $output);
             $this->executor->setOutputHandler(new NullOutputHandler());
+            $this->executor->setHeartbeat($renderOptions->showProgress ? new Heartbeat() : null);
             $this->executor->setStructuredFormat(false);
             $this->executor->setThresholdsDisabled($request->timeBudgetDisabled);
             $this->executor->setMemoryBudgetDisabled($request->memoryBudgetDisabled);

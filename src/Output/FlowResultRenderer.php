@@ -94,6 +94,11 @@ class FlowResultRenderer
             $handler = $this->wrapWithCIDecorator($handler, $options);
         }
         $executor->setOutputHandler($handler);
+
+        // The live dashboard already shows what is running and for how long.
+        $executor->setHeartbeat(
+            $options->showProgress && ($cleanStdout || !$this->liveDashboardEnabled($output)) ? new Heartbeat() : null
+        );
     }
 
     /**

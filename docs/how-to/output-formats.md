@@ -89,6 +89,14 @@ alfil flow qa --format=json --show-progress --output=report.json
 # → report.json: clean JSON payload
 ```
 
+A job writes nothing until it ends, so a long one would still leave the log silent, and some runners cancel what stays silent for too long. With `--show-progress` Alfil also says every minute what is running, for how long and, where it can be measured, with how much memory:
+
+```
+  RUN phpunit (5m02s, 1.2 GB), phpstan_src (1m00s, 310 MB)
+```
+
+That line goes to stderr in every format, text included, and in `flow --repeat`. It does not appear under the live dashboard of an interactive terminal, which already shows it.
+
 `--show-progress` is a dedicated flag: it only affects progress emission, so stdout remains a valid JSON/JUnit/CC/SARIF document. The standard Symfony `-v` / `--verbose` flag is reserved for its original purpose (framework verbosity) and has no effect on progress output.
 
 ### Dry-run emits no progress at all

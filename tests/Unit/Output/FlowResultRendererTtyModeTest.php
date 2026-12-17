@@ -13,6 +13,7 @@ use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPlan;
 use Wtyd\Alfil\Output\DashboardOutputHandler;
 use Wtyd\Alfil\Output\FlowResultRenderer;
+use Wtyd\Alfil\Output\Heartbeat;
 use Wtyd\Alfil\Output\RenderOptions;
 
 /**
@@ -80,6 +81,41 @@ class FlowResultRendererTtyModeTest extends UnitTestCase
     }
 
     /**
+     * `--show-progress` × format × live dashboard. The dashboard already shows
+     * what is running and for how long; the other formats never have one.
+     *
+     * @test
+     * @dataProvider heartbeatMatrix
+     */
+    function the_heartbeat_comes_with_show_progress_unless_the_dashboard_is_live(
+        string $format,
+        bool $showProgress,
+        bool $stdoutIsTty,
+        bool $expected
+    ): void {
+        $options = new RenderOptions($format, null, true, true, $showProgress, []);
+        $executor = $this->createMock(FlowExecutor::class);
+        $executor->expects($this->once())
+            ->method('setHeartbeat')
+            ->with($expected ? $this->isInstanceOf(Heartbeat::class) : $this->isNull());
+
+        $this->applyFormat($executor, $options, true, $stdoutIsTty);
+    }
+
+    public function heartbeatMatrix(): array
+    {
+        return [
+            'text, not asked for'      => ['text', false, false, false],
+            'text in CI'               => ['text', true, false, true],
+            'text, live dashboard'     => ['text', true, true, false],
+            'json, not asked for'      => ['json', false, false, false],
+            'json in CI'               => ['json', true, false, true],
+            'json in a terminal'       => ['json', true, true, true],
+            'agent-hook'               => ['agent-hook', true, false, true],
+        ];
+    }
+
+    /**
      * @return array<string, array{0: bool, 1: bool, 2: bool}>
      */
     public function ttyDecisionMatrix(): array
@@ -94,20 +130,25 @@ class FlowResultRendererTtyModeTest extends UnitTestCase
 
     private function resolveDashboardHandler(bool $isDecorated, bool $stdoutIsTty): DashboardOutputHandler
     {
-        $options = new RenderOptions('text', null, true, true, false, []);
+        $captured = null;
+        $executor = $this->createMock(FlowExecutor::class);
+        $executor->method('setOutputHandler')->willReturnCallback(function ($handler) use (&$captured) {
+            $captured = $handler;
+        });
 
+        $this->applyFormat($executor, new RenderOptions('text', null, true, true, false, []), $isDecorated, $stdoutIsTty);
+
+        return $captured;
+    }
+
+    private function applyFormat(FlowExecutor $executor, RenderOptions $options, bool $isDecorated, bool $stdoutIsTty): void
+    {
         $planOptions = $this->createMock(OptionsConfiguration::class);
         $planOptions->method('getProcesses')->willReturn(8);
 
         $plan = $this->createMock(FlowPlan::class);
         $plan->method('getOptions')->willReturn($planOptions);
         $plan->method('getJobs')->willReturn(['a' => [], 'b' => []]);
-
-        $captured = null;
-        $executor = $this->createMock(FlowExecutor::class);
-        $executor->method('setOutputHandler')->willReturnCallback(function ($handler) use (&$captured) {
-            $captured = $handler;
-        });
 
         $output = $this->createMock(OutputInterface::class);
         $output->method('isDecorated')->willReturn($isDecorated);
@@ -128,7 +169,5 @@ class FlowResultRendererTtyModeTest extends UnitTestCase
         };
 
         $renderer->applyFormat($executor, $plan, $options, $output);
-
-        return $captured;
     }
 }

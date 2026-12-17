@@ -10,6 +10,8 @@ All notable changes to this project are documented here.
 
 **`timeout` kills a job that hangs.** `fail-after` judges a job once it has ended, so one that never ended kept the whole run waiting. With `'timeout' => 1800` in a job, it is killed with everything it started when it is still running after that many seconds, and is KO with `killedReason: "timeout of 1800s exceeded"`. Only that job dies: the rest of the flow goes on. `fail-after` works as before. See [Killing a job that hangs](configuration/jobs.md#killing-a-job-that-hangs-timeout).
 
+**`--show-progress` says every minute what is still running.** A job writes nothing until it ends, so one that takes half an hour left the CI log silent and looked hung. The option now adds a line to stderr every minute with the jobs in flight, how long each has been running and its memory where that can be measured: `RUN phpunit (5m02s, 1.2 GB)`. It works in every format, text included, and in `flow --repeat`; stdout is the same, and without the option nothing changes. See [Force progress](how-to/output-formats.md#force-progress-with---show-progress).
+
 ### Changed
 
 - A job killed by the flow's `memory-budget` now says so where its output is shown (`Job killed: flow memory-budget exceeded`) and in the `message` of its JUnit failure. Before, only `killedReason` and the agent hook said it.

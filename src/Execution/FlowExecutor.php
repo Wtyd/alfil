@@ -17,6 +17,7 @@ use Wtyd\Alfil\Execution\Process\ProcessTreeFactory;
 use Wtyd\Alfil\Execution\Process\SignalTrap;
 use Wtyd\Alfil\Jobs\JobAbstract;
 use Wtyd\Alfil\Output\DashboardOutputHandler;
+use Wtyd\Alfil\Output\Heartbeat;
 use Wtyd\Alfil\Output\HumanIssueFormatter;
 use Wtyd\Alfil\Output\OutputHandler;
 use Wtyd\Alfil\Output\ToolOutputParser\ToolOutputParserRegistry;
@@ -75,6 +76,8 @@ class FlowExecutor
 
     private ?SignalTrap $signals = null;
 
+    private ?Heartbeat $heartbeat = null;
+
     public function __construct(
         OutputHandler $outputHandler,
         ?GitStagerInterface $gitStager = null,
@@ -88,6 +91,12 @@ class FlowExecutor
     public function setOutputHandler(OutputHandler $outputHandler): void
     {
         $this->outputHandler = $outputHandler;
+    }
+
+    /** Null (the default) keeps the run silent between one job and the next. */
+    public function setHeartbeat(?Heartbeat $heartbeat): void
+    {
+        $this->heartbeat = $heartbeat;
     }
 
     public function setStructuredFormat(bool $structured): void
@@ -179,6 +188,9 @@ class FlowExecutor
         $preSkippedNames = array_keys($plan->getSkippedJobs());
 
         $this->armSignals($plan->getOptions());
+        if ($this->heartbeat !== null) {
+            $this->heartbeat->start($start);
+        }
         try {
             if (($maxProcesses <= 1 || count($jobs) <= 1) && !$this->shouldSampleMemory($jobs, $plan->getOptions())) {
                 $results = $this->executeSequential(
@@ -881,6 +893,7 @@ class FlowExecutor
             if ($memoryHandler->isActive() && $pool->hasRunning()) {
                 $memoryHandler->tick($pool->getRunning());
             }
+            $this->beat($pool->getRunning());
 
             foreach ($this->collectFinished($pool) as $result) {
                 $results[] = $result;
@@ -1123,11 +1136,32 @@ class FlowExecutor
                 $dashboard->tick();
                 $lastTick = $this->now();
             }
+            $this->beat([['process' => $process, 'job' => $job, 'start' => $start]]);
             usleep(10000);
         }
         $process->wait();
 
         return $this->buildResult($job, $process, $start, $this->signals()->received() !== null ? $this->interruptReason() : null);
+    }
+
+    /**
+     * @param array<array{process: ?Process, job: JobAbstract, start: float, result?: JobResult}> $running
+     */
+    private function beat(array $running): void
+    {
+        if ($this->heartbeat === null) {
+            return;
+        }
+        $jobs = [];
+        foreach ($running as $entry) {
+            if ($entry['process'] !== null) {
+                $jobs[$entry['job']->getDisplayName()] = [
+                    'pid'   => $entry['process']->getPid(),
+                    'start' => $entry['start'],
+                ];
+            }
+        }
+        $this->heartbeat->tick($this->now(), $jobs);
     }
 
     /** Why the job running on its own has to die now, or null to let it run. */
