@@ -138,7 +138,9 @@ When a job has `skipped: true` in `--format=json` (or appears with the `⏭` ann
 
 ### `--fast-branch` with shallow clones
 
-`actions/checkout@v4` defaults to `fetch-depth: 1`, which leaves no history to diff against the base branch. The job will fall back according to [`fast-branch-fallback`](configuration/options.md#available-options) (defaults to `full`). To use a real diff in CI:
+`actions/checkout@v4` defaults to `fetch-depth: 1`, which leaves no history to diff against the base branch. Alfil fetches what is missing from `origin`, in steps of 50, 200 and 1,000 commits, until it finds where the branch started. The run falls back according to [`fast-branch-fallback`](configuration/options.md#available-options) (defaults to `full`) when that point is further away, when the fetches take more than 60 seconds together, or when the runner cannot reach the remote from the job (no credentials, no network). Up to 4.1 it always fell back.
+
+If it still falls back, check that the main branch is known — a clone of a single branch does not say which one it is, so set [`main-branch`](configuration/options.md#available-options) unless your CI exports it — or bring the history with the checkout:
 
 ```yaml
 - uses: actions/checkout@v4

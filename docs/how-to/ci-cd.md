@@ -102,7 +102,7 @@ This computes the diff between the current branch and the main branch, then runs
 ```
 
 !!! note
-    In shallow clones (`actions/checkout` with default `fetch-depth: 1`), `--fast-branch` may not be able to compute the diff. Set `fetch-depth: 0` or configure `fast-branch-fallback`:
+    In shallow clones (`actions/checkout` with default `fetch-depth: 1`), `--fast-branch` fetches the history it needs, so the job must be able to reach the remote. To avoid those fetches, or for a branch that started more than 1,250 commits ago, set `fetch-depth: 0`; otherwise [`fast-branch-fallback`](../execution-modes.md#fast-branch-fallback) applies:
     ```yaml
     - uses: actions/checkout@v4
       with:

@@ -465,4 +465,48 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
         }
         return $byName;
     }
+
+    /**
+     * 4.2 — in the clone a CI runner leaves (one branch, one commit) the main
+     * branch is not there and neither is the history that leads to it. The
+     * rescue fetched one commit of it, which is never enough, and every run
+     * fell back to the whole code base.
+     *
+     * @test
+     */
+    public function phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone(): void
+    {
+        $cwd = (string) getcwd();
+        $binary = "$cwd/$this->alfil";
+        $root = sys_get_temp_dir() . '/alfil-shallow-' . getmypid();
+        $git = 'git -c user.name=t -c user.email=t@t';
+        mkdir($root);
+
+        try {
+            chdir($root);
+            shell_exec(
+                "git init --quiet origin && cd origin && git symbolic-ref HEAD refs/heads/main"
+                . " && touch base.php && git add -A && $git commit --quiet -m base"
+                . " && git checkout --quiet -b feature && touch feature.php && git add -A && $git commit --quiet -m feature"
+                . " && git checkout --quiet main"
+                . " && for i in 1 2 3; do echo \$i > base.php; $git commit --quiet -am \$i; done"
+                . " && cd .. && git clone --quiet --depth=1 --branch feature file://$root/origin clone 2>&1"
+            );
+            chdir("$root/clone");
+            file_put_contents('alfil.php', "<?php\nreturn " . var_export([
+                'flows' => ['options' => ['main-branch' => 'main'], 'qa' => ['jobs' => ['lint']]],
+                'jobs'  => ['lint' => ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true]],
+            ], true) . ';');
+
+            $stdout = [];
+            exec("$binary flow qa --fast-branch --format=json 2>/dev/null", $stdout, $exitCode);
+            $decoded = json_decode(implode("\n", $stdout), true);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertSame(['feature.php'], $decoded['jobs'][0]['paths']);
+        } finally {
+            chdir($cwd);
+            shell_exec('rm -rf ' . escapeshellarg($root));
+        }
+    }
 }

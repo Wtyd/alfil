@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use PHPUnit\Framework\TestCase;
+use Tests\Utils\Traits\GitSandboxTrait;
+use Wtyd\Alfil\Utils\FileUtils;
+use Wtyd\Alfil\Utils\MergeBaseFinder;
+
+/**
+ * The common commit of the branch and the main one, in every kind of clone a
+ * CI runner may leave behind. Real git and a `file://` remote, which honours
+ * the depth of a clone (a plain path does not).
+ *
+ * Factor table: tests/Integration/factors-merge-base.md.
+ *
+ * @group git
+ */
+class MergeBaseFinderTest extends TestCase
+{
+    use GitSandboxTrait;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpGitSandbox();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownGitSandbox();
+        parent::tearDown();
+    }
+
+    /**
+     * @test
+     * @dataProvider clonesWhereItIsFound
+     */
+    public function it_finds_the_common_commit(
+        string $cloneOptions,
+        int $mainAhead,
+        int $branchAhead,
+        string $afterCloning,
+        bool $fetches
+    ): void {
+        $base = $this->remoteWith($mainAhead, $branchAhead);
+        $this->cloneInto($cloneOptions);
+        shell_exec("true; $afterCloning");
+
+        $this->assertSame($base, (new MergeBaseFinder())->find('main'));
+        $this->assertSame($fetches, $this->somethingWasFetched(), 'Whether it had to fetch');
+    }
+
+    public function clonesWhereItIsFound(): array
+    {
+        $shallow = '--depth=1 --branch feature';
+        $asLocalCommit = 'git -c user.name=t -c user.email=t@t commit --allow-empty --quiet -m local';
+        // The protocol a server had to speak before git 2.18: it only serves
+        // the commits it advertises, not any one by its id.
+        $oldServer = 'git config protocol.version 0; git checkout --quiet --detach; ' . $asLocalCommit
+            . '; git -C ../origin update-ref refs/heads/feature refs/heads/main';
+
+        return [
+            // clone options,                          main ahead, branch ahead, after cloning, fetches?
+            'complete'                                 => ['--branch feature', 5, 1, '', false],
+            'complete, branch level with main'         => ['--branch feature', 0, 1, '', false],
+            'complete, of a single branch'             => ['--single-branch --branch feature', 5, 1, '', true],
+            'shallow, next to the common commit'       => [$shallow, 1, 1, '', true],
+            'shallow, main a few commits ahead'        => [$shallow, 5, 1, '', true],
+            'shallow, within the first step'           => [$shallow, 49, 48, '', true],
+            'shallow, main beyond the first step'      => [$shallow, 51, 1, '', true],
+            'shallow, branch beyond the first step'    => [$shallow, 1, 60, '', true],
+            'shallow, both beyond the first step'      => [$shallow, 120, 130, '', true],
+            'shallow, third step'                      => [$shallow, 400, 1, '', true],
+            'shallow, of every branch'                 => ['--no-single-branch ' . $shallow, 5, 1, '', true],
+            'shallow, depth that already reaches it'   => ['--no-single-branch --depth=20 --branch feature', 5, 1, '', false],
+            'shallow, detached HEAD'                   => [$shallow, 5, 1, 'git checkout --quiet --detach', true],
+            'shallow, commit the remote has not seen'  => [$shallow, 60, 60, $asLocalCommit, true],
+            'shallow, server that refuses commit ids'  => [$shallow, 5, 0, $oldServer, true],
+            'no remote branch, local one (no remote)'  => [
+                '--branch feature', 5, 1,
+                'git branch main origin/main; git remote remove origin', false,
+            ],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider clonesWhereItIsNotFound
+     */
+    public function it_gives_up_without_an_error(string $cloneOptions, int $mainAhead, string $afterCloning, string $main): void
+    {
+        $this->remoteWith($mainAhead, 1);
+        $this->cloneInto($cloneOptions);
+        shell_exec("true; $afterCloning");
+
+        $this->assertNull((new MergeBaseFinder())->find($main));
+    }
+
+    public function clonesWhereItIsNotFound(): array
+    {
+        $shallow = '--depth=1 --branch feature';
+
+        return [
+            'beyond the last step'                        => [$shallow, 1300, '', 'main'],
+            'the remote is not reachable'                 => [$shallow, 5, 'mv ../origin ../moved', 'main'],
+            'there is no remote'                          => [$shallow, 5, 'git remote remove origin', 'main'],
+            'the branch is not in the remote'             => [$shallow, 5, '', 'ghost'],
+            'the branch is not in the remote, complete'   => ['--branch feature', 5, '', 'ghost'],
+            'histories that share nothing'                => [
+                '--branch feature', 5,
+                'git checkout --quiet --orphan alone; git -c user.name=t -c user.email=t@t commit --quiet -m alone', 'main',
+            ],
+        ];
+    }
+
+    /** @test A complete clone has nothing to gain from a fetch, found or not. */
+    public function it_does_not_fetch_when_a_complete_clone_shares_no_history(): void
+    {
+        $this->remoteWith(5, 1);
+        $this->cloneInto('--branch feature');
+        shell_exec('git checkout --quiet --orphan alone; git -c user.name=t -c user.email=t@t commit --quiet -m alone');
+
+        (new MergeBaseFinder())->find('main');
+
+        $this->assertFalse($this->somethingWasFetched());
+    }
+
+    /** @test A remote that accepts the connection and never answers. */
+    public function it_stops_waiting_for_a_remote_that_does_not_answer(): void
+    {
+        $this->remoteWith(5, 1);
+        $this->cloneInto('--depth=1 --branch feature');
+        shell_exec("git config remote.origin.uploadpack 'sleep 10 #'");
+
+        $start = microtime(true);
+        $found = (new MergeBaseFinder(1.0))->find('main');
+
+        $this->assertNull($found);
+        $this->assertLessThan(6.0, microtime(true) - $start);
+    }
+
+    /** @test */
+    public function the_branch_diff_of_a_shallow_clone_holds_only_the_files_of_the_branch(): void
+    {
+        $this->remoteWith(5, 2);
+        $this->cloneInto('--depth=1 --branch feature');
+
+        $this->assertSame(['feature.php'], (new FileUtils())->getBranchDiffFiles('main'));
+    }
+
+    /**
+     * A remote where `main` and `feature` left a common commit behind.
+     *
+     * @return string The common commit.
+     */
+    private function remoteWith(int $mainAhead, int $branchAhead): string
+    {
+        shell_exec('git init --quiet --bare origin');
+        $stream = $this->commit('main', 1, 'base.php', null);
+        $stream .= "reset refs/heads/feature\nfrom :1\n\n";
+        $mark = 1;
+        foreach (['main' => $mainAhead, 'feature' => $branchAhead] as $branch => $commits) {
+            for ($number = 1; $number <= $commits; $number++) {
+                $stream .= $this->commit($branch, ++$mark, "$branch.php", $number === 1 ? 1 : $mark - 1);
+            }
+        }
+        file_put_contents('stream', $stream);
+        shell_exec('git -C origin fast-import --quiet < stream 2>&1');
+
+        return trim((string) shell_exec('git -C origin merge-base main feature'));
+    }
+
+    private function commit(string $branch, int $mark, string $file, ?int $parent): string
+    {
+        $content = (string) $mark;
+
+        return "commit refs/heads/$branch\nmark :$mark\ncommitter t <t@t> " . (1700000000 + $mark) . " +0000\n"
+            . "data 1\nm\n" . ($parent === null ? '' : "from :$parent\n")
+            . "M 100644 inline $file\ndata " . strlen($content) . "\n$content\n\n";
+    }
+
+    /** Every fetch that reaches a remote leaves there what it brought. */
+    private function somethingWasFetched(): bool
+    {
+        return is_file('.git/FETCH_HEAD') && filesize('.git/FETCH_HEAD') > 0;
+    }
+
+    private function cloneInto(string $options): void
+    {
+        shell_exec("git clone --quiet $options file://$this->sandboxDir/origin clone 2>&1");
+        chdir("$this->sandboxDir/clone");
+    }
+}

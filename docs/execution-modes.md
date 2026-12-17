@@ -106,7 +106,9 @@ Hook refs can also specify a mode:
 
 ## Fast-branch fallback
 
-When `--fast-branch` cannot compute the diff (e.g. in a shallow clone or detached HEAD), the `fast-branch-fallback` option determines the behavior:
+In a shallow clone, Alfil first fetches the missing history from `origin` in steps, up to 1,250 commits of each branch and 60 seconds in total, until it finds where the branch started. A clone that already has that commit is never fetched.
+
+When `--fast-branch` still cannot compute the diff (the branch started further back, the remote cannot be reached, the main branch is unknown), the `fast-branch-fallback` option determines the behavior:
 
 | Value | Behavior |
 |---|---|

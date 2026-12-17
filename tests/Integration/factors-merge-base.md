@@ -1,0 +1,50 @@
+# Factores — commit común con la rama principal
+
+Componente: `MergeBaseFinder::find(string $mainBranch): ?string` (lo usa
+`FileUtils::getBranchDiffFiles()`, modo `--fast-branch`).
+
+## Invariante
+
+Devuelve el commit común de HEAD y la rama principal siempre que esté a menos de 1250 commits de
+las dos puntas (50 + 200 + 1000) y el remoto conteste en 60 s. Si no, `null`, nunca un error ni una
+espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
+
+## Factores
+
+| Factor | Clases de equivalencia | Valores |
+|---|---|---|
+| Clon | completo, completo de una rama, superficial de una rama, superficial de todas, superficial con profundidad suficiente | `git clone` con `--single-branch`, `--depth`, `--no-single-branch` |
+| Distancia al ancestro, rama principal | dentro del paso 1, del 2, del 3, fuera del límite | 1, 5, 49 / 51, 120 / 400 / 1300 |
+| Distancia al ancestro, rama propia | igual | 0, 1, 48 / 60, 130 |
+| HEAD | rama, desacoplado, commit local que el remoto no tiene | |
+| Remoto | accesible, inaccesible, no configurado, no contesta, rechaza pedir un commit por su id (protocolo anterior a git 2.18) | |
+| Rama principal | en el remoto, solo en local, en ninguno | `main`, `ghost` |
+| Historias | con ancestro común, sin él | rama `--orphan` |
+
+## Tabla
+
+| Clon | Distancia | Remoto | Rama principal | Esperado | ¿fetch? | Estado pre-fix |
+|---|---|---|---|---|---|---|
+| completo | cualquiera | — | remoto | commit | no | OK |
+| completo de una rama | cualquiera | accesible | remoto | commit | sí | **`null`**, y el clon quedaba superficial |
+| superficial, profundidad suficiente | dentro | — | remoto | commit | no | OK |
+| superficial | pasos 1, 2 y 3, en cada punta | accesible | remoto | commit | sí | **`null`** |
+| superficial | dentro, HEAD desacoplado o con commit local | accesible | remoto | commit | sí | **`null`** |
+| superficial | dentro | rechaza ids | remoto | commit | sí | **`null`** |
+| superficial | fuera del límite | accesible | remoto | `null` | sí | `null` |
+| superficial | — | inaccesible, sin remoto, no contesta | — | `null` | intento | `null`; sin límite si no contesta |
+| cualquiera | — | accesible | ninguno | `null` | intento | `null` |
+| completo | — | sin remoto | local | commit | no | OK |
+| completo | sin ancestro común | accesible | remoto | `null` | **no** | `null`, con fetch |
+
+## Clases patógenas
+
+- **La rama propia lejos del ancestro** con la principal cerca: `git fetch --deepen` solo alarga lo
+  que lleva a los commits que se piden. Pidiendo solo la rama principal, HEAD se queda en un commit
+  y no aparece el ancestro por muchos pasos que se den. Se piden también los commits donde se corta
+  la historia de HEAD (no el propio HEAD: puede ser un commit que el remoto no ha visto).
+- **Primer paso con `--deepen`**: la rama principal todavía no está en el clon y `--deepen` no le
+  pone límite, así que bajaría toda su historia. El primer paso usa `--depth`.
+
+Cobertura: `MergeBaseFinderTest` (todas las filas) y
+`ExecutionModesReleaseTest::phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone`.

@@ -86,42 +86,23 @@ class FileUtils implements FileUtilsInterface
 
     /**
      * @inheritDoc
-     * @SuppressWarnings(PHPMD.CyclomaticComplexity) Multiple fallback strategies for robustness
      */
     public function getBranchDiffFiles(string $mainBranch): ?array
     {
+        $baseCommit = (new MergeBaseFinder())->find($mainBranch);
+        if ($baseCommit === null) {
+            return null;
+        }
+
         // Use the platform-portable null device so stderr is silenced on
         // Windows too — `2>/dev/null` is bash-only and on cmd.exe it tries
         // to create a literal `dev\null` file relative to the cwd, which
         // either fails or pollutes the working tree.
         $silent = Platform::stderrRedirect();
 
-        // Try to find the merge-base
-        $baseCommit = [];
-        $returnCode = 0;
-        exec("git merge-base origin/$mainBranch HEAD $silent", $baseCommit, $returnCode);
-
-        if ($returnCode !== 0 || empty($baseCommit)) {
-            // Try fetching the branch first (CI environments with shallow clones)
-            $fetchOutput = [];
-            exec("git fetch origin $mainBranch --depth=1 $silent", $fetchOutput);
-
-            // Retry merge-base
-            $baseCommit = [];
-            exec("git merge-base origin/$mainBranch HEAD $silent", $baseCommit, $returnCode);
-
-            if ($returnCode !== 0 || empty($baseCommit)) {
-                // Last attempt: try without origin/ prefix (local branch)
-                exec("git merge-base $mainBranch HEAD $silent", $baseCommit, $returnCode);
-
-                if ($returnCode !== 0 || empty($baseCommit)) {
-                    return null;
-                }
-            }
-        }
-
         $diffFiles = [];
-        exec("git diff --name-only --diff-filter=ACMR {$baseCommit[0]}...HEAD $silent", $diffFiles, $returnCode);
+        $returnCode = 0;
+        exec("git diff --name-only --diff-filter=ACMR {$baseCommit}...HEAD $silent", $diffFiles, $returnCode);
 
         if ($returnCode !== 0) {
             return null;
