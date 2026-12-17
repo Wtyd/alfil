@@ -19,6 +19,7 @@ Alfil closes this loop natively:
 | All jobs pass | *(empty)* | `0` |
 | One or more jobs fail | `{"decision":"block","reason":"## job\n<output>…"}` | `0` |
 | Configuration / invocation error | error message on **stderr** | `1` |
+| Stopped by a signal (the agent's own hook timeout, Ctrl-C) | the block for the jobs it cut short | `128` + signal |
 
 !!! important "Why a failing run still exits `0`"
     The stop-hook protocol only honours the `{"decision":"block"}` JSON

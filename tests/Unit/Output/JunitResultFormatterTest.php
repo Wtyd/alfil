@@ -62,6 +62,18 @@ class JunitResultFormatterTest extends UnitTestCase
         $this->assertSame('phpcs_all', $testcase->getAttribute('name'));
     }
 
+    /** @test What the job printed does not say that it was killed. */
+    function the_failure_of_a_killed_job_says_why_it_was_killed()
+    {
+        $killed = (new JobResult('phpunit', false, 'half way', '1s'))->withKilled('interrupted by SIGTERM');
+        $dom = new DOMDocument();
+        $dom->loadXML((new JunitResultFormatter())->format(new FlowResult('qa', [$killed], '1s')));
+
+        $failure = $dom->getElementsByTagName('failure')->item(0);
+        $this->assertSame('phpunit killed: interrupted by SIGTERM', $failure->getAttribute('message'));
+        $this->assertSame('half way', $failure->textContent);
+    }
+
     /** @test */
     function it_adds_failure_element_for_failed_jobs()
     {

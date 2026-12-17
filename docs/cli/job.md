@@ -70,6 +70,7 @@ See [How-To: Output Formats](../how-to/output-formats.md) for the full schema.
 |---|---|
 | `0` | Job passed. |
 | `1` | Job failed. |
+| `129` / `130` / `143` | The run was stopped from outside by `SIGHUP` / `SIGINT` (Ctrl-C) / `SIGTERM`, whatever the format. See [Stopping a run](../troubleshooting.md#stopping-a-run). |
 
 ## Conditions header
 

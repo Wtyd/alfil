@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [4.2]
 
+### Added
+
+**A run stopped from outside takes its jobs with it.** When a CI runner canceled the job, or you pressed Ctrl-C, Alfil died on the spot: the test workers it had started went on running with nobody waiting for them, and `--format=json` left an empty stdout. On `SIGTERM`, `SIGINT` and `SIGHUP` it now stops every job in flight with its whole process tree, skips the rest, prints the report of what it got to and exits with `128` + the signal. The jobs cut short say `killedReason: "interrupted by SIGTERM"`. It applies to `flow`, `flows`, `job` and `hook:run`, needs the `pcntl` extension, and does not work on Windows. See [Stopping a run](troubleshooting.md#stopping-a-run).
+
+### Changed
+
+- A job killed by the flow's `memory-budget` now says so where its output is shown (`Job killed: flow memory-budget exceeded`) and in the `message` of its JUnit failure. Before, only `killedReason` and the agent hook said it.
+
 ### Fixed
 
 - **The modes that filter files took minutes to start in a large project.** To decide whether a file was under a job's `paths`, `--fast`, `--fast-branch`, `--fast-dirty`, `--files` and `--files-from` listed the whole directory once per file, path and job. With 400 staged files over a directory of 10,000, a pre-commit spent 58 seconds before its first job started, and `totalTime` said `0.01s`. The names are now compared instead, so the cost no longer depends on the size of the directory. The files each job receives are the same.

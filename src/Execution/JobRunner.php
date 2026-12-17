@@ -134,7 +134,8 @@ class JobRunner
 
             $this->renderer->renderFormattedResult($result, $plan->getOptions(), $renderOptions, $output);
 
-            return OutputFormats::exitCodeFor($renderOptions->format, $result->isSuccess());
+            return $result->getInterruptExitCode()
+                ?? OutputFormats::exitCodeFor($renderOptions->format, $result->isSuccess());
         } catch (AlfilExceptionInterface $e) {
             // To STDERR so --format=json/junit/sarif/codeclimate stdout stays clean (BUG-5).
             $this->emitStderr($output, $e->getMessage());

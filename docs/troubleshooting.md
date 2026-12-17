@@ -113,6 +113,7 @@ When a job has `skipped: true` in `--format=json` (or appears with the `⏭` ann
 | `needs A failed, B was skipped` | Mixed causes. |
 | `skipped by fail-fast` | A previous job in the flow failed while `fail-fast: true` was active and this job had not yet started. |
 | `flow memory-budget exceeded` | The flow-level memory budget fired `fail-above`; the job was either killed or never admitted. |
+| `interrupted by SIGTERM` (`SIGINT`, `SIGHUP`) | The run was [stopped from outside](#stopping-a-run) before this job started. |
 
 ## Hook installation
 
@@ -147,6 +148,14 @@ If it still falls back, check that the main branch is known — a clone of a sin
   with:
     fetch-depth: 0   # full history
 ```
+
+### Stopping a run
+
+When a CI runner cancels the job, or you press Ctrl-C, Alfil stops the jobs in flight with everything they started (`SIGTERM`, then `SIGKILL` after 5 seconds), skips the ones that had not started, prints the report of what it got to and exits with `128` + the signal: `143` for `SIGTERM`, `130` for Ctrl-C, `129` for a closed terminal. The jobs cut short carry `killedReason: "interrupted by SIGTERM"`. A run stopped this way is not saved to the history.
+
+This needs the `pcntl` PHP extension. Debian and Ubuntu packages and Homebrew include it in the CLI; the official Docker images do not (`docker-php-ext-install pcntl`). Without it, and always on Windows, the signal kills Alfil at once and what its jobs had started may keep running; `--stats` says so on stderr.
+
+`nohup` does not keep a run alive when its terminal closes: the jobs never inherited its protection. Start the run in its own session (`setsid alfil flow qa`) instead.
 
 ### Detached HEAD with `flows.<X>.on`
 

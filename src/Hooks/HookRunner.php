@@ -166,6 +166,9 @@ class HookRunner
             $result = $this->executeRef($ref, $config, $context);
             if ($result !== null) {
                 $results[] = $result;
+                if ($result->getInterruptExitCode() !== null) {
+                    break;
+                }
             }
         }
 
@@ -249,17 +252,22 @@ class HookRunner
     }
 
     /**
-     * Returns the overall exit code: 0 if all passed, 1 if any failed.
+     * Returns the overall exit code: 0 if all passed, 1 if any failed, and
+     * 128 + signal when a signal stopped the run.
      *
      * @param FlowResult[] $results
      */
     public function exitCode(array $results): int
     {
+        $exitCode = 0;
         foreach ($results as $result) {
+            if ($result->getInterruptExitCode() !== null) {
+                return $result->getInterruptExitCode();
+            }
             if (!$result->isSuccess()) {
-                return 1;
+                $exitCode = 1;
             }
         }
-        return 0;
+        return $exitCode;
     }
 }

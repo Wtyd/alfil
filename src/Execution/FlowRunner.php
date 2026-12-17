@@ -65,6 +65,9 @@ class FlowRunner
 
     private RunHistoryStore $historyStore;
 
+    /** Set when a signal stopped a `--repeat` run between its passes. */
+    private ?int $interruptExitCode = null;
+
     /**
      * @SuppressWarnings(PHPMD.ExcessiveParameterList) Collaborators by design;
      *   the trailing ones default to real instances for backward-compatible
@@ -147,7 +150,8 @@ class FlowRunner
                 $this->renderer->renderMonitorReport($result, $renderOptions, $output);
             }
 
-            return OutputFormats::exitCodeFor($renderOptions->format, $result->isSuccess());
+            return $result->getInterruptExitCode()
+                ?? OutputFormats::exitCodeFor($renderOptions->format, $result->isSuccess());
         } catch (AlfilExceptionInterface $e) {
             // To STDERR so --format=json/junit/sarif/codeclimate stdout stays clean (BUG-5).
             $this->emitStderr($output, $e->getMessage());
@@ -164,6 +168,7 @@ class FlowRunner
      *
      * @SuppressWarnings(PHPMD.CyclomaticComplexity) A flat chain of pre-flight
      *   guards, each an early return; splitting it would only hide the order.
+     * @SuppressWarnings(PHPMD.NPathComplexity) Same chain.
      */
     public function runRepeated(FlowRunRequest $request, OutputInterface $output, RenderOptions $renderOptions): int
     {
@@ -215,10 +220,15 @@ class FlowRunner
 
             $this->warningsEmitter->emit($config->getValidation(), $output);
 
+            // Cut short before the first pass ended: there is nothing to report.
+            if ($this->interruptExitCode !== null && $passes === []) {
+                return $this->interruptExitCode;
+            }
+
             $report = (new FlapAggregator($request->flapThreshold))->aggregate($plan->getFlowName(), $junitPaths, $passes);
             $this->renderFlapReport($report, $format, $renderOptions, $output);
 
-            return $report->exitCode();
+            return $this->interruptExitCode ?? $report->exitCode();
         } catch (AlfilExceptionInterface $e) {
             $this->emitStderr($output, $e->getMessage());
             return 1;
@@ -336,6 +346,10 @@ class FlowRunner
             $stale = $this->clearJunitFiles($junitPaths);
 
             $result = $this->executor->execute($plan);
+            $this->interruptExitCode = $result->getInterruptExitCode();
+            if ($this->interruptExitCode !== null) {
+                break;
+            }
 
             $reports = [];
             foreach ($junitPaths as $job => $path) {
@@ -521,6 +535,10 @@ class FlowRunner
         string $startedAt
     ): void {
         if ($dryRun || (!$saveHistory && $historySize <= 0)) {
+            return;
+        }
+        // What a run cut short measured says nothing about the jobs.
+        if ($result->getInterruptExitCode() !== null) {
             return;
         }
         $size = $historySize > 0 ? $historySize : 100;

@@ -115,6 +115,7 @@ alfil flow qa --format=json --show-progress --output=reports/qa.json
 |---|---|
 | `0` | All jobs passed. |
 | `1` | One or more jobs failed. |
+| `129` / `130` / `143` | The run was stopped from outside by `SIGHUP` / `SIGINT` (Ctrl-C) / `SIGTERM`, whatever the format. See [Stopping a run](../troubleshooting.md#stopping-a-run). |
 
 With `--repeat`, the exit code comes from the flaky test report instead: `1` when a test is flaky or failed in every pass, or when a job declaring `junit` produced no readable file in any pass; `0` otherwise, `suspect` tests included. An invalid `--repeat` / `--flap-threshold`, a single-run `--format`, a flow without any junit file, two jobs sharing one, or a `--keep-junit` directory that cannot be used exit `1` before running anything.
 

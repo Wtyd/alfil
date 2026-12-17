@@ -12,6 +12,9 @@ use Wtyd\Alfil\Configuration\TimeBudgetConfiguration;
 use Wtyd\Alfil\Execution\Admission\AdmissionStrategy;
 use Wtyd\Alfil\Execution\Admission\FifoAdmission;
 use Wtyd\Alfil\Execution\Admission\GreedyAdmission;
+use Wtyd\Alfil\Execution\Process\ProcessTerminator;
+use Wtyd\Alfil\Execution\Process\ProcessTreeFactory;
+use Wtyd\Alfil\Execution\Process\SignalTrap;
 use Wtyd\Alfil\Jobs\JobAbstract;
 use Wtyd\Alfil\Output\DashboardOutputHandler;
 use Wtyd\Alfil\Output\HumanIssueFormatter;
@@ -69,6 +72,8 @@ class FlowExecutor
 
     /** @var (callable():float)|null */
     private $clockOverride = null;
+
+    private ?SignalTrap $signals = null;
 
     public function __construct(
         OutputHandler $outputHandler,
@@ -173,23 +178,28 @@ class FlowExecutor
         $preSkipped = $this->emitPlanSkipped($plan->getSkippedJobs(), $inputFiles);
         $preSkippedNames = array_keys($plan->getSkippedJobs());
 
-        if (($maxProcesses <= 1 || count($jobs) <= 1) && !$this->shouldSampleMemory($jobs, $plan->getOptions())) {
-            $results = $this->executeSequential(
-                $jobs,
-                $failFast,
-                $plan->getDependencyGraph(),
-                $preSkippedNames
-            );
-        } else {
-            $results = $this->executeParallel(
-                $jobs,
-                max(1, $maxProcesses),
-                $coresBudget,
-                $failFast,
-                $plan->getOptions(),
-                $plan->getDependencyGraph(),
-                $preSkippedNames
-            );
+        $this->armSignals($plan->getOptions());
+        try {
+            if (($maxProcesses <= 1 || count($jobs) <= 1) && !$this->shouldSampleMemory($jobs, $plan->getOptions())) {
+                $results = $this->executeSequential(
+                    $jobs,
+                    $failFast,
+                    $plan->getDependencyGraph(),
+                    $preSkippedNames
+                );
+            } else {
+                $results = $this->executeParallel(
+                    $jobs,
+                    max(1, $maxProcesses),
+                    $coresBudget,
+                    $failFast,
+                    $plan->getOptions(),
+                    $plan->getDependencyGraph(),
+                    $preSkippedNames
+                );
+            }
+        } finally {
+            $this->signals()->disarm();
         }
 
         $results = array_merge($preSkipped, $results);
@@ -218,6 +228,7 @@ class FlowExecutor
             $plan->getEffectiveOptions(),
             $timeBudgetState
         );
+        $flowResult->setInterruptSignal($this->signals()->received());
         if ($this->memoryHandler !== null) {
             $this->memoryHandler->attachStats($flowResult);
         }
@@ -480,27 +491,19 @@ class FlowExecutor
         $this->registerJobsOnDashboard($jobs);
 
         foreach ($jobs as $job) {
+            if ($this->signals()->received() !== null) {
+                $results = array_merge($results, $this->skipRemaining($jobs, $consumed, $this->interruptReason()));
+                break;
+            }
+
             $name = $job->getName();
             $consumed[] = $name;
 
-            // FEAT-3 propagation: if any of this job's `needs` failed or were
-            // skipped, propagate immediately without running the job.
-            if ($dependencyGraph !== null) {
-                $blockers = self::classifyTerminalBlockersFrom(
-                    $dependencyGraph->getNeedsOf($name),
-                    $failedNames,
-                    $skippedNames
-                );
-                if ($blockers !== []) {
-                    $reason = self::formatPropagatedSkipReasonStatic($blockers);
-                    $this->outputHandler->onJobSkipped($job->getDisplayName(), $reason);
-                    $results[] = $this->attachInputFilesIfApplicable(
-                        JobResult::skipped($name, $job->getType(), $reason, $job->getConfiguredPaths()),
-                        $job
-                    );
-                    $skippedNames[] = $name;
-                    continue;
-                }
+            $blocked = $this->skipWhenBlocked($job, $dependencyGraph, $failedNames, $skippedNames);
+            if ($blocked !== null) {
+                $results[] = $blocked;
+                $skippedNames[] = $name;
+                continue;
             }
 
             $threads = $this->threadAllocations[$name] ?? 1;
@@ -527,6 +530,38 @@ class FlowExecutor
     }
 
     /**
+     * FEAT-3 propagation: if any of this job's `needs` failed or were skipped,
+     * propagate immediately without running the job.
+     *
+     * @param string[] $failedNames
+     * @param string[] $skippedNames
+     */
+    private function skipWhenBlocked(
+        JobAbstract $job,
+        ?\Wtyd\Alfil\Configuration\FlowDependencyGraph $dependencyGraph,
+        array $failedNames,
+        array $skippedNames
+    ): ?JobResult {
+        if ($dependencyGraph === null) {
+            return null;
+        }
+        $blockers = self::classifyTerminalBlockersFrom(
+            $dependencyGraph->getNeedsOf($job->getName()),
+            $failedNames,
+            $skippedNames
+        );
+        if ($blockers === []) {
+            return null;
+        }
+        $reason = self::formatPropagatedSkipReasonStatic($blockers);
+        $this->outputHandler->onJobSkipped($job->getDisplayName(), $reason);
+        return $this->attachInputFilesIfApplicable(
+            JobResult::skipped($job->getName(), $job->getType(), $reason, $job->getConfiguredPaths()),
+            $job
+        );
+    }
+
+    /**
      * @param JobAbstract[] $jobs
      * @param string[] $consumed jobs already processed (executed or skipped)
      * @param string[] $descendants descendants of the failed job in the DAG
@@ -546,18 +581,35 @@ class FlowExecutor
             $reason = in_array($job->getName(), $descendants, true)
                 ? "needs $failedJobName failed"
                 : 'skipped by fail-fast';
-            $this->outputHandler->onJobSkipped($job->getDisplayName(), $reason);
-            $skipped[] = $this->attachInputFilesIfApplicable(
-                JobResult::skipped(
-                    $job->getName(),
-                    $job->getType(),
-                    $reason,
-                    $job->getConfiguredPaths()
-                ),
-                $job
-            );
+            $skipped[] = $this->skip($job, $reason);
         }
         return $skipped;
+    }
+
+    /**
+     * @param JobAbstract[] $jobs
+     * @param string[] $consumed jobs already processed (executed or skipped)
+     * @return JobResult[]
+     */
+    private function skipRemaining(array $jobs, array $consumed, string $reason): array
+    {
+        $skipped = [];
+        foreach ($jobs as $job) {
+            if (!in_array($job->getName(), $consumed, true)) {
+                $skipped[] = $this->skip($job, $reason);
+            }
+        }
+        return $skipped;
+    }
+
+    private function skip(JobAbstract $job, string $reason): JobResult
+    {
+        $this->outputHandler->onJobSkipped($job->getDisplayName(), $reason);
+
+        return $this->attachInputFilesIfApplicable(
+            JobResult::skipped($job->getName(), $job->getType(), $reason, $job->getConfiguredPaths()),
+            $job
+        );
     }
 
     /**
@@ -813,6 +865,14 @@ class FlowExecutor
                 }
             }
 
+            // Before pollCompleted: on Ctrl-C the terminal signals the jobs too,
+            // and one that died of it was interrupted, it did not fail.
+            if ($this->signals()->received() !== null) {
+                $this->emitKillNotice(ucfirst($this->interruptReason()));
+                $this->abort($pool, $results, $this->interruptReason());
+                break;
+            }
+
             // Sample memory BEFORE pollCompleted so jobs that finish during
             // this iteration still contribute at least one /proc read while
             // they are alive. Without this, jobs shorter than the throttle
@@ -845,16 +905,7 @@ class FlowExecutor
                         $reason = in_array($skippedJob->getName(), $descendants, true)
                             ? "needs {$result->getJobName()} failed"
                             : 'skipped by fail-fast';
-                        $this->outputHandler->onJobSkipped($skippedJob->getDisplayName(), $reason);
-                        $results[] = $this->attachInputFilesIfApplicable(
-                            JobResult::skipped(
-                                $skippedJob->getName(),
-                                $skippedJob->getType(),
-                                $reason,
-                                $skippedJob->getConfiguredPaths()
-                            ),
-                            $skippedJob
-                        );
+                        $results[] = $this->skip($skippedJob, $reason);
                         $pool->notifyResult($skippedJob->getName(), false, true);
                     }
                     $pool->clearQueue();
@@ -862,7 +913,8 @@ class FlowExecutor
             }
 
             if ($memoryHandler->shouldKill()) {
-                $this->triggerMemoryBudgetKill($pool, $results);
+                $this->emitKillNotice('Flow memory-budget exceeded');
+                $this->abort($pool, $results, 'flow memory-budget exceeded');
                 break;
             }
 
@@ -910,35 +962,63 @@ class FlowExecutor
     }
 
     /**
-     * Terminate jobs in flight and mark them as killed-by-budget; skip the
-     * remaining queue with the same reason (REQ-013).
+     * Terminate the jobs in flight, marking them as killed for that reason,
+     * and skip the remaining queue with it (REQ-013).
      *
      * @param JobResult[] $results passed by reference; appended to.
      */
-    private function triggerMemoryBudgetKill(ProcessPool $pool, array &$results): void
+    private function abort(ProcessPool $pool, array &$results, string $reason): void
     {
-        fwrite(STDERR, '✗ Flow memory-budget exceeded — terminating jobs in flight' . PHP_EOL);
-
         foreach ($pool->terminateAll() as $entry) {
-            $results[] = $this->collectResult($entry)
-                ->withKilled('flow memory-budget exceeded');
+            $results[] = $this->collectResult($entry, $reason);
         }
         foreach ($pool->getQueuedJobs() as $skippedJob) {
-            $this->outputHandler->onJobSkipped(
-                $skippedJob->getDisplayName(),
-                'flow memory-budget exceeded'
-            );
-            $results[] = $this->attachInputFilesIfApplicable(
-                JobResult::skipped(
-                    $skippedJob->getName(),
-                    $skippedJob->getType(),
-                    'flow memory-budget exceeded',
-                    $skippedJob->getConfiguredPaths()
-                ),
-                $skippedJob
-            );
+            $results[] = $this->skip($skippedJob, $reason);
         }
         $pool->clearQueue();
+    }
+
+    private function emitKillNotice(string $cause): void
+    {
+        $this->emitStderr("✗ $cause — terminating jobs in flight");
+    }
+
+    /** Seam for tests: production writes to STDERR. */
+    protected function emitStderr(string $message): void
+    {
+        fwrite(STDERR, $message . PHP_EOL);
+    }
+
+    private function armSignals(OptionsConfiguration $options): void
+    {
+        $this->signals()->arm();
+        if ($options->isStats() && !$this->signals()->isAvailable()) {
+            $this->emitStderr(
+                '⚠ Signals are not trapped (ext-pcntl not loaded): if Alfil is stopped from outside, its jobs keep running'
+            );
+        }
+    }
+
+    private function interruptReason(): string
+    {
+        return 'interrupted by ' . SignalTrap::nameOf((int) $this->signals()->received());
+    }
+
+    private function signals(): SignalTrap
+    {
+        return $this->signals = $this->signals ?? $this->createSignalTrap();
+    }
+
+    /** Seam for tests (same pattern as buildProcessPool). */
+    protected function createSignalTrap(): SignalTrap
+    {
+        return new SignalTrap();
+    }
+
+    /** Seam for tests (same pattern as buildProcessPool). */
+    protected function createTerminator(): ProcessTerminator
+    {
+        return new ProcessTerminator((new ProcessTreeFactory())->create());
     }
 
     private function propagateContext(JobAbstract $job, ?ExecutionContext $context): void
@@ -996,6 +1076,11 @@ class FlowExecutor
         // keep their exact clock-call count (timing tests script a fixed clock).
         $lastTick = $dashboard !== null ? $this->now() : 0.0;
         while ($process->isRunning()) {
+            if ($this->signals()->received() !== null) {
+                $this->emitKillNotice(ucfirst($this->interruptReason()));
+                $this->createTerminator()->terminate([$process]);
+                return $this->buildResult($job, $process, $start, $this->interruptReason());
+            }
             if ($dashboard !== null && ($this->now() - $lastTick) >= 0.2) {
                 $dashboard->tick();
                 $lastTick = $this->now();
@@ -1004,7 +1089,7 @@ class FlowExecutor
         }
         $process->wait();
 
-        return $this->buildResult($job, $process, $start);
+        return $this->buildResult($job, $process, $start, $this->signals()->received() !== null ? $this->interruptReason() : null);
     }
 
     /**
@@ -1061,7 +1146,7 @@ class FlowExecutor
     /**
      * @param array{process: ?Process, job: JobAbstract, start: float, result?: JobResult} $entry
      */
-    private function collectResult(array $entry): JobResult
+    private function collectResult(array $entry, ?string $killedReason = null): JobResult
     {
         // FEAT-16: inline jobs carry their pre-computed JobResult (the pool ran
         // them synchronously at admission, no process); emit the lifecycle event
@@ -1076,7 +1161,7 @@ class FlowExecutor
             throw new LogicException('Non-inline pool entry is missing its process.');
         }
 
-        return $this->buildResult($entry['job'], $process, $entry['start']);
+        return $this->buildResult($entry['job'], $process, $entry['start'], $killedReason);
     }
 
     /**
@@ -1085,7 +1170,7 @@ class FlowExecutor
      *   a single pass; each branch corresponds to one independent outcome of a single job.
      * @SuppressWarnings(PHPMD.NPathComplexity) Same reason.
      */
-    private function buildResult(JobAbstract $job, Process $process, float $start): JobResult
+    private function buildResult(JobAbstract $job, Process $process, float $start, ?string $killedReason = null): JobResult
     {
         $end = $this->now();
         $elapsed = $end - $start;
@@ -1093,13 +1178,12 @@ class FlowExecutor
         $exitCode = $process->getExitCode() ?? 1;
         $stdout = $process->getOutput();
         $output = $stdout . $process->getErrorOutput();
-        $fixApplied = $job->isFixApplied($exitCode);
-        $emptyInputTolerated = $job->isEmptyInputTolerated($exitCode, $output);
-        $success = $exitCode === 0 || $fixApplied || $emptyInputTolerated;
-
-        if ($job->isIgnoreErrorsOnExit() && !$success) {
-            $success = true;
-        }
+        // What a killed job left behind is not its verdict: neither its exit
+        // code nor its half-written output can turn it into anything but KO.
+        $killed = $killedReason !== null;
+        $fixApplied = !$killed && $job->isFixApplied($exitCode);
+        $emptyInputTolerated = !$killed && $job->isEmptyInputTolerated($exitCode, $output);
+        $success = !$killed && ($exitCode === 0 || $fixApplied || $emptyInputTolerated || $job->isIgnoreErrorsOnExit());
 
         // Re-stage fixed files so the commit includes the auto-fixes (e.g. phpcbf).
         // Only the files this run rewrote: re-staging the whole index would also
@@ -1140,12 +1224,18 @@ class FlowExecutor
             $displayOutput = $this->structuredFormat
                 ? $this->humanFormatter->format($job->getType(), $output)
                 : $output;
+            if ($killed) {
+                // The handlers that stream show the first call, the ones that
+                // wait for the end the second (see emitJobResult()).
+                $this->outputHandler->onJobOutput($displayName, "Job killed: $killedReason\n", true);
+                $displayOutput = ltrim(rtrim($displayOutput) . "\nJob killed: $killedReason");
+            }
             $this->outputHandler->onJobError($displayName, $time, $displayOutput);
         }
 
         $command = $job->buildCommand();
 
-        return new JobResult(
+        $result = new JobResult(
             $job->getName(),
             $success,
             $output,
@@ -1167,6 +1257,8 @@ class FlowExecutor
             IsoTimestamp::fromMicrotime($start),
             IsoTimestamp::fromMicrotime($end)
         );
+
+        return $killedReason !== null ? $result->withKilled($killedReason) : $result;
     }
 
     /**

@@ -41,7 +41,11 @@ class JunitResultFormatter implements ResultFormatter
                 $testcase->appendChild($skipped);
             } elseif (!$jobResult->isSuccess()) {
                 $failure = $dom->createElement('failure');
-                $failure->setAttribute('message', $jobResult->getJobName() . ' failed');
+                $killed = $jobResult->getKilledReason();
+                $failure->setAttribute(
+                    'message',
+                    $jobResult->getJobName() . ($killed === null ? ' failed' : " killed: $killed")
+                );
                 $cleaned = $this->stripAnsi($jobResult->getOutput());
                 $failure->appendChild($dom->createTextNode($this->prettyJsonIfApplicable($cleaned)));
                 $testcase->appendChild($failure);

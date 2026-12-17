@@ -7,6 +7,9 @@ namespace Wtyd\Alfil\Execution;
 use Wtyd\Alfil\Configuration\ValidationResult;
 use Wtyd\Alfil\Execution\Memory\MemoryStats;
 
+/**
+ * @SuppressWarnings(PHPMD.TooManyFields) Aggregate of everything the reports read from a run.
+ */
 class FlowResult
 {
     private string $flowName;
@@ -41,6 +44,8 @@ class FlowResult
 
     /** FEAT-6: true when this result describes a `--dry-run` plan, not an executed run. */
     private bool $dryRun = false;
+
+    private ?int $interruptSignal = null;
 
     /**
      * @param JobResult[] $jobResults
@@ -100,6 +105,10 @@ class FlowResult
 
     public function isSuccess(): bool
     {
+        if ($this->interruptSignal !== null) {
+            return false;
+        }
+
         foreach ($this->jobResults as $result) {
             if (!$result->isSuccess()) {
                 return false;
@@ -115,6 +124,22 @@ class FlowResult
         }
 
         return true;
+    }
+
+    /** The signal that stopped the run from outside, or null when it ran to its end. */
+    public function setInterruptSignal(?int $signal): void
+    {
+        $this->interruptSignal = $signal;
+    }
+
+    /**
+     * Exit code of a run a signal stopped (128 + signal, what a shell reports
+     * for a process that died of it), or null when none did. It applies to
+     * every output format: nobody is left waiting for an answer.
+     */
+    public function getInterruptExitCode(): ?int
+    {
+        return $this->interruptSignal === null ? null : 128 + $this->interruptSignal;
     }
 
     public function getTotalTime(): string

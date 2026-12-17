@@ -1,0 +1,47 @@
+# Factores — interrupción de una ejecución
+
+Componentes: `SignalTrap` (anota la señal) y los dos bucles de `FlowExecutor`, que son quienes la
+leen y hacen el trabajo.
+
+## Invariante
+
+Cuando Alfil recibe SIGHUP, SIGINT o SIGTERM mientras corren sus jobs, no queda vivo ningún proceso
+que estos hayan lanzado, no arranca ninguno más y el exit code es `128 + señal` en cualquier comando
+y formato. El informe se emite igual, con lo interrumpido marcado como tal.
+
+## Factores
+
+| Factor | Clases de equivalencia |
+|---|---|
+| Señal | SIGHUP (1), SIGINT (2), SIGTERM (15) |
+| Bucle | secuencial (`runJob()`), pool (`executeParallel()`), pool forzado por el muestreo de memoria |
+| Comando | `flow`, `flows`, `job`, `hook:run` con otra ref detrás, `flow --repeat` |
+| Formato | texto, `json`, `agent-hook` (su exit es siempre 0 salvo este caso) |
+| Trabajo pendiente | nada, jobs en cola, otro flow detrás, otra pasada detrás |
+| Respuesta del job a SIGTERM | muere, la ignora (hace falta SIGKILL tras 5 s) |
+| Señales | una, varias durante la limpieza |
+| `pcntl` | cargada, no cargada |
+
+Con más de tres factores, la tabla es un pairwise: `InterruptedRunTest::interruptedRuns`.
+
+## Clases patógenas
+
+- **Ctrl-C en una terminal**: la señal llega a todo el grupo, también a los jobs. Un job que muere
+  por ella no ha fallado. La bandera se consulta antes de recoger los jobs terminados, y en el bucle
+  secuencial también después de que el proceso acabe.
+- **Segunda señal durante la limpieza**: el manejador solo anota la primera. Si hiciera el trabajo,
+  la segunda lo dejaría a medias.
+- **`agent-hook`**: `exitCodeFor()` devuelve 0 pase lo que pase; el exit de una interrupción se
+  decide antes.
+- **`ignore-errors-on-exit`, entrada vacía tolerada, fix aplicado**: las tres convierten un exit
+  distinto de cero en OK. Un job matado es KO siempre.
+
+## Descartado: respetar una señal heredada como ignorada
+
+`nohup` deja SIGHUP ignorada, y una shell hace lo mismo con SIGINT en lo que lanza en segundo plano.
+No se puede saber: PHP instala su propio manejador al arrancar y `/proc/self/status` ya no la muestra
+como ignorada (comprobado en 7.4 y 8.4). Tampoco servía antes: los procesos que lanza PHP no heredan
+el «ignorar», así que los jobs morían igual y solo quedaba Alfil. Para que una ejecución sobreviva a
+su terminal hace falta otra sesión (`setsid`).
+
+Cobertura: `SignalTrapTest`, `InterruptedRunTest` y `InterruptedRunReleaseTest`.

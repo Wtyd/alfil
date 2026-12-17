@@ -114,6 +114,7 @@ Consumers that ignore the new fields keep working — both are additive.
 |---|---|
 | `0` | All jobs in the combined plan passed. |
 | `1` | One or more jobs failed, an unknown flow name was passed, or `--exclude-jobs` and `--only-jobs` were combined. |
+| `129` / `130` / `143` | The run was stopped from outside by `SIGHUP` / `SIGINT` (Ctrl-C) / `SIGTERM`, whatever the format. See [Stopping a run](../troubleshooting.md#stopping-a-run). |
 
 ## See also
 

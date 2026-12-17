@@ -143,7 +143,8 @@ class FlowsRunner
                 $this->renderer->renderMonitorReport($result, $renderOptions, $output);
             }
 
-            return OutputFormats::exitCodeFor($renderOptions->format, $result->isSuccess());
+            return $result->getInterruptExitCode()
+                ?? OutputFormats::exitCodeFor($renderOptions->format, $result->isSuccess());
         } catch (AlfilExceptionInterface $e) {
             $this->emitStderr($output, $e->getMessage());
             return 1;
@@ -166,6 +167,10 @@ class FlowsRunner
         string $startedAt
     ): void {
         if ($dryRun || (!$saveHistory && $historySize <= 0)) {
+            return;
+        }
+        // What a run cut short measured says nothing about the jobs.
+        if ($result->getInterruptExitCode() !== null) {
             return;
         }
         $size = $historySize > 0 ? $historySize : 100;
