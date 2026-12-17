@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [4.2]
+
+### Fixed
+
+- **The modes that filter files took minutes to start in a large project.** To decide whether a file was under a job's `paths`, `--fast`, `--fast-branch`, `--fast-dirty`, `--files` and `--files-from` listed the whole directory once per file, path and job. With 400 staged files over a directory of 10,000, a pre-commit spent 58 seconds before its first job started, and `totalTime` said `0.01s`. The names are now compared instead, so the cost no longer depends on the size of the directory. The files each job receives are the same.
+- **`--files` with a file outside the project could end in an uncaught exception.** Named with `..` (`--files=../other/Foo.php`), the run stopped with `Path is outside of the defined root` (`Path traversal detected` on PHP 8.1+). Such a file is under no job path: the job is skipped, as it already was when the file was named by its absolute path.
+
 ## [4.1]
 
 ### Added

@@ -419,7 +419,9 @@ class ExecutionContext
         if (rtrim($fileNormalised, '/') . '/' === $cwdNormalised) {
             return '.';
         }
-        return $file;
+        // Outside the project: also under its canonical name, so that a link
+        // inside a job path does not pull in what it points to out there.
+        return $fileNormalised;
     }
 
     /**

@@ -3,7 +3,6 @@
 namespace Wtyd\Alfil\Utils;
 
 use FilesystemIterator;
-use Illuminate\Support\Facades\Storage;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -45,10 +44,13 @@ class FileUtils implements FileUtilsInterface
     }
 
     /**
-     * Three possibilities:
-     * 1. The file doesn't exist. The file has been deleted.
-     * 2. The tool has setted the root directory of the project. Clearly the file belongs to the $directory.
-     * 3. In other case, the file is searche in the $directory.
+     * Whether $file is a file on disk under $directory, at any depth. Both are
+     * compared as names, so the cost does not depend on what the directory
+     * holds: the caller passes canonical ones ({@see ExecutionContext}).
+     *
+     * A file that is not there (deleted) is in no directory, and neither is
+     * what git lists without being a file (a submodule, a link to a directory).
+     * The project root holds every file named relative to it.
      *
      * @param string $directory
      * @param string $file
@@ -56,15 +58,22 @@ class FileUtils implements FileUtilsInterface
      */
     public function directoryContainsFile(string $directory, string $file): bool
     {
-        if (!Storage::exists($file)) {
+        if (!is_file($file)) {
             return false;
         }
 
-        if ($directory === self::ROOT_PATH) {
-            return true;
+        $directory = rtrim($this->withoutRootPrefix($directory), '/');
+        if ($directory === '' || $directory === '.') {
+            return preg_match('~^(/|[A-Za-z]:)~', $file) === 0;
         }
 
-        return in_array($file, Storage::allFiles($directory));
+        // The trailing slash keeps `src` away from its sibling `src2/`.
+        return strpos($this->withoutRootPrefix($file), $directory . '/') === 0;
+    }
+
+    private function withoutRootPrefix(string $path): string
+    {
+        return strpos($path, self::ROOT_PATH) === 0 ? substr($path, strlen(self::ROOT_PATH)) : $path;
     }
 
     public function getCurrentBranch(): string

@@ -8,104 +8,98 @@ use Wtyd\Alfil\Utils\FileUtils;
 
 class FileUtilsTest extends ZeroTestCase
 {
-    /** @test */
-    function directory_does_not_contains_a_deleted_file()
-    {
-        $file = 'src/Hooks.php';
-        Storage::shouldReceive('exists')
-            ->twice()
-            ->with($file)
-            ->andReturn(false, false);
+    /**
+     * Factor table: tests/Unit/Execution/factors-input-files.md (rows 30-45).
+     *
+     * @test
+     * @dataProvider directoryContainsFileCases
+     */
+    function directoryContainsFile_compares_names_and_asks_the_disk_only_for_the_file(
+        string $directory,
+        string $file,
+        bool $expected
+    ) {
+        $root = $this->projectWithEveryKindOfEntry();
+        $this->detectMainBranchCwd = getcwd() ?: sys_get_temp_dir();
+        chdir($root);
 
-        $fileUtils = new FileUtils();
-
-        $directory = 'src';
-
-        $this->assertFalse($fileUtils->directoryContainsFile($directory, $file), 'The file Exists');
-
-        $directory = './';
-        $this->assertFalse($fileUtils->directoryContainsFile($directory, $file), 'The file Exists');
+        $this->assertSame($expected, (new FileUtils())->directoryContainsFile($directory, $file));
     }
 
-    /** @test */
-    function directory_contains_any_file_that_exist_if_directory_is_root_directory()
-    {
-        $file = 'src/Hooks.php';
-        Storage::shouldReceive('exists')
-            ->with($file)
-            ->andReturn(true);
-
-        $fileUtils = new FileUtils();
-
-        $directory = './';
-
-        $this->assertTrue($fileUtils->directoryContainsFile($directory, $file));
-    }
-
-    public function directoryContainsFileDataProvider()
+    public function directoryContainsFileCases(): array
     {
         return [
-            'File is in root directory' => [
-                'src',
-                'src/Hooks.php'
-            ],
-            'File is in subdirectory' => [
-                'src',
-                'src/SubDir/Hooks.php'
-            ],
-            'File is in sub subdirectory' => [
-                'src',
-                'src/SubDir/AnotherDir/Hooks.php'
-            ],
+            'direct child'                             => ['src', 'src/Foo.php', true],
+            'grandchild'                               => ['src', 'src/Sub/Deep/Foo.php', true],
+            'nested directory'                         => ['src/Sub', 'src/Sub/Deep/Foo.php', true],
+            'trailing slash in the directory'          => ['src/', 'src/Foo.php', true],
+            'leading ./ in the directory'              => ['./src', 'src/Foo.php', true],
+            'leading ./ in the file'                   => ['src', './src/Foo.php', true],
+            'hidden file'                              => ['src', 'src/.hidden.php', true],
+            'sibling that shares the prefix'           => ['src', 'src2/Foo.php', false],
+            'the prefix further down the path'         => ['src', 'tests/src/Foo.php', false],
+            'parent of the directory'                  => ['src/Sub', 'src/Foo.php', false],
+            'file that is not on disk'                 => ['src', 'src/Deleted.php', false],
+            'file that is not on disk, project root'   => ['.', 'src/Deleted.php', false],
+            'a directory is not a file of its parent'  => ['src', 'src/Sub', false],
+            'project root as .'                        => ['.', 'src/Foo.php', true],
+            'project root as ./'                       => ['./', 'src/Foo.php', true],
+            'project root, file in the root'           => ['.', 'root.php', true],
+            'project root, absolute file'              => ['.', __FILE__, false],
+            'directory that is not on disk'            => ['ghost', 'src/Foo.php', false],
         ];
     }
 
     /**
+     * The check used to list the directory once per file. What it admits has
+     * to be what that listing held, for every pair of the fixture: the listing
+     * is kept here as the reference.
+     *
      * @test
-     * @dataProvider directoryContainsFileDataProvider
      */
-    function directoy_contains_file($directory, $file)
+    function directoryContainsFile_admits_what_listing_the_directory_admitted()
     {
-        Storage::shouldReceive('exists')
-            ->with($file)
-            ->andReturn(true);
+        $root = $this->projectWithEveryKindOfEntry();
+        $this->detectMainBranchCwd = getcwd() ?: sys_get_temp_dir();
+        chdir($root);
+        config(['filesystems.disks.reference' => ['driver' => 'local', 'root' => $root, 'links' => 'skip']]);
+        $disk = Storage::disk('reference');
 
-        Storage::shouldReceive('allFiles')
-            ->once()
-            ->with($directory)
-            ->andReturn([
-                'src/Hooks.php',
-                'src/SubDir/Hooks.php',
-                'src/SubDir/AnotherDir/Hooks.php',
-            ]);
+        $everyFile = $disk->allFiles('');
+        $this->assertCount(8, $everyFile);
+        $files = array_merge($everyFile, ['src/Deleted.php', 'src/Sub', 'src2', 'ghost/Foo.php']);
 
+        $expected = [];
+        $actual = [];
         $fileUtils = new FileUtils();
+        foreach (['.', 'src', 'src/', './src', 'src/Sub', 'src2', 'tests', 'empty', 'ghost'] as $directory) {
+            $expected[$directory] = array_values(array_intersect($files, $disk->allFiles($directory)));
+            $actual[$directory] = array_values(array_filter(
+                $files,
+                function (string $file) use ($fileUtils, $directory): bool {
+                    return $fileUtils->directoryContainsFile($directory, $file);
+                }
+            ));
+        }
 
-        $this->assertTrue($fileUtils->directoryContainsFile($directory, $file));
+        $this->assertSame($expected, $actual);
     }
 
-    /**
-     * @test
-     * @dataProvider directoryContainsFileDataProvider
-     */
-    function directoy_DOESNT_contains_file($directory, $file)
+    private function projectWithEveryKindOfEntry(): string
     {
-        Storage::shouldReceive('exists')
-            ->with($file)
-            ->andReturn(true);
+        $root = sys_get_temp_dir() . '/alfil-contains-' . uniqid('', true);
+        foreach (['src/Sub/Deep', 'src2', 'tests/src', 'empty'] as $directory) {
+            mkdir("$root/$directory", 0755, true);
+        }
+        $files = [
+            'root.php', 'src/Foo.php', 'src/.hidden.php', 'src/Sub/Bar.php', 'src/Sub/Deep/Foo.php',
+            'src/With Space (1).php', 'src2/Foo.php', 'tests/src/Foo.php',
+        ];
+        foreach ($files as $file) {
+            file_put_contents("$root/$file", '<?php');
+        }
 
-        Storage::shouldReceive('allFiles')
-            ->once()
-            ->with($directory)
-            ->andReturn([
-                'src/OtherFile.php',
-                'src/SubDir/OtherFile.php',
-                'src/SubDir/AnotherDir/OtherFile.php',
-            ]);
-
-        $fileUtils = new FileUtils();
-
-        $this->assertFalse($fileUtils->directoryContainsFile($directory, $file));
+        return $this->detectMainBranchTempDir = $root;
     }
 
     /** @test */

@@ -1,9 +1,8 @@
 <?php
 
 // `links => skip`: the local adapter refuses symlinks by default and throws as
-// soon as a listing meets one. Matching a file against a job's `paths` lists
-// that directory, so a single symlink anywhere under a path (a shared folder,
-// a published assets directory) broke every run that filters files.
+// soon as a listing meets one. A directory listed through these disks may hold
+// links nobody thought of, and one of them must not break the command.
 return [
     'default' => 'local',
     'disks' => [

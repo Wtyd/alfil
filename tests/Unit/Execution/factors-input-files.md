@@ -98,7 +98,7 @@ Cobertura: `ExecutionContextTest::fileIsInPaths_matches_a_file_whatever_route_na
 ## Enlaces dentro de `$path`
 
 Un symlink **dentro** de un `$path` (p. ej. `src/shared` → `../shared`) hacía que cualquier modo
-que filtra ficheros reventara: `FileUtils::directoryContainsFile()` lista el directorio y el
+que filtra ficheros reventara: `FileUtils::directoryContainsFile()` listaba el directorio y el
 adaptador local de flysystem lanzaba al encontrar el enlace (`Links are not supported` en flysystem
 1, `Unable to list contents` en flysystem 3). Los discos de `config/filesystems.php` llevan ahora
 `'links' => 'skip'`.
@@ -155,6 +155,49 @@ Cobertura: `ExecutionContextTest::fileIsInPaths_matches_a_job_path_whatever_rout
 `FilesCanonicalPathTest::a_job_path_is_matched_whatever_route_names_it` y
 `…a_roundabout_job_path_still_leaves_other_files_out` (con el `FileUtils` real) y
 `FilesModeReleaseTest::phar_matches_a_job_path_named_by_a_roundabout_route`.
+
+## Comparar nombres en vez de listar el directorio
+
+`FileUtils::directoryContainsFile()` listaba el directorio entero, recursivo, por cada par (fichero,
+path) y job: 400 ficheros sobre un directorio de 10 000 tardaban 58 s antes de arrancar el primer
+job, sin aparecer en `totalTime`. Ahora compara el prefijo de los dos nombres canónicos y solo
+pregunta al disco si el fichero existe.
+
+Invariante: el conjunto admitido es el mismo que daba el listado, con un coste que no depende de lo
+que haya en el directorio.
+
+| Factor | Clases de equivalencia | Valores |
+|---|---|---|
+| Relación de nombres | hijo directo, nieto, hermano con el mismo prefijo, el prefijo más abajo en la ruta, padre del path | `src/Foo.php`, `src/Sub/Deep/Foo.php`, `src2/Foo.php`, `tests/src/Foo.php`, `src/Foo.php` contra `src/Sub` |
+| Forma de `$path` | directa, con `/` final, con `./`, raíz (`.` y `./`), no existe | `src`, `src/`, `./src`, `.`, `./`, `ghost` |
+| Qué hay en `$file` | fichero, fichero oculto, directorio (git nombra así un submódulo), nada (borrado) | `src/Foo.php`, `src/.hidden.php`, `src/Sub`, `src/Deleted.php` |
+| Dónde está `$file` | dentro del proyecto, fuera (absoluto, con `..`, por un enlace bajo `$path`) | `/outside/Other.php`, `../../outside/Other.php`, `src/link/Other.php` |
+
+| # | Caso | Esperado | Estado pre-fix |
+|---|---|---|---|
+| 30 | hijo directo, nieto, path anidado | `true` | OK, lento |
+| 31 | `$path` con `/` final o `./`; `$file` con `./` | `true` | OK, lento (`./` en `$file`: no casaba llamando al método directamente) |
+| 32 | fichero oculto | `true` | OK |
+| 33 | hermano con el mismo prefijo, prefijo más abajo, padre | `false` | OK |
+| 34 | borrado, bajo un path o bajo la raíz | `false` | OK |
+| 35 | directorio (submódulo en el diff) | `false` | OK: el listado solo tenía ficheros |
+| 36 | raíz (`.`, `./`) y cualquier fichero del proyecto | `true` | OK |
+| 37 | fuera del proyecto, absoluto | `false` | OK |
+| 38 | fuera del proyecto, con `..` | `false` | **excepción sin capturar** |
+| 39 | fuera del proyecto, por un enlace bajo `$path` | `false` | OK (el listado se salta los enlaces) |
+| 40 | `$path` que está fuera del proyecto (enlace o `../lib`) y contiene el fichero | `true` | solo si el fichero se nombraba por el mismo enlace; con `..`, **excepción** |
+
+Clases patógenas: 33 (sin la barra final del prefijo, `src` admite `src2/`), 35 (con
+`file_exists()` en vez de `is_file()`, un submódulo llega a la herramienta como si fuera un
+fichero), 36 (la raíz llega como `.`, no como `./`) y 39. Esta última se resuelve en
+`normaliseToCwdRelative()`: un fichero de fuera se compara también por su nombre canónico
+(absoluto), no por el que se escribió, así que el enlace no lo mete en `$path`. Es la misma regla
+que ya valía para un enlace hacia otra parte del proyecto.
+
+Cobertura: `FileUtilsTest::directoryContainsFile_*` (tabla y equivalencia contra el listado, que se
+conserva en el test como referencia), `FilesCanonicalPathTest::a_file_outside_the_project_is_in_no_job_path`
+(filas 37-39) y `FilesModeReleaseTest::phar_matches_many_files_without_listing_the_directory_for_each`
+y `…phar_skips_the_job_for_a_file_outside_the_project`.
 
 ## Nombres de fichero con metacaracteres de shell
 

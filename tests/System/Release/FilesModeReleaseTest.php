@@ -319,4 +319,65 @@ class FilesModeReleaseTest extends ReleaseTestCase
             'through a symlink to the project' => ['{link}/src/User.php'],
         ];
     }
+
+    /**
+     * 4.2 — matching listed the job's directory once per file, so the cost grew
+     * with files × directory size: these 400 files over 4000 took 23
+     * seconds before the first job started. Compared as names it is constant.
+     * The limit is far from both sides so a slow machine does not trip it.
+     *
+     * @test
+     */
+    public function phar_matches_many_files_without_listing_the_directory_for_each(): void
+    {
+        $files = [];
+        foreach (range(1, 40) as $dir) {
+            mkdir(self::TESTS_PATH . "/src/d$dir");
+            foreach (range(1, 100) as $number) {
+                $files[] = $file = self::TESTS_PATH . "/src/d$dir/f$number.php";
+                touch($file);
+            }
+        }
+        file_put_contents(self::TESTS_PATH . '/list.txt', implode("\n", array_slice($files, 0, 400)) . "\n");
+
+        $start = microtime(true);
+        $stdout = [];
+        exec(
+            "$this->alfil flow qa --dry-run --files-from=" . self::TESTS_PATH . "/list.txt --format=json"
+            . " --config=$this->configPath 2>/dev/null",
+            $stdout,
+            $exitCode
+        );
+        $elapsed = microtime(true) - $start;
+        $decoded = json_decode(implode("\n", $stdout), true);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertCount(400, $decoded['jobs'][0]['paths']);
+        $this->assertLessThan(5.0, $elapsed);
+    }
+
+    /**
+     * 4.2 — a file outside the project named with `..` ended the run with an
+     * uncaught filesystem exception instead of matching no job.
+     *
+     * @test
+     */
+    public function phar_skips_the_job_for_a_file_outside_the_project(): void
+    {
+        $outside = sys_get_temp_dir() . '/alfil-release-outside-' . getmypid() . '.php';
+        file_put_contents($outside, '<?php');
+        $file = str_repeat('../', substr_count((string) getcwd(), '/')) . $outside;
+
+        try {
+            $stdout = [];
+            exec("$this->alfil flow qa --files=$file --format=json --config=$this->configPath 2>/dev/null", $stdout, $exitCode);
+            $decoded = json_decode(implode("\n", $stdout), true);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertIsArray($decoded);
+            $this->assertTrue($decoded['jobs'][0]['skipped']);
+        } finally {
+            unlink($outside);
+        }
+    }
 }

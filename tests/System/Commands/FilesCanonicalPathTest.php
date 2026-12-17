@@ -201,8 +201,8 @@ class FilesCanonicalPathTest extends SystemTestCase
      * @test
      * @dataProvider commandsAndLinkKinds
      *
-     * Matching a file against a job's path lists that directory, and the listing
-     * used to throw on the first symlink it met: any run that filters files
+     * Matching a file against a job's path used to list that directory, and the
+     * listing threw on the first symlink it met: any run that filters files
      * died with a filesystem exception, whichever file had been asked for.
      */
     public function a_symlink_inside_the_paths_does_not_break_the_run(string $command, string $kind): void
@@ -247,6 +247,52 @@ class FilesCanonicalPathTest extends SystemTestCase
             ->notContainsStringInOutput('Unable to list contents');
 
         $this->assertFileDoesNotExist($this->logPath);
+    }
+
+    /**
+     * @test
+     * @dataProvider filesOutsideTheProject
+     *
+     * A file that is not under the project is in no job path of the project,
+     * however it is named. Named with `..` it ended the run with an uncaught
+     * filesystem exception.
+     */
+    public function a_file_outside_the_project_is_in_no_job_path(string $jobPath, string $route): void
+    {
+        $outside = $this->link . '-outside';
+        @mkdir($outside);
+        file_put_contents("$outside/Other.php", '<?php');
+        symlink($outside, $this->root . '/src/linked-dir');
+        $this->jobPathIs($this->fill($jobPath));
+        $upToRoot = str_repeat('../', substr_count($this->root, '/'));
+        $file = str_replace(['{outside}', '{up}'], [$outside, $upToRoot], $this->fill($route));
+
+        try {
+            $this->artisan("job lint_src --files=$file --config=$this->configPath")
+                ->assertExitCode(0)
+                ->notContainsStringInOutput('outside of the defined root');
+
+            $this->assertFileDoesNotExist($this->logPath);
+        } finally {
+            unlink("$outside/Other.php");
+            rmdir($outside);
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function filesOutsideTheProject(): array
+    {
+        return [
+            'absolute'                                    => ['{rel}/src', '{outside}/Other.php'],
+            'absolute, the job path is the project'       => ['.', '{outside}/Other.php'],
+            'dot-dot'                                     => ['{rel}/src', '{up}{outside}/Other.php'],
+            'dot-dot, the job path is the project'        => ['.', '{up}{outside}/Other.php'],
+            'dot-dot that starts inside the job path'     => ['{rel}/src', '{rel}/src/../../{up}{outside}/Other.php'],
+            'through a link inside the job path'          => ['{rel}/src', '{rel}/src/linked-dir/Other.php'],
+            'through a link, the job path is the project' => ['.', '{rel}/src/linked-dir/Other.php'],
+        ];
     }
 
     /**
