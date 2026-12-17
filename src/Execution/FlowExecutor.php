@@ -12,6 +12,7 @@ use Wtyd\Alfil\Configuration\TimeBudgetConfiguration;
 use Wtyd\Alfil\Execution\Admission\AdmissionStrategy;
 use Wtyd\Alfil\Execution\Admission\FifoAdmission;
 use Wtyd\Alfil\Execution\Admission\GreedyAdmission;
+use Wtyd\Alfil\History\RunHistoryReader;
 use Wtyd\Alfil\Execution\Process\ProcessTerminator;
 use Wtyd\Alfil\Execution\Process\ProcessTreeFactory;
 use Wtyd\Alfil\Execution\Process\SignalTrap;
@@ -684,15 +685,16 @@ class FlowExecutor
      * Build a ProcessPool wired with the right admission strategy and 2D
      * tracker according to the resolved OptionsConfiguration. Activates 2D
      * bin-packing only when the flow declares a memory-budget AND at least
-     * one job has a short-form `memory:` reservation (REQ-009 / REQ-020).
+     * one job reserves memory: a short-form `memory:` (REQ-009 / REQ-020) or,
+     * without one, the p95 of its peak in the run history.
      *
      * @param JobAbstract[] $jobs
      */
     protected function buildProcessPool(int $maxProcesses, int $coresBudget, array $jobs, OptionsConfiguration $options): ProcessPool
     {
         $coresByJob = [];
-        $memoryReserveByJob = [];
-        $hasReservation = false;
+        $memoryReserveByJob = $this->memoryReserves($jobs, $options);
+        $hasReservation = array_filter($memoryReserveByJob) !== [];
         foreach ($jobs as $job) {
             // Clamp the per-job cores cost to the absolute budget. Without this
             // clamp, fillSequentialAllocations (taken when count(jobs) === 1 or
@@ -704,11 +706,6 @@ class FlowExecutor
             // mirrors that invariant for the sequential allocations path.
             $allocation = $this->threadAllocations[$job->getName()] ?? 1;
             $coresByJob[$job->getName()] = max(1, min($allocation, $coresBudget));
-            $reserve = $job->getMemoryReserve();
-            $memoryReserveByJob[$job->getName()] = $reserve;
-            if ($reserve !== null) {
-                $hasReservation = true;
-            }
         }
 
         $strategy = $this->resolveAdmissionStrategy($options);
@@ -743,6 +740,33 @@ class FlowExecutor
             $memoryReserveByJob,
             $coresBudget
         );
+    }
+
+    /**
+     * The memory each job reserves: its `memory:` or, under a memory-budget,
+     * what it used before.
+     *
+     * @param JobAbstract[] $jobs
+     * @return array<string, ?int>
+     */
+    private function memoryReserves(array $jobs, OptionsConfiguration $options): array
+    {
+        $usedBefore = $options->getMemoryBudget() !== null ? $this->jobMemoryHistory() : [];
+        $reserves = [];
+        foreach ($jobs as $job) {
+            $reserves[$job->getName()] = $job->getMemoryReserve() ?? ($usedBefore[$job->getName()] ?? null);
+        }
+        return $reserves;
+    }
+
+    /**
+     * p95 of each job's memory peak in the run history. Seam for tests.
+     *
+     * @return array<string, int>
+     */
+    protected function jobMemoryHistory(): array
+    {
+        return (new RunHistoryReader())->peakMemoryP95ByJob();
     }
 
     /**

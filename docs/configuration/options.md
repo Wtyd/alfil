@@ -368,7 +368,9 @@ CLI override: `--allocator=fifo|greedy`.
 
 The strategy applies to both 1D mode (cores only) and 2D mode (cores +
 memory). 2D mode activates only when both a `memory-budget` is declared
-and at least one job has a short-form `memory:` reservation.
+and at least one job reserves memory: a short-form `memory:`, or, for a job
+without one, the 95th percentile of its peak in the run history (see
+[Without declaring `memory` in each job](../how-to/parallel-execution.md#without-declaring-memory-in-each-job)).
 
 ## Stats (`stats`)
 

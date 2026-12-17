@@ -9,9 +9,11 @@ use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesDiagnosticFormat;
 use Wtyd\Alfil\App\Commands\Concerns\WritesPayload;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
+use Wtyd\Alfil\History\RunHistoryReader;
 use Wtyd\Alfil\Output\Inspection\SystemInfo;
 use Wtyd\Alfil\Output\Inspection\SystemInfoJsonFormatter;
 use Wtyd\Alfil\Utils\CpuDetector;
+use Wtyd\Alfil\Utils\MemoryDetector;
 
 class SystemInfoCommand extends Command
 {
@@ -23,17 +25,27 @@ class SystemInfoCommand extends Command
                             {--config= : Path to configuration file}
                             {--format= : Output format (text, json)}';
 
-    protected $description = 'Show system CPU information and current processes configuration';
+    protected $description = 'Show the CPUs and memory of the system and the configured processes';
 
     private ConfigurationParser $parser;
 
     private CpuDetector $cpuDetector;
 
-    public function __construct(ConfigurationParser $parser, CpuDetector $cpuDetector)
-    {
+    private MemoryDetector $memoryDetector;
+
+    private RunHistoryReader $history;
+
+    public function __construct(
+        ConfigurationParser $parser,
+        CpuDetector $cpuDetector,
+        MemoryDetector $memoryDetector,
+        RunHistoryReader $history
+    ) {
         parent::__construct();
         $this->parser = $parser;
         $this->cpuDetector = $cpuDetector;
+        $this->memoryDetector = $memoryDetector;
+        $this->history = $history;
     }
 
     public function handle(): int
@@ -42,7 +54,8 @@ class SystemInfoCommand extends Command
         $format = $this->resolveDiagnosticFormat();
 
         [$processes, $parseError] = $this->resolveProcesses();
-        $info = new SystemInfo($cpus, $processes);
+        $peaks = $this->history->peakMemoryP95ByJob();
+        $info = new SystemInfo($cpus, $processes, $this->memoryDetector->detect(), $peaks === [] ? null : max($peaks));
 
         if ($format === 'json') {
             $this->writePayload((new SystemInfoJsonFormatter())->format($info));
@@ -78,6 +91,7 @@ class SystemInfoCommand extends Command
         $this->info('System Information');
         $this->line('');
         $this->line("  Available CPUs:  $cpus (detected)");
+        $this->renderMemory($info);
 
         if ($parseError) {
             $this->line('');
@@ -94,11 +108,31 @@ class SystemInfoCommand extends Command
                     $this->line("  Tip: You have $cpus CPUs. Consider increasing 'processes' for parallel execution.");
                     break;
                 default:
-                    $this->line("  OK: $processes processes within $cpus available CPUs.");
+                    $this->line("  OK: $processes processes within $cpus available CPUs" . $this->memoryVerdict($info) . '.');
             }
         }
 
         $this->line('');
         return 0;
+    }
+
+    private function renderMemory(SystemInfo $info): void
+    {
+        $memory = $info->getMemory();
+        if ($memory['totalMb'] !== null) {
+            $available = $memory['availableMb'] === null ? '' : " ({$memory['availableMb']} MB available)";
+            $this->line("  Memory:  {$memory['totalMb']} MB$available");
+        }
+        if ($info->getLargestJobMb() !== null) {
+            $this->line("  Largest job:  {$info->getLargestJobMb()} MB (p95 of the run history)");
+        }
+    }
+
+    private function memoryVerdict(SystemInfo $info): string
+    {
+        if ($info->getLargestJobMb() === null || $info->getPerProcessMb() === null) {
+            return '';
+        }
+        return ", {$info->getPerProcessMb()} MB available for each";
     }
 }

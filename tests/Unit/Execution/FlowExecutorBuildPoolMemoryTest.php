@@ -74,15 +74,68 @@ class FlowExecutorBuildPoolMemoryTest extends UnitTestCase
     /**
      * @param \Wtyd\Alfil\Jobs\JobAbstract[] $jobs
      */
-    private function buildPool(array $jobs, OptionsConfiguration $options): ProcessPool
+    /**
+     * A job that declares no `memory:` reserves the p95 of its peak in the run
+     * history, as long as the flow has a budget. Table: budget × declared ×
+     * history of the job.
+     *
+     * @test
+     * @dataProvider reservationsFromHistory
+     */
+    public function a_job_reserves_what_it_used_before(
+        ?MemoryBudgetConfiguration $budget,
+        array $declared,
+        array $history,
+        ?int $poolBudget,
+        int $admittedTogether
+    ): void {
+        $jobs = [];
+        foreach (['a', 'b'] as $name) {
+            $jobs[] = new CustomJob(new JobConfiguration($name, 'custom', ['script' => 'x'] + ($declared[$name] ?? [])));
+        }
+        $options = new OptionsConfiguration(false, 2, null, 'full', '', [], null, $budget);
+
+        $pool = $this->buildPool($jobs, $options, $history);
+        $pool->enqueue($jobs);
+
+        $this->assertSame($poolBudget, $pool->getMemoryBudget());
+        $this->assertCount($admittedTogether, $pool->fillPool());
+        $pool->terminateAll();
+    }
+
+    public function reservationsFromHistory(): array
+    {
+        $budget = new MemoryBudgetConfiguration(1000, null);
+        $both = ['a' => 600, 'b' => 600];
+        return [
+            'no budget: the history is not read'    => [null, [], $both, null, 2],
+            'budget, no history: cores only'        => [$budget, [], [], null, 2],
+            'budget and history: they do not fit'   => [$budget, [], $both, 1000, 1],
+            'budget and history: they fit'          => [$budget, [], ['a' => 400, 'b' => 600], 1000, 2],
+            'the declared memory wins'              => [$budget, ['a' => ['memory' => 300]], $both, 1000, 2],
+            'history of one job only'               => [$budget, [], ['a' => 600], 1000, 2],
+        ];
+    }
+
+    /** @param array<string, int> $history */
+    private function buildPool(array $jobs, OptionsConfiguration $options, array $history = []): ProcessPool
     {
         $executor = new class (new NullOutputHandler()) extends FlowExecutor {
+            /** @var array<string, int> */
+            public array $history = [];
+
             /** @param \Wtyd\Alfil\Jobs\JobAbstract[] $jobs */
             public function buildPoolForTest(array $jobs, OptionsConfiguration $options): ProcessPool
             {
                 return $this->buildProcessPool(2, 2, $jobs, $options);
             }
+
+            protected function jobMemoryHistory(): array
+            {
+                return $this->history;
+            }
         };
+        $executor->history = $history;
 
         return $executor->buildPoolForTest($jobs, $options);
     }

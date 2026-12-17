@@ -16,7 +16,7 @@ class SystemInfoJsonFormatterTest extends UnitTestCase
         $json = (new SystemInfoJsonFormatter())->format(new SystemInfo(8, 4));
 
         $this->assertSame(
-            ['version' => 1, 'cpus' => 8, 'processes' => 4, 'warning' => null],
+            ['version' => 2, 'cpus' => 8, 'processes' => 4, 'memory' => ['totalMb' => null, 'availableMb' => null, 'perProcessMb' => null, 'largestJobMb' => null], 'warning' => null],
             json_decode($json, true)
         );
     }
@@ -34,9 +34,15 @@ class SystemInfoJsonFormatterTest extends UnitTestCase
 
         $this->assertSame(
             "{\n"
-            . "    \"version\": 1,\n"
+            . "    \"version\": 2,\n"
             . "    \"cpus\": 8,\n"
             . "    \"processes\": 4,\n"
+            . "    \"memory\": {\n"
+            . "        \"totalMb\": null,\n"
+            . "        \"availableMb\": null,\n"
+            . "        \"perProcessMb\": null,\n"
+            . "        \"largestJobMb\": null\n"
+            . "    },\n"
             . "    \"warning\": null\n"
             . '}',
             $json
@@ -50,10 +56,30 @@ class SystemInfoJsonFormatterTest extends UnitTestCase
 
         $this->assertSame(
             [
-                'version' => 1,
+                'version' => 2,
                 'cpus' => 4,
                 'processes' => 9,
+                'memory' => ['totalMb' => null, 'availableMb' => null, 'perProcessMb' => null, 'largestJobMb' => null],
                 'warning' => "'processes' (9) exceeds available CPUs (4). This may saturate the machine.",
+            ],
+            json_decode($json, true)
+        );
+    }
+
+    /** @test */
+    public function it_serialises_the_memory_and_the_warning_it_leads_to()
+    {
+        $memory = ['availableMb' => 10000, 'totalMb' => 12000];
+        $json = (new SystemInfoJsonFormatter())->format(new SystemInfo(32, 6, $memory, 1700));
+
+        $this->assertSame(
+            [
+                'version' => 2,
+                'cpus' => 32,
+                'processes' => 6,
+                'memory' => ['totalMb' => 12000, 'availableMb' => 10000, 'perProcessMb' => 1666, 'largestJobMb' => 1700],
+                'warning' => "'processes' (6) times the memory of the largest job (1700 MB) exceeds the available"
+                    . " memory (10000 MB). Declare a 'memory-budget'.",
             ],
             json_decode($json, true)
         );
@@ -65,7 +91,7 @@ class SystemInfoJsonFormatterTest extends UnitTestCase
         $json = (new SystemInfoJsonFormatter())->format(new SystemInfo(8, null));
 
         $this->assertSame(
-            ['version' => 1, 'cpus' => 8, 'processes' => null, 'warning' => null],
+            ['version' => 2, 'cpus' => 8, 'processes' => null, 'memory' => ['totalMb' => null, 'availableMb' => null, 'perProcessMb' => null, 'largestJobMb' => null], 'warning' => null],
             json_decode($json, true)
         );
     }

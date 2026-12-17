@@ -36,7 +36,7 @@ class SystemInfoCommandJsonTest extends SystemTestCase
         return $decoded;
     }
 
-    /** @test AC-004 — payload is {version, cpus, processes, warning} */
+    /** @test AC-004 — payload is {version, cpus, processes, memory, warning} */
     public function it_emits_cpus_processes_and_null_warning_within_budget()
     {
         $this->configurationFileBuilder
@@ -47,8 +47,8 @@ class SystemInfoCommandJsonTest extends SystemTestCase
         $payload = $this->runJsonCommand("system:info --format=json --config=$this->configPath");
 
         $this->assertSame(0, $this->lastExit);
-        $this->assertSame(['version', 'cpus', 'processes', 'warning'], array_keys($payload));
-        $this->assertSame(1, $payload['version']);
+        $this->assertSame(['version', 'cpus', 'processes', 'memory', 'warning'], array_keys($payload));
+        $this->assertSame(2, $payload['version']);
         $this->assertIsInt($payload['cpus']);
         $this->assertSame(2, $payload['processes']);
         $this->assertNull($payload['warning']);

@@ -43,6 +43,47 @@ class RunHistoryReader
     }
 
     /**
+     * The 95th percentile of the memory peak of each job, in MB, over every
+     * run of every flow kept in the history: a job uses the same memory
+     * whichever flow runs it. Only runs recorded with `--stats` carry the peak;
+     * a job with none is left out.
+     *
+     * @return array<string, int>
+     */
+    public function peakMemoryP95ByJob(): array
+    {
+        $peaks = [];
+        $files = array_merge(
+            glob(RunHistoryStore::LEGACY_HISTORY_DIR . '/*.json') ?: [],
+            glob(RunHistoryStore::HISTORY_DIR . '/*.json') ?: []
+        );
+        foreach ($files as $file) {
+            foreach ($this->jobsOf($file) as $job) {
+                if (is_string($job['name'] ?? null) && is_numeric($job['memoryPeak'] ?? null)) {
+                    $peaks[$job['name']][] = (float) $job['memoryPeak'];
+                }
+            }
+        }
+
+        return array_map(static function (array $values): int {
+            return (int) ceil(Percentiles::compute($values)['p95']);
+        }, $peaks);
+    }
+
+    /**
+     * The jobs of a run read straight from the file: a run executes without
+     * the container that the Storage facade needs.
+     *
+     * @return array<array<string, mixed>>
+     */
+    private function jobsOf(string $file): array
+    {
+        $run = is_readable($file) ? json_decode((string) file_get_contents($file), true) : null;
+        $jobs = is_array($run) && is_array($run['jobs'] ?? null) ? $run['jobs'] : [];
+        return array_filter($jobs, 'is_array');
+    }
+
+    /**
      * Numeric value of `$metric` for `$record`. When `$job` is given the metric
      * is read from that job's entry; otherwise it is the flow-level value.
      * Returns null when the metric is not available in the payload (e.g.

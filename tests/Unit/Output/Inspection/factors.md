@@ -40,6 +40,15 @@ boundary `processes == cpus`.
 | true | `processes == 1` (1 ≤ cpus) | `tip` | null |
 | true | `2 ≤ processes ≤ cpus` | `ok` | null |
 
+### B2. Memory (4.2)
+
+| available memory | largest job (p95 of the history) | processes × largest vs available | status |
+|---|---|---|---|
+| known | known | `>` | `warning` (after the CPU one, which wins) |
+| known | known | `==` | `ok` |
+| known | unknown (no history) | — | as table B |
+| unknown (Windows) | known | — | as table B |
+
 PATHOGENIC CLASS: `processes == cpus` → `ok` (a `>`→`>=` mutant would mislabel it
 `warning`). Covered: `SystemInfoTest::statusCases` (`processes == cpus` row).
 

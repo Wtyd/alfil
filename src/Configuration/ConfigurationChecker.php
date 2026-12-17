@@ -49,6 +49,40 @@ class ConfigurationChecker
     }
 
     /**
+     * The flows that run jobs in parallel with no `memory-budget`: they admit
+     * jobs by cores alone, and a runner with many cores and little memory runs
+     * out of it. A key declared in a flow's options wins over the global one.
+     *
+     * @return string[] flow names
+     */
+    public function parallelFlowsWithoutMemoryBudget(ConfigurationResult $config): array
+    {
+        $global = $config->getGlobalOptions();
+        $flows = [];
+        foreach ($config->getFlows() as $name => $flow) {
+            if ($flow->isMetaFlow()) {
+                continue;
+            }
+            $options = $flow->getOptions();
+            $processes = self::cascade($options, $global, 'processes')->getProcesses();
+            $budget = self::cascade($options, $global, 'memory-budget')->getMemoryBudget();
+            if ($processes > 1 && $budget === null) {
+                $flows[] = (string) $name;
+            }
+        }
+        return $flows;
+    }
+
+    /** The options a key is read from: the flow's when it declares it. */
+    private static function cascade(
+        ?OptionsConfiguration $flow,
+        OptionsConfiguration $global,
+        string $key
+    ): OptionsConfiguration {
+        return $flow !== null && $flow->hasKey($key) ? $flow : $global;
+    }
+
+    /**
      * Returns a "executable 'X' not found" warning when the executable is
      * declared but cannot be found on disk nor on `$PATH`. Returns null when
      * the executable resolves (or is the empty string, which means

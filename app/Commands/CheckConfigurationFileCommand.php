@@ -67,6 +67,7 @@ class CheckConfigurationFileCommand extends Command
             return 1;
         }
         $this->noteLegacyHooksDirectory($config);
+        $this->noteParallelFlowsWithoutMemoryBudget($config);
 
         return $this->handleV3($config);
     }
@@ -77,6 +78,17 @@ class CheckConfigurationFileCommand extends Command
      * anything needs attention before 5.0. Resolved at run time so the
      * directory is the one of the project the command runs in.
      */
+    private function noteParallelFlowsWithoutMemoryBudget(ConfigurationResult $config): void
+    {
+        $flows = $this->checker->parallelFlowsWithoutMemoryBudget($config);
+        if ($flows !== []) {
+            $config->getValidation()->addWarning(
+                "Flows '" . implode("', '", $flows) . "' run jobs in parallel with no 'memory-budget':"
+                . ' they admit jobs by cores alone, and together the jobs can use more memory than the machine has.'
+            );
+        }
+    }
+
     private function noteLegacyHooksDirectory(ConfigurationResult $config): void
     {
         if ($this->getLaravel()->make(HooksDirectory::class)->isLegacy()) {
@@ -92,6 +104,7 @@ class CheckConfigurationFileCommand extends Command
             return $this->emitJsonError($e->getMessage());
         }
         $this->noteLegacyHooksDirectory($config);
+        $this->noteParallelFlowsWithoutMemoryBudget($config);
 
         $result = $this->buildResult($config);
         $this->writePayload((new ConfigCheckJsonFormatter())->format($result));

@@ -123,6 +123,25 @@ analyzers do not start simultaneously even when cores are free.
 ],
 ```
 
+### Without declaring `memory` in each job
+
+A job with no `memory` reserves what it used before: the 95th percentile of its peak in the [run history](../cli/profile.md#enabling-history), over every flow that ran it. The history has a peak only for runs made with `--stats` (or `'stats' => true`), so a flow that keeps its history and samples memory learns what each job needs:
+
+```php
+'flows' => [
+    'options' => [
+        'processes'     => 8,
+        'memory-budget' => ['warn-above' => 10000],
+        'history-size'  => 30,
+        'stats'         => true,
+    ],
+],
+```
+
+A job without history and without `memory` reserves nothing: it is admitted by cores, as before. A declared `memory` always wins. In CI the history is usually gone with the runner, so declare `memory` there, or keep `.alfil/history/` in the runner's cache.
+
+[`conf:check`](../cli/conf-check.md) warns about every flow that runs jobs in parallel with no `memory-budget`, and [`system:info`](../cli/system-info.md) compares the memory of the machine with the largest job of the history.
+
 When the simultaneous RSS sum crosses `fail-above`, the runtime kills
 the jobs in flight and skips the queued ones. The kill covers the
 **whole process tree** of each job, not only the shell wrapper that

@@ -40,6 +40,44 @@ class SystemInfoTest extends UnitTestCase
     }
 
     /**
+     * Table B2: processes × largest job against the available memory, which
+     * may be unknown on either side.
+     *
+     * @test
+     * @dataProvider memoryCases
+     */
+    public function memory_turns_a_fitting_number_of_processes_into_a_warning(
+        ?int $available,
+        ?int $largestJob,
+        string $expected,
+        ?int $perProcess
+    ) {
+        $info = new SystemInfo(32, 6, ['availableMb' => $available, 'totalMb' => 16000], $largestJob);
+
+        $this->assertSame($expected, $info->status());
+        $this->assertSame($perProcess, $info->getPerProcessMb());
+    }
+
+    public function memoryCases(): array
+    {
+        return [
+            'they do not fit'                 => [10000, 1700, SystemInfo::STATUS_WARNING, 1666],
+            'exactly the memory available'    => [10200, 1700, SystemInfo::STATUS_OK, 1700],
+            'one MB more than available'      => [10199, 1700, SystemInfo::STATUS_WARNING, 1699],
+            'no history'                      => [10000, null, SystemInfo::STATUS_OK, 1666],
+            'memory unknown (Windows)'        => [null, 1700, SystemInfo::STATUS_OK, null],
+        ];
+    }
+
+    /** @test The CPUs are said first: they are the cheaper thing to fix. */
+    public function the_cpus_come_before_the_memory()
+    {
+        $info = new SystemInfo(4, 6, ['availableMb' => 100, 'totalMb' => 200], 1700);
+
+        $this->assertStringContainsString('exceeds available CPUs', (string) $info->warning());
+    }
+
+    /**
      * @test
      * @dataProvider warningPresenceCases
      */
