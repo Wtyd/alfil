@@ -21,6 +21,10 @@ use Wtyd\Alfil\Utils\FileUtilsInterface;
  */
 class ExecutionContext
 {
+    public const ENV_EXECUTION_MODE = 'ALFIL_EXECUTION_MODE';
+
+    public const ENV_DIFF_BASE = 'ALFIL_DIFF_BASE';
+
     private bool $fastMode;
 
     /** @var string[] */
@@ -231,6 +235,33 @@ class ExecutionContext
         }
 
         return null;
+    }
+
+    /**
+     * What a job is told about the run in its environment: the mode it ends up
+     * running in (`files`, as in the JSON report, with --files / --files-from;
+     * the fallback when the diff of fast-branch failed) and what its files were
+     * compared with. `false` removes the variable: without it, an Alfil that
+     * runs inside a job of another one would pass on the outer base.
+     *
+     * @return array<string, string|false>
+     */
+    public function jobEnvironment(string $mode, string $fastBranchFallback): array
+    {
+        if ($this->hasInputFiles()) {
+            $mode = 'files';
+        } elseif ($mode === ExecutionMode::FAST_BRANCH && $this->getBranchDiffFilesLazy() === null) {
+            $mode = $fastBranchFallback;
+        }
+
+        $base = false;
+        if ($mode === ExecutionMode::FAST || $mode === ExecutionMode::FAST_DIRTY) {
+            $base = 'HEAD';
+        } elseif ($mode === ExecutionMode::FAST_BRANCH && $this->fileUtils !== null && $this->mainBranch !== null) {
+            $base = $this->fileUtils->getBranchBase($this->mainBranch) ?? false;
+        }
+
+        return [self::ENV_EXECUTION_MODE => $mode, self::ENV_DIFF_BASE => $base];
     }
 
     /**

@@ -104,6 +104,32 @@ Hook refs can also specify a mode:
 !!! info
     For `pre-commit` events, fast mode is activated automatically. You don't need to specify `'execution' => 'fast'`.
 
+## What a job knows about the mode
+
+A job receives the files to analyze as arguments. A script of yours that needs the lines that changed also has to know what to compare them with, and that depends on the mode. Every job finds it in its environment:
+
+| Mode | `ALFIL_EXECUTION_MODE` | `ALFIL_DIFF_BASE` |
+|---|---|---|
+| full | `full` | *(not set)* |
+| fast | `fast` | `HEAD` |
+| fast-dirty | `fast-dirty` | `HEAD` |
+| fast-branch | `fast-branch` | The commit where the branch left the main one |
+| files | `files` | *(not set)* |
+
+It is the mode the job runs in: when `fast-branch` [falls back](#fast-branch-fallback), it says `full` or `fast`.
+
+```bash
+#!/bin/sh
+# scripts/added-lines.sh: what each file adds, whatever the mode
+case "$ALFIL_EXECUTION_MODE" in
+    fast | fast-branch) git diff --cached "$ALFIL_DIFF_BASE" -- "$@" ;;   # what is staged
+    fast-dirty)         git diff "$ALFIL_DIFF_BASE" -- "$@" ;;            # what is in the working tree
+    *)                  cat "$@" ;;                                       # no base: the whole files
+esac
+```
+
+With an `executable-prefix` that runs the job in a container, the variables reach the prefix command and not the container: pass them on with, for example, `docker exec -e ALFIL_EXECUTION_MODE -e ALFIL_DIFF_BASE app`.
+
 ## Fast-branch fallback
 
 In a shallow clone, Alfil first fetches the missing history from `origin` in steps, up to 1,250 commits of each branch and 60 seconds in total, until it finds where the branch started. A clone that already has that commit is never fetched.

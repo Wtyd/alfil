@@ -38,6 +38,55 @@ class ExecutionContextTest extends UnitTestCase
         $this->assertEquals(['src/Foo.php', 'src/Bar.php'], $context->getStagedFiles());
     }
 
+    /**
+     * Mode asked for × diff of the branch computed or not × input files.
+     *
+     * @test
+     * @dataProvider jobEnvironments
+     * @param string|false $base
+     */
+    function the_environment_of_a_job_says_the_mode_it_runs_in_and_its_base(
+        string $mode,
+        ?array $branchDiff,
+        string $fallback,
+        string $effectiveMode,
+        $base
+    ) {
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setBranchDiffFiles($branchDiff);
+
+        $this->assertSame(
+            ['ALFIL_EXECUTION_MODE' => $effectiveMode, 'ALFIL_DIFF_BASE' => $base],
+            ExecutionContext::create($fileUtils, 'main')->jobEnvironment($mode, $fallback)
+        );
+    }
+
+    public function jobEnvironments(): array
+    {
+        return [
+            'full'                            => ['full', ['a'], 'full', 'full', false],
+            'fast'                            => ['fast', ['a'], 'full', 'fast', 'HEAD'],
+            'fast-dirty'                      => ['fast-dirty', ['a'], 'full', 'fast-dirty', 'HEAD'],
+            'fast-branch'                     => ['fast-branch', ['a'], 'full', 'fast-branch', 'base-of-main'],
+            'fast-branch that falls to full'  => ['fast-branch', null, 'full', 'full', false],
+            'fast-branch that falls to fast'  => ['fast-branch', null, 'fast', 'fast', 'HEAD'],
+        ];
+    }
+
+    /** @test */
+    function the_mode_of_a_list_of_files_is_called_as_in_the_report()
+    {
+        $context = ExecutionContext::forInputFiles(
+            new InputFilesResolution(InputFilesResolution::SOURCE_CLI, null, ['src/A.php'], [], [], [], 1),
+            new FileUtilsFake()
+        );
+
+        $this->assertSame(
+            ['ALFIL_EXECUTION_MODE' => 'files', 'ALFIL_DIFF_BASE' => false],
+            $context->jobEnvironment('fast', 'full')
+        );
+    }
+
     /** @test */
     function it_filters_files_that_match_paths()
     {

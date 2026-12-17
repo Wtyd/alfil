@@ -41,6 +41,14 @@ interface FileUtilsInterface
     public function getCurrentBranch(): string;
 
     /**
+     * The commit where the current branch left the main one, which is what getBranchDiffFiles()
+     * compares with.
+     *
+     * @return string|null Null if unable to compute (shallow clone, missing ref, etc.)
+     */
+    public function getBranchBase(string $mainBranch): ?string;
+
+    /**
      * Get files that differ between the current branch and the main branch.
      * Includes staged files (union, deduplicated).
      *

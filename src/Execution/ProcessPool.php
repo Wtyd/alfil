@@ -179,7 +179,7 @@ class ProcessPool
         }
 
         $command = $job->buildCommand();
-        $process = Process::fromShellCommandLine($command);
+        $process = Process::fromShellCommandLine($command, null, $job->getEnvironment());
         // Disable Symfony's 60s default: QA jobs (phpstan, phpunit over large
         // codebases) can legitimately run longer. Removing this line makes
         // long jobs die silently with ProcessTimedOutException.

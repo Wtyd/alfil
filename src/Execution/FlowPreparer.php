@@ -119,6 +119,7 @@ class FlowPreparer
                 $job->applyCliExtraArguments($cliExtraArgs);
             }
             $this->applyExecutablePrefix($job, $jobConfig, $options);
+            $this->applyEnvironment($job, $admissionMode, $context, $options);
             $jobs[] = $job;
         }
 
@@ -245,6 +246,7 @@ class FlowPreparer
             $job->applyCliExtraArguments($cliExtraArgs);
         }
         $this->applyExecutablePrefix($job, $jobConfig, $options);
+        $this->applyEnvironment($job, $planMode, $context, $options);
         return new FlowPlan(
             $jobConfig->getName(),
             [$job],
@@ -254,6 +256,17 @@ class FlowPreparer
             $planMode,
             $inputFiles
         );
+    }
+
+    private function applyEnvironment(
+        JobAbstract $job,
+        string $mode,
+        ?ExecutionContext $context,
+        OptionsConfiguration $options
+    ): void {
+        if ($context !== null) {
+            $job->setEnvironment($context->jobEnvironment($mode, $options->getFastBranchFallback()));
+        }
     }
 
     /**

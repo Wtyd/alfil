@@ -68,6 +68,10 @@ Set `re-stage: true` so a successful run (exit code **0**) is treated as a fix a
 - Opt-in: without `re-stage` (or with `re-stage: false`) a `custom` job never re-stages — the right default for linters/checkers.
 - Use it only with **fixers**. Re-staging covers the staged files **the job rewrote while it ran** — files it never touched keep whatever you deliberately left unstaged (the same behaviour as the native fixer types). Note that `git add` cannot stage part of a file: if the tool rewrites a file that *also* carried unstaged edits of yours, those edits are staged along with the fix.
 
+## Knowing what the run compares with
+
+Every job receives `ALFIL_EXECUTION_MODE` and `ALFIL_DIFF_BASE` in its environment, so a script can work out which lines changed without guessing the mode or the CI it runs in. See [What a job knows about the mode](../execution-modes.md#what-a-job-knows-about-the-mode).
+
 ## Keywords
 
 | Keyword | Mode | Description |

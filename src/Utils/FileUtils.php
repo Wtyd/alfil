@@ -16,6 +16,9 @@ class FileUtils implements FileUtilsInterface
 
     private bool $mergeNoticeShown = false;
 
+    /** @var array<string, ?string> main branch => commit; finding it may fetch from the remote */
+    private array $branchBases = [];
+
     /**
      * @return array Files modified and staged since last commit.
      */
@@ -128,9 +131,20 @@ class FileUtils implements FileUtilsInterface
     /**
      * @inheritDoc
      */
+    public function getBranchBase(string $mainBranch): ?string
+    {
+        if (!array_key_exists($mainBranch, $this->branchBases)) {
+            $this->branchBases[$mainBranch] = (new MergeBaseFinder())->find($mainBranch);
+        }
+        return $this->branchBases[$mainBranch];
+    }
+
+    /**
+     * @inheritDoc
+     */
     public function getBranchDiffFiles(string $mainBranch): ?array
     {
-        $baseCommit = (new MergeBaseFinder())->find($mainBranch);
+        $baseCommit = $this->getBranchBase($mainBranch);
         if ($baseCommit === null) {
             return null;
         }

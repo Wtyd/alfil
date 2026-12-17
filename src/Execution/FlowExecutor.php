@@ -1108,7 +1108,7 @@ class FlowExecutor
 
         $this->outputHandler->onJobStart($job->getDisplayName());
 
-        $process = Process::fromShellCommandLine($command);
+        $process = Process::fromShellCommandLine($command, null, $job->getEnvironment());
         $process->setTimeout(null);
 
         $displayName = $job->getDisplayName();

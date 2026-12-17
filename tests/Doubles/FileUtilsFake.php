@@ -55,6 +55,11 @@ class FileUtilsFake extends FileUtils
         $this->branchDiffFiles = $files;
     }
 
+    public function getBranchBase(string $mainBranch): ?string
+    {
+        return $this->branchDiffFiles === null ? null : "base-of-$mainBranch";
+    }
+
     public function getBranchDiffFiles(string $mainBranch): ?array
     {
         return $this->branchDiffFiles;

@@ -61,6 +61,9 @@ abstract class JobAbstract
 
     protected ?ExecutionContext $context = null;
 
+    /** @var array<string, string|false> */
+    private array $environment = [];
+
     protected ?int $coresOverride = null;
 
     protected ?int $warnAfter = null;
@@ -352,6 +355,22 @@ abstract class JobAbstract
     public function isFailFast(): bool
     {
         return $this->failFast;
+    }
+
+    /**
+     * Variables added to the ones the process inherits; `false` removes one.
+     *
+     * @param array<string, string|false> $environment
+     */
+    public function setEnvironment(array $environment): void
+    {
+        $this->environment = $environment;
+    }
+
+    /** @return array<string, string|false> */
+    public function getEnvironment(): array
+    {
+        return $this->environment;
     }
 
     public function setExecutionContext(ExecutionContext $context): void
