@@ -1102,6 +1102,8 @@ class FlowExecutorTest extends UnitTestCase
      * @test
      * to the JobResult must contain BOTH the stdout and stderr chunks. A
      * mutant that drops either operand would miss one stream entirely.
+     * Not on Windows: its scripts chain commands with `;`, which cmd.exe does not read.
+     * @requires OS Linux|Darwin
      */
     public function job_output_contains_both_stdout_and_stderr_concatenated()
     {
@@ -1516,6 +1518,8 @@ class FlowExecutorTest extends UnitTestCase
      *    snapshot.
      *
      * @test
+     * Not on Windows: the memory of a process cannot be sampled there.
+     * @requires OS Linux|Darwin
      */
     public function flow_with_memory_budget_enriches_jobResult_with_memoryReserved_and_flow_state()
     {
@@ -1684,6 +1688,8 @@ class FlowExecutorTest extends UnitTestCase
      *
      * @test
      * @dataProvider shouldSampleMemoryScenarios
+     * Not on Windows: the memory of a process cannot be sampled there.
+     * @requires OS Linux|Darwin
      */
     public function shouldSampleMemory_observable_effect(
         string $caseLabel,
@@ -1780,6 +1786,8 @@ class FlowExecutorTest extends UnitTestCase
      * a memory peak, silently disabling `--memory-*` reporting for that job.
      *
      * @test
+     * Not on Windows: the memory of a process cannot be sampled there.
+     * @requires OS Linux|Darwin
      */
     public function a_job_declaring_only_a_memory_threshold_still_gets_sampled(): void
     {

@@ -78,8 +78,9 @@ class PhpstanCacheResolverTest extends UnitTestCase
     {
         $path = $this->writeNeon('root.neon', "parameters:\n    tmpDir: %rootDir%/cache\n");
 
-        $expected = $this->sandbox . '/cache';
-        $this->assertSame($expected, PhpstanCacheResolver::resolve($path));
+        // The resolver answers with the canonical directory of the config.
+        $expected = realpath($this->sandbox) . '/cache';
+        $this->assertSamePath($expected, PhpstanCacheResolver::resolve($path));
     }
 
     /** @test */

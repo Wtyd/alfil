@@ -125,9 +125,11 @@ return [
             'group' => 'integration',
         ],
         // Windows does not run vendor/bin/phpunit by its shebang: ci.yml runs this one there.
+        // The unit suite only: the jobs of the system tests are POSIX shell scripts.
         'phpunit-windows' => [
             'extends' => 'phpunit',
             'executable-prefix' => 'php',
+            'other-arguments' => '--colors=always --testsuite Unit',
         ],
         'psalm-src' => [
             'type' => 'psalm',

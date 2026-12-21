@@ -422,8 +422,8 @@ class RectorJobTest extends UnitTestCase
      */
     public function rector_locate_config_cwd_fallback_pair(): void
     {
-        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
-            $this->markTestSkipped('root bypasses chmod permission checks');
+        if (\Wtyd\Alfil\Utils\Platform::isWindows() || (function_exists('posix_geteuid') && posix_geteuid() === 0)) {
+            $this->markTestSkipped('neither root nor Windows is stopped by chmod');
         }
 
         // Case A: rector.php in cwd is readable → used.

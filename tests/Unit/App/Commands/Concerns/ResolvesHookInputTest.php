@@ -264,7 +264,7 @@ class ResolvesHookInputTest extends UnitTestCase
             $this->assertNotNull($files);
             $this->assertSame([realpath($this->existingFile)], $files->getValid());
         } finally {
-            unlink($link);
+            $this->removeLink($link);
         }
     }
 

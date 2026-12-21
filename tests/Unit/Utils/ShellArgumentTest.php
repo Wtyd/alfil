@@ -41,7 +41,8 @@ class ShellArgumentTest extends UnitTestCase
             'dots and dashes'       => ['./src/../src/my-file.v2.php'],
             'underscore and digits' => ['src/Foo_Bar2.php'],
             'plus, at, colon'       => ['src/a+b@c:d.php'],
-            'comma, percent, equals' => ['src/a,b%c=d.php'],
+            // `%` expands a variable in cmd.exe, so there the name is quoted.
+            'comma, percent, equals' => [Platform::isWindows() ? 'src/a,b=d.php' : 'src/a,b%c=d.php'],
             'windows drive'         => ['C:/app/src/Foo.php'],
         ];
     }

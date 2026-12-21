@@ -412,8 +412,8 @@ class FlowResultRendererTest extends UnitTestCase
         );
 
         $report = "\nThread monitor: peak ~3 threads (budget: 8)\n";
-        $this->assertSame($onStdout ? $report : '', $stdout->fetch());
-        $this->assertSame($onStdout ? '' : $report, $stderr->fetch());
+        $this->assertSame($onStdout ? $report : '', $this->lf($stdout->fetch()));
+        $this->assertSame($onStdout ? '' : $report, $this->lf($stderr->fetch()));
     }
 
     /**
@@ -467,7 +467,7 @@ class FlowResultRendererTest extends UnitTestCase
             $output
         );
 
-        $this->assertSame($expected, $output->fetch());
+        $this->assertSame($expected, $this->lf($output->fetch()));
     }
 
     /**
@@ -633,7 +633,7 @@ class FlowResultRendererTest extends UnitTestCase
             $output
         );
 
-        $this->assertSame($this->payloadTheFormatterBuilds($format, $result) . "\n", $output->fetch());
+        $this->assertSame($this->payloadTheFormatterBuilds($format, $result) . "\n", $this->lf($output->fetch()));
     }
 
     /**
@@ -656,7 +656,7 @@ class FlowResultRendererTest extends UnitTestCase
             $output
         );
 
-        $this->assertSame($this->payloadTheFormatterBuilds($format, $result) . "\n", $output->fetch());
+        $this->assertSame($this->payloadTheFormatterBuilds($format, $result) . "\n", $this->lf($output->fetch()));
     }
 
     /** @return array<string, array{0: string}> */

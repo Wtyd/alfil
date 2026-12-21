@@ -588,7 +588,7 @@ class StatsTableRendererTest extends UnitTestCase
 
         $output = new BufferedOutput();
         (new StatsTableRenderer())->render($output, $result);
-        $rendered = $output->fetch();
+        $rendered = $this->lf($output->fetch());
 
         // Table closes with `+----...+\n` ; renderAttribution then writes ''
         // (a newline) before the "Memory peak" line. We expect at least one

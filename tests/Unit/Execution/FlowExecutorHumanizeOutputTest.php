@@ -29,6 +29,10 @@ use Wtyd\Alfil\Jobs\PhpstanJob;
  *   - The OutputHandler sees the humanised version ONLY when both
  *     structuredFormat = true AND a parser is registered for the job type;
  *     otherwise it sees the raw output (unchanged from pre-BUG-18 behaviour).
+ *
+ * Not on Windows: its jobs are POSIX shell scripts.
+ *
+ * @requires OS Linux|Darwin
  */
 class FlowExecutorHumanizeOutputTest extends UnitTestCase
 {

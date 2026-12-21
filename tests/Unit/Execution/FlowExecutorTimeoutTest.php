@@ -34,6 +34,8 @@ class FlowExecutorTimeoutTest extends UnitTestCase
     /**
      * @test
      * @dataProvider paths
+     * Not on Windows: its scripts chain commands with `;`, which cmd.exe does not read.
+     * @requires OS Linux|Darwin
      */
     public function a_job_is_killed_when_it_runs_past_its_timeout(int $processes): void
     {
@@ -81,7 +83,11 @@ class FlowExecutorTimeoutTest extends UnitTestCase
         $this->assertKilled($result->getJobResult('stuck'));
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: its scripts chain commands with `;`, which cmd.exe does not read.
+     * @requires OS Linux|Darwin
+     */
     public function the_jobs_running_next_to_it_end_by_themselves(): void
     {
         $result = $this->runJobs(3, [
@@ -147,6 +153,8 @@ class FlowExecutorTimeoutTest extends UnitTestCase
     /**
      * @test
      * @dataProvider paths
+     * Not on Windows: its scripts chain commands with `;`, which cmd.exe does not read.
+     * @requires OS Linux|Darwin
      */
     public function fail_after_still_waits_for_the_job_to_end(int $processes): void
     {

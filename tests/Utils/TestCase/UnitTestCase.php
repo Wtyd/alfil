@@ -3,10 +3,13 @@
 namespace Tests\Utils\TestCase;
 
 use PHPUnit\Framework\TestCase;
+use Tests\Support\PortablePathsTrait;
 use Wtyd\Alfil\Container\RegisterBindings;
 
 class UnitTestCase extends TestCase
 {
+    use PortablePathsTrait;
+
     protected function registerBindings()
     {
         $register = new RegisterBindings();

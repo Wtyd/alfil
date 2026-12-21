@@ -7,6 +7,7 @@ namespace Tests\Unit\Hooks;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Hooks\HooksDirectory;
+use Wtyd\Alfil\Utils\Platform;
 
 /**
  * Tests targeting escaped mutants in HookInstaller:
@@ -28,7 +29,7 @@ class HookInstallerMutationTest extends UnitTestCase
 
     private function readCoreHooksPath(): ?string
     {
-        $cmd = 'git -C ' . escapeshellarg($this->tempDir) . ' config --get core.hooksPath 2>/dev/null';
+        $cmd = 'git -C ' . escapeshellarg($this->tempDir) . ' config --get core.hooksPath ' . Platform::stderrRedirect();
         $out = shell_exec($cmd);
         if ($out === null) {
             return null;
@@ -77,7 +78,11 @@ class HookInstallerMutationTest extends UnitTestCase
         $this->assertNotContains('not-a-valid-hook', $hookNames);
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: it has no permission bits.
+     * @requires OS Linux|Darwin
+     */
     public function install_sets_file_permissions_to_0755()
     {
         $installer = new HookInstaller($this->tempDir);
@@ -87,7 +92,11 @@ class HookInstallerMutationTest extends UnitTestCase
         $this->assertSame(0755, fileperms($created[0]) & 0777);
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: it has no permission bits.
+     * @requires OS Linux|Darwin
+     */
     public function install_sets_the_hooks_directory_permissions_to_0755()
     {
         $installer = new HookInstaller($this->tempDir);
@@ -126,7 +135,7 @@ class HookInstallerMutationTest extends UnitTestCase
         $created = $installer->install(['pre-commit', 'pre-push']);
 
         foreach ($created as $path) {
-            $this->assertStringStartsWith($this->tempDir . '/.alfil/hooks/', $path);
+            $this->assertStringStartsWith($this->slashed($this->tempDir . '/.alfil/hooks/'), $this->slashed($path));
         }
     }
 
@@ -223,7 +232,11 @@ class HookInstallerMutationTest extends UnitTestCase
         $this->assertCount(1, $created);
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: it has no permission bits.
+     * @requires OS Linux|Darwin
+     */
     public function installLegacy_sets_file_permissions_to_0755()
     {
         $installer = new HookInstaller($this->tempDir);
@@ -370,7 +383,7 @@ class HookInstallerMutationTest extends UnitTestCase
 
         $created = $installer->install(['pre-commit']);
 
-        $this->assertSame(["$this->tempDir/$expectedDirectory/pre-commit"], $created);
+        $this->assertSamePath(["$this->tempDir/$expectedDirectory/pre-commit"], $created);
         $this->assertStringContainsString('hook:run', (string) file_get_contents($created[0]));
         $this->assertSame($expectedDirectory, $this->readCoreHooksPath());
         foreach ($untouched as $file) {
@@ -536,7 +549,7 @@ class HookInstallerMutationTest extends UnitTestCase
             if (is_dir($path) && !is_link($path)) {
                 $this->recursiveRemove($path);
             } else {
-                unlink($path);
+                $this->removeLink($path);
             }
         }
         rmdir($dir);

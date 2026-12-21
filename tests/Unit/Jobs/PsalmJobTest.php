@@ -191,8 +191,8 @@ XML);
 XML);
             $args['config'] = $config;
         } elseif ($configValue === '__unreadable__') {
-            if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
-                $this->markTestSkipped('root bypasses chmod permission checks');
+            if (\Wtyd\Alfil\Utils\Platform::isWindows() || (function_exists('posix_geteuid') && posix_geteuid() === 0)) {
+                $this->markTestSkipped('neither root nor Windows is stopped by chmod');
             }
             $config = $this->writeFile($sandbox . '/psalm.xml', <<<'XML'
 <?xml version="1.0"?>

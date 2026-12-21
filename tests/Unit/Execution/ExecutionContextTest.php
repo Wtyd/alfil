@@ -784,7 +784,7 @@ class ExecutionContextTest extends UnitTestCase
             // The file comes back as it was named: the canonical form is for matching only.
             $this->assertSame($matches ? [$inputFile] : [], $context->filterFilesForPaths(['src']));
         } finally {
-            unlink($link);
+            $this->removeLink($link);
             foreach (["$project/src/Foo.php", "$project/tests/Bar.php", "$sibling/src/Foo.php"] as $file) {
                 unlink($file);
             }
@@ -880,7 +880,7 @@ class ExecutionContextTest extends UnitTestCase
         } finally {
             chdir($previousCwd);
             foreach (["$project/foo-link.php", "$project/tests-link", "$project/src-link", $link] as $symlink) {
-                unlink($symlink);
+                $this->removeLink($symlink);
             }
             unlink("$project/src/Foo.php");
             unlink("$project/tests/Bar.php");

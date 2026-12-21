@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Wtyd\Alfil\Output\Concerns;
 
+use Wtyd\Alfil\Utils\Platform;
+
 /**
  * Converts absolute file paths within the current working directory to relative paths.
  *
@@ -17,8 +19,14 @@ trait RelativizesFilePath
     private function relativizePath(string $path): string
     {
         $cwd = getcwd();
-        if ($cwd === false || $path === '' || $path[0] !== '/') {
+        if ($cwd === false || !Platform::isAbsolutePath($path)) {
             return $path;
+        }
+        // Windows names the same file with either separator, and a tool may
+        // print one while PHP gives the working directory with the other.
+        if (Platform::isWindows()) {
+            $path = str_replace('\\', '/', $path);
+            $cwd = str_replace('\\', '/', $cwd);
         }
         $prefix = rtrim($cwd, '/') . '/';
         if (strpos($path, $prefix) === 0) {

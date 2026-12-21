@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Wtyd\Alfil\Configuration;
 
 use Wtyd\Alfil\Jobs\JobAbstract;
+use Wtyd\Alfil\Utils\Platform;
 
 /**
  * Pure validation logic extracted from CheckConfigurationFileCommand (Phase 3b).
@@ -224,7 +225,9 @@ class ConfigurationChecker
 
         $output = [];
         $code = 0;
-        exec('which ' . escapeshellarg($binary) . ' 2>/dev/null', $output, $code);
+        // `where` is cmd.exe's `which`; it also finds a name by its PATHEXT (`php` → php.exe).
+        $which = Platform::isWindows() ? 'where' : 'which';
+        exec($which . ' ' . escapeshellarg($binary) . ' ' . Platform::stderrRedirect(), $output, $code);
         return $code === 0;
     }
 

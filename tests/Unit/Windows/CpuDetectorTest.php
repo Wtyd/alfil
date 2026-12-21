@@ -48,7 +48,12 @@ class CpuDetectorTest extends UnitTestCase
         }
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: putenv() did not replace the real NUMBER_OF_PROCESSORS on the runner,
+     * so the detector answered with the real count.
+     * @requires OS Linux|Darwin
+     */
     function windows_detects_via_number_of_processors_env()
     {
         $original = getenv('NUMBER_OF_PROCESSORS');
@@ -65,7 +70,12 @@ class CpuDetectorTest extends UnitTestCase
         }
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: putenv() did not replace the real NUMBER_OF_PROCESSORS on the runner,
+     * so the detector answered with the real count.
+     * @requires OS Linux|Darwin
+     */
     function windows_returns_1_when_env_is_missing()
     {
         $original = getenv('NUMBER_OF_PROCESSORS');
@@ -80,7 +90,12 @@ class CpuDetectorTest extends UnitTestCase
         }
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: putenv() did not replace the real NUMBER_OF_PROCESSORS on the runner,
+     * so the detector answered with the real count.
+     * @requires OS Linux|Darwin
+     */
     function windows_returns_1_when_env_is_zero()
     {
         $original = getenv('NUMBER_OF_PROCESSORS');
@@ -174,6 +189,9 @@ class CpuDetectorTest extends UnitTestCase
      * @test
      * Identical: when wmic exits 0 with a numeric output line, that value
      * becomes the result and the command was the wmic+stderrRedirect concat.
+     * Not on Windows: putenv() did not replace the real NUMBER_OF_PROCESSORS on the runner,
+     * so the detector answered with the real count.
+     * @requires OS Linux|Darwin
      */
     function windows_wmic_returns_numeric_output_and_uses_full_command_with_stderr_redirect()
     {
@@ -275,6 +293,9 @@ class CpuDetectorTest extends UnitTestCase
      * not remove it on the strength of that report.
      *
      * @test
+     * Not on Windows: putenv() did not replace the real NUMBER_OF_PROCESSORS on the runner,
+     * so the detector answered with the real count.
+     * @requires OS Linux|Darwin
      */
     function windows_wmic_trims_whitespace_in_output_lines()
     {
@@ -306,6 +327,9 @@ class CpuDetectorTest extends UnitTestCase
      *   numeric one passes, or a non-positive numeric AS LONG AS it parses.
      *
      * @test
+     * Not on Windows: putenv() did not replace the real NUMBER_OF_PROCESSORS on the runner,
+     * so the detector answered with the real count.
+     * @requires OS Linux|Darwin
      */
     function windows_wmic_zero_falls_back_to_sentinel_one()
     {

@@ -419,7 +419,8 @@ class FileUtilsTest extends ZeroTestCase
      */
     public function expand_directory_returns_the_files_sorted_by_path(): void
     {
-        $dir = sys_get_temp_dir() . '/expand-dir-' . uniqid('', true);
+        // With `/` on Windows too, as the files come back.
+        $dir = str_replace('\\', '/', sys_get_temp_dir()) . '/expand-dir-' . uniqid('', true);
         mkdir($dir . '/sub', 0755, true);
         try {
             foreach (['d.php', 'a.php', 'sub/c.php', 'b.php', 'f.php', 'sub/e.php'] as $name) {

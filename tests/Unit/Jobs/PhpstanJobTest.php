@@ -164,7 +164,7 @@ class PhpstanJobTest extends UnitTestCase
             'config' => $config,
         ]));
 
-        $this->assertSame([$this->sandbox . '/cache'], $job->getCachePaths());
+        $this->assertSamePath([realpath($this->sandbox) . '/cache'], $job->getCachePaths());
     }
 
     /**

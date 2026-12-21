@@ -363,6 +363,8 @@ class GitLabCIDecoratorTest extends UnitTestCase
      * future refactor that bypasses the humanisation step would fail here.
      *
      * @test
+     * Not on Windows: its job is a POSIX shell script.
+     * @requires OS Linux|Darwin
      */
     public function ko_section_with_structured_format_does_not_leak_raw_json(): void
     {

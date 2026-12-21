@@ -469,8 +469,8 @@ XML);
      */
     public function unreadable_ruleset_falls_back_to_default_cache(): void
     {
-        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
-            $this->markTestSkipped('root bypasses chmod permission checks');
+        if (\Wtyd\Alfil\Utils\Platform::isWindows() || (function_exists('posix_geteuid') && posix_geteuid() === 0)) {
+            $this->markTestSkipped('neither root nor Windows is stopped by chmod');
         }
 
         $rulesetPath = sys_get_temp_dir() . '/phpcs-unreadable-' . uniqid() . '.xml';

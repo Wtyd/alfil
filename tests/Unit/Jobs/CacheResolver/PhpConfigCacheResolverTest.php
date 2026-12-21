@@ -376,7 +376,7 @@ class PhpConfigCacheResolverTest extends UnitTestCase
             // Mutant: dirname('./rel-base.php') = '.', so $resolved = './cache'.
             $this->assertNotSame('./cache', $resolved);
             $this->assertStringEndsWith('/cache', (string) $resolved);
-            $this->assertStringStartsWith('/', (string) $resolved);
+            $this->assertTrue(\Wtyd\Alfil\Utils\Platform::isAbsolutePath((string) $resolved), (string) $resolved);
         } finally {
             chdir($cwd);
         }

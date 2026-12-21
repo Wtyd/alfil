@@ -40,7 +40,7 @@ steps son idénticos en todas:
 | QA + Tests | 7.4 | `flow qa` | phpcbf, phpstan, parallel-lint, phpmd, phpcpd, phpcs, phpunit, composer-audit |
 | Tests | 8.1 | `flow ci-tests` | phpunit + `phpunit-git` + `phpunit-integration` |
 | Tests | 8.5 | `flow ci-tests` | lo mismo |
-| Tests (Windows) | 8.5 | `job phpunit-windows` | suite principal; `phpunit` con `executable-prefix: php` |
+| Tests (Windows) | 8.5 | `job phpunit-windows` | solo `--testsuite Unit`; `phpunit` con `executable-prefix: php` |
 
 El análisis estático no depende del runtime, por eso solo corre en 7.4. Consecuencia: los grupos
 `git` e `integration` **solo se ejecutan en 8.1 y 8.5**.
@@ -54,9 +54,12 @@ Puntos a respetar:
   un job a `qa/alfil.php` basta para que corra en CI.
 - **`COMPOSER_AUTH: '{}'` + borrado de `auth.json`** antes de instalar: `setup-php` escribe un token
   que a veces llega malformado y rompe composer. Las dependencias son públicas.
-- **Windows** (desde 4.2) ejecuta solo la suite principal: los grupos `git` e `integration` se
-  quedan en Linux. Un test que asume `sh`, rutas POSIX o `pcntl` se salta con
-  `Platform::isWindows()` y un motivo en `markTestSkipped`.
+- **Windows** (desde 4.2) ejecuta solo `tests/Unit`: los tests de sistema usan jobs que son
+  scripts de `sh` y se quedan en Linux. Un test unitario que solo tiene sentido en POSIX lleva
+  `@requires OS Linux|Darwin` con su motivo en el docblock; para comparar rutas o salida,
+  `assertSamePath()`, `slashed()` y `lf()` de `Tests\Support\PortablePathsTrait` (ya en
+  `UnitTestCase`). Si la fila falla, sube `junit.xml` como artefacto `junit-windows`: el log de
+  Windows no muestra la salida de phpunit.
 
 ### Tareas comunes
 
@@ -311,7 +314,7 @@ rc-X.Y.Z`, copiar `vendor/`, pre-build y build allí) y traer solo `builds/php7.
 
 | Grupo | Excluido por defecto | Se ejecuta en | Propósito |
 |---|---|---|---|
-| (sin grupo) | No | `ci.yml` (todas las filas, Windows incluido) | Suite estándar |
+| (sin grupo) | No | `ci.yml` (todas las filas; en Windows, solo `tests/Unit`) | Suite estándar |
 | `git` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-git` | Git real en sandbox |
 | `integration` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-integration` | SUT real donde el unit usa dobles |
 | `release` | Sí | `release.yml` (`test_rc`) | Tests contra el `.phar` |

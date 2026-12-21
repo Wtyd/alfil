@@ -86,8 +86,8 @@ class InputFilesResolverTest extends UnitTestCase
 
         $valid = $resolution->getValid();
         $this->assertCount(2, $valid);
-        $this->assertContains($a, $valid);
-        $this->assertContains($b, $valid);
+        $this->assertContains($this->slashed($a), $this->slashed($valid));
+        $this->assertContains($this->slashed($b), $this->slashed($valid));
     }
 
     /**
@@ -145,7 +145,7 @@ class InputFilesResolverTest extends UnitTestCase
 
         $valid = $resolution->getValid();
         $this->assertCount(1, $valid);
-        $this->assertSame($abs, $valid[0]);
+        $this->assertSamePath($abs, $valid[0]);
     }
 
     /** @test */

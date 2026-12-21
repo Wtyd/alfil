@@ -83,7 +83,7 @@ class ConfigurationParserTest extends UnitTestCase
             $parser->parse($fileName);
             $this->fail('the configuration should have been rejected');
         } catch (UnsupportedConfigurationFormatException $e) {
-            $this->assertSame(str_replace('<path>', $path, $expectedMessage), $e->getMessage());
+            $this->assertSamePath(str_replace('<path>', $path, $expectedMessage), $e->getMessage());
         }
     }
 
@@ -221,7 +221,7 @@ class ConfigurationParserTest extends UnitTestCase
 
         $result = (new ConfigurationParser($this->fixturesPath))->parse($configArg);
 
-        $this->assertSame("$this->fixturesPath/$expectedFile", $result->getFilePath());
+        $this->assertSamePath("$this->fixturesPath/$expectedFile", $result->getFilePath());
         $this->assertSame(
             $expectedLocal === null ? null : "$this->fixturesPath/$expectedLocal",
             $result->getLocalFilePath()

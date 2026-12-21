@@ -11,6 +11,7 @@ trait FixtureOutput
     {
         $content = (string) file_get_contents(getcwd() . "/tests/fixtures/tool-outputs/$path");
 
-        return str_replace('__CWD__', (string) getcwd(), $content);
+        // With `/` on Windows too: a `\` would be an escape inside the JSON fixtures.
+        return str_replace('__CWD__', str_replace('\\', '/', (string) getcwd()), $content);
     }
 }

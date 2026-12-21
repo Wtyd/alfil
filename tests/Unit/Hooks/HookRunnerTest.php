@@ -784,7 +784,7 @@ class HookRunnerTest extends UnitTestCase
         $exitCode = $this->runnerParsing($config)->runEvent('pre-commit', 'githooks.php', $output);
 
         $this->assertSame(
-            [0, "No 'hooks' section found in configuration. Nothing to run.\n"],
+            [0, "No 'hooks' section found in configuration. Nothing to run." . PHP_EOL],
             [$exitCode, $output->fetch()]
         );
     }
@@ -802,7 +802,7 @@ class HookRunnerTest extends UnitTestCase
         $exitCode = $this->runnerParsing($config)->runEvent('post-merge', 'githooks.php', $output);
 
         $this->assertSame(
-            [0, "No flows or jobs configured for event 'post-merge'.\n"],
+            [0, "No flows or jobs configured for event 'post-merge'." . PHP_EOL],
             [$exitCode, $output->fetch()]
         );
     }
@@ -824,7 +824,7 @@ class HookRunnerTest extends UnitTestCase
             [
                 0,
                 "All hook refs for event 'pre-commit' were skipped by execution conditions"
-                    . " (only-on, exclude-on, only-files, exclude-files).\n",
+                    . " (only-on, exclude-on, only-files, exclude-files)." . PHP_EOL,
             ],
             [$exitCode, $output->fetch()]
         );

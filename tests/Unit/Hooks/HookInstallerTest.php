@@ -51,7 +51,11 @@ class HookInstallerTest extends UnitTestCase
         $this->assertStringContainsString('hook:run "$(basename "$0")" "$@"', $content);
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: it has no permission bits.
+     * @requires OS Linux|Darwin
+     */
     public function it_makes_hook_files_executable()
     {
         $installer = new HookInstaller($this->tempDir);
@@ -87,7 +91,7 @@ class HookInstallerTest extends UnitTestCase
 
         $created = $installer->install(['pre-commit', 'not-a-real-hook', 'pre-push']);
 
-        $this->assertSame(
+        $this->assertSamePath(
             [
                 $this->tempDir . '/.alfil/hooks/pre-commit',
                 $this->tempDir . '/.alfil/hooks/pre-push',
@@ -133,7 +137,7 @@ class HookInstallerTest extends UnitTestCase
 
         $created = $installer->installLegacy(['pre-commit', 'not-a-real-hook', 'pre-push']);
 
-        $this->assertSame(
+        $this->assertSamePath(
             [
                 $this->tempDir . '/.git/hooks/pre-commit',
                 $this->tempDir . '/.git/hooks/pre-push',
@@ -266,7 +270,7 @@ class HookInstallerTest extends UnitTestCase
         try {
             $installer = new HookInstaller($root);
 
-            $this->assertSame(strtr($expected, $replace), $installer->scriptConfigPath(strtr($given, $replace)));
+            $this->assertSamePath(strtr($expected, $replace), $installer->scriptConfigPath(strtr($given, $replace)));
         } finally {
             $this->recursiveDelete($outside);
         }

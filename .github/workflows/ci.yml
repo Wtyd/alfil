@@ -9,8 +9,8 @@ name: CI
 #     analysis tools do not depend on the runtime, so no gain from running
 #     them on every PHP version.
 #
-#   - PHP 8.5 on Windows runs the main suite (`job phpunit-windows`, the same
-#     job with `php` in front). The git and integration groups stay on Linux.
+#   - PHP 8.5 on Windows runs the unit suite (`job phpunit-windows`). The
+#     system tests stay on Linux: their jobs are POSIX shell scripts.
 #
 # The matrix is driven by a single `cmd` field so the workflow steps stay
 # identical across all rows.

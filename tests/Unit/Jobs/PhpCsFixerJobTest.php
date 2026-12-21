@@ -425,8 +425,8 @@ class PhpCsFixerJobTest extends UnitTestCase
         string $expectedFallbackCacheFile,
         string $scenario
     ): void {
-        if ($unreadable !== null && function_exists('posix_geteuid') && posix_geteuid() === 0) {
-            $this->markTestSkipped('root bypasses chmod permission checks');
+        if ($unreadable !== null && (\Wtyd\Alfil\Utils\Platform::isWindows() || (function_exists('posix_geteuid') && posix_geteuid() === 0))) {
+            $this->markTestSkipped('neither root nor Windows is stopped by chmod');
         }
         $sandbox = $this->mkSandbox();
 

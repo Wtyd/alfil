@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Wtyd\Alfil\Hooks;
 
 use Wtyd\Alfil\Configuration\ConfigurationResult;
+use Wtyd\Alfil\Utils\Platform;
 
 class HookStatusInspector
 {
@@ -98,7 +99,7 @@ class HookStatusInspector
         // Configured events
         foreach ($configuredEvents as $event => $targets) {
             $installed = in_array($event, $installedEvents, true);
-            $executable = $installed && is_executable($hooksDir . DIRECTORY_SEPARATOR . $event);
+            $executable = $installed && $this->gitCanRun($hooksDir . DIRECTORY_SEPARATOR . $event);
             $status = $installed ? HookEventStatus::STATUS_SYNCED : HookEventStatus::STATUS_MISSING;
 
             $eventStatus = new HookEventStatus($event, $status, $executable, $targets);
@@ -109,7 +110,7 @@ class HookStatusInspector
         // Orphan events (installed but not in config)
         foreach ($installedEvents as $event) {
             if (!in_array($event, $processed, true)) {
-                $executable = is_executable($hooksDir . DIRECTORY_SEPARATOR . $event);
+                $executable = $this->gitCanRun($hooksDir . DIRECTORY_SEPARATOR . $event);
                 $events[] = $this->flagRemovedBinary(
                     new HookEventStatus($event, HookEventStatus::STATUS_ORPHAN, $executable),
                     $hooksDir
@@ -118,6 +119,16 @@ class HookStatusInspector
         }
 
         return $events;
+    }
+
+    /**
+     * Windows has no execution bit: Git for Windows runs a hook through its
+     * own `sh` whatever the file says, and `is_executable()` only knows
+     * extensions such as `.exe`.
+     */
+    private function gitCanRun(string $hookFile): bool
+    {
+        return Platform::isWindows() || is_executable($hookFile);
     }
 
     /**

@@ -165,7 +165,11 @@ class HookStatusInspectorTest extends UnitTestCase
         $this->assertSame(['phpcs'], $events[0]->getTargets());
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: Git runs a hook there whatever its mode.
+     * @requires OS Linux|Darwin
+     */
     function it_reports_synced_but_not_executable_when_file_lacks_exec_permissions()
     {
         $this->installHookFile('pre-commit', 0644);
@@ -252,7 +256,11 @@ class HookStatusInspectorTest extends UnitTestCase
         $this->assertTrue($events[0]->isExecutable());
     }
 
-    /** @test */
+    /**
+     * @test
+     * Not on Windows: Git runs a hook there whatever its mode.
+     * @requires OS Linux|Darwin
+     */
     function it_reports_orphan_non_executable_when_installed_file_lacks_exec()
     {
         $this->installHookFile('pre-push', 0644);
@@ -496,7 +504,7 @@ class HookStatusInspectorTest extends UnitTestCase
             if (is_dir($path) && !is_link($path)) {
                 $this->recursiveRemove($path);
             } else {
-                unlink($path);
+                $this->removeLink($path);
             }
         }
         rmdir($dir);
