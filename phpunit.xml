@@ -11,6 +11,10 @@
             <directory>./tests/System</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- The Alfil processes the tests start would warn that Xdebug slows them down; CI has no Xdebug. -->
+        <env name="XDEBUG_MODE" value="off" force="true"/>
+    </php>
     <groups>
         <exclude>
             <group>release</group> <!-- Test the new features -->

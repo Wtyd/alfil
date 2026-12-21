@@ -17,6 +17,7 @@ use Wtyd\Alfil\App\Commands\Concerns\ResolvesProcessesFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesStatsFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesTimeBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ValidatesUnknownOptionsBeforeDashDash;
+use Wtyd\Alfil\App\Commands\Concerns\WarnsAboutXdebug;
 use Wtyd\Alfil\Exception\AlfilExceptionInterface;
 use Wtyd\Alfil\Execution\FlowsRunner;
 use Wtyd\Alfil\Execution\FlowsRunRequest;
@@ -45,6 +46,7 @@ class FlowsCommand extends Command
     use ResolvesStatsFlag;
     use ResolvesTimeBudgetFlags;
     use ValidatesUnknownOptionsBeforeDashDash;
+    use WarnsAboutXdebug;
 
     protected $signature = 'flows
                             {names* : One or more flow or meta-flow names}
@@ -121,6 +123,7 @@ class FlowsCommand extends Command
         if ($agentHook['silent']) {
             return 0;
         }
+        $this->warnAboutXdebug();
 
         try {
             $request = $this->buildRunRequest();

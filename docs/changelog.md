@@ -14,6 +14,8 @@ All notable changes to this project are documented here.
 
 **A job knows the execution mode and what it compares with.** A custom script that checks only the added lines had to guess: `--cached` on your machine, the merge base in CI, `HEAD` under an agent. Every job now receives `ALFIL_EXECUTION_MODE` (`full`, `fast`, `fast-dirty`, `fast-branch` or `files`, the one it ends up running in) and `ALFIL_DIFF_BASE` (`HEAD`, or the commit where the branch left the main one under `fast-branch`). See [What a job knows about the mode](execution-modes.md#what-a-job-knows-about-the-mode).
 
+**Alfil says when Xdebug slows it down.** With Xdebug on, Alfil's own work before the first job runs slower, and nothing said so. `flow`, `flows`, `job` and `hook:run` now print one line on stderr with the active mode and the way out (`XDEBUG_MODE=off`). stdout and the exit code do not change. See [Xdebug slows Alfil down](troubleshooting.md#xdebug-slows-alfil-down).
+
 ### Changed
 
 - **A `memory-budget` is enough to keep apart the jobs that do not fit together.** Admitting jobs by memory as well as by cores required a `memory` reservation in every job, and almost nobody found that out: a flow with only a `memory-budget` was admitted by cores. A job without `memory` now reserves the 95th percentile of its peak in the run history, which has it for runs made with `--stats`. A flow with a `memory-budget` may therefore run fewer jobs at a time than in 4.1. Without history, or without `memory-budget`, nothing changes. See [Without declaring `memory` in each job](how-to/parallel-execution.md#without-declaring-memory-in-each-job).

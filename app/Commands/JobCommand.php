@@ -16,6 +16,7 @@ use Wtyd\Alfil\App\Commands\Concerns\ResolvesMemoryBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesStatsFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesTimeBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ValidatesUnknownOptionsBeforeDashDash;
+use Wtyd\Alfil\App\Commands\Concerns\WarnsAboutXdebug;
 use Wtyd\Alfil\Exception\AlfilExceptionInterface;
 use Wtyd\Alfil\Execution\InputFilesResolver;
 use Wtyd\Alfil\Execution\JobRunner;
@@ -45,6 +46,7 @@ class JobCommand extends Command
     use ResolvesStatsFlag;
     use ResolvesTimeBudgetFlags;
     use ValidatesUnknownOptionsBeforeDashDash;
+    use WarnsAboutXdebug;
 
     protected $signature = 'job
                             {name : The job to execute}
@@ -113,6 +115,7 @@ class JobCommand extends Command
         if ($agentHook['silent']) {
             return 0;
         }
+        $this->warnAboutXdebug();
 
         try {
             $request = $this->buildRunRequest();

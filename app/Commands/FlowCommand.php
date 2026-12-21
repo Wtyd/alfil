@@ -18,6 +18,7 @@ use Wtyd\Alfil\App\Commands\Concerns\ResolvesRepeatFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesStatsFlag;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesTimeBudgetFlags;
 use Wtyd\Alfil\App\Commands\Concerns\ValidatesUnknownOptionsBeforeDashDash;
+use Wtyd\Alfil\App\Commands\Concerns\WarnsAboutXdebug;
 use Wtyd\Alfil\Exception\AlfilExceptionInterface;
 use Wtyd\Alfil\Execution\FlowRunner;
 use Wtyd\Alfil\Execution\FlowRunRequest;
@@ -42,6 +43,7 @@ class FlowCommand extends Command
     use ResolvesStatsFlag;
     use ResolvesTimeBudgetFlags;
     use ValidatesUnknownOptionsBeforeDashDash;
+    use WarnsAboutXdebug;
 
     protected $signature = 'flow
                             {name : The flow to execute}
@@ -126,6 +128,7 @@ class FlowCommand extends Command
         if ($agentHook['silent']) {
             return 0;
         }
+        $this->warnAboutXdebug();
 
         try {
             $request = $this->buildRunRequest($repeatFlags);

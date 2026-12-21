@@ -179,6 +179,16 @@ RSS sampling is not available on Windows. The runtime emits a one-time warning:
 
 …and disables `memory-budget` and per-job `memory:` thresholds. The 2D allocator still schedules using reservations; `--stats` still reports cores info.
 
+### Xdebug slows Alfil down
+
+When the PHP that runs Alfil has Xdebug on, `flow`, `flows`, `job` and `hook:run` say so once on stderr:
+
+```
+⚠ Xdebug is on (mode: debug) and slows Alfil down. Run it with XDEBUG_MODE=off to go faster.
+```
+
+Xdebug makes Alfil's own work (reading the diff, deciding which files each job gets) slower, how much depending on its mode, and in a large project that work is the time before the first job starts. Run it with `XDEBUG_MODE=off alfil flow qa`, or set `xdebug.mode=off` in the `php.ini` of the CLI. With Xdebug 2, which has no `XDEBUG_MODE`, the warning asks for a PHP without the extension. The tools each job starts are not affected: they handle their own Xdebug. The warning does not change stdout or the exit code, and it is not printed with `--format=agent-hook`, where stderr is the feedback the agent reads.
+
 ## Surprising behaviours and how to avoid them
 
 ### Skip cascades from `needs`
