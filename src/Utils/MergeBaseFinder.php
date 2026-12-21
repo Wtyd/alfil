@@ -74,10 +74,15 @@ class MergeBaseFinder
             // be here yet, and `--deepen` only extends what is.
             $depth = [($step === 0 ? '--depth=' : '--deepen=') . $commits];
 
-            $fetched = $this->fetch($depth, array_merge([$refspec], $this->oldestCommitsOfHead()), $deadline)
-                // A server may refuse to be asked for a commit by its id.
-                || $this->fetch($depth, [$refspec], $deadline);
-            if (!$fetched) {
+            // Two fetches, not one: git 2.56 deepens only the commit ids of a
+            // `--deepen` that wants them together with the main branch. A
+            // server may refuse to be asked for a commit by its id: the main
+            // branch alone may still be enough, so that failure is not one.
+            $cut = $this->whereHeadIsCut();
+            if ($cut !== []) {
+                $this->fetch($depth, $cut, $deadline);
+            }
+            if (!$this->fetch($depth, [$refspec], $deadline)) {
                 return null;
             }
 
@@ -96,18 +101,24 @@ class MergeBaseFinder
     }
 
     /**
-     * Where the history of HEAD is cut. Asking for these commits is what makes
-     * the current branch grow too: git only deepens what leads to the commits
-     * it is asked for, and HEAD itself may be a local commit the remote has
-     * never seen.
+     * The commits where the history of HEAD is cut. Asking for these is what
+     * makes the current branch grow too: git only deepens what leads to the
+     * commits it is asked for, and HEAD itself may be a local commit the
+     * remote has never seen. A root of the history is not a cut: asking for it
+     * would only deepen the main branch once more.
      *
      * @return string[]
      */
-    private function oldestCommitsOfHead(): array
+    private function whereHeadIsCut(): array
     {
-        $commits = trim((string) $this->git(['rev-list', '--max-parents=0', 'HEAD'], self::LOCAL_TIMEOUT));
+        $oldest = trim((string) $this->git(['rev-list', '--max-parents=0', 'HEAD'], self::LOCAL_TIMEOUT));
+        $shallowFile = trim((string) $this->git(['rev-parse', '--git-path', 'shallow'], self::LOCAL_TIMEOUT));
+        if ($oldest === '' || $shallowFile === '' || !is_file($shallowFile)) {
+            return [];
+        }
+        $cuts = explode("\n", trim((string) file_get_contents($shallowFile)));
 
-        return $commits === '' ? [] : explode("\n", $commits);
+        return array_values(array_intersect(explode("\n", $oldest), $cuts));
     }
 
     /**

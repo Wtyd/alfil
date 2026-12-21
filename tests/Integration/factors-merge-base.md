@@ -45,6 +45,13 @@ espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
   la historia de HEAD (no el propio HEAD: puede ser un commit que el remoto no ha visto).
 - **Primer paso con `--deepen`**: la rama principal todavía no está en el clon y `--deepen` no le
   pone límite, así que bajaría toda su historia. El primer paso usa `--depth`.
+- **La principal y los cortes de HEAD en el mismo fetch** (git 2.56; con 2.39 no pasa): el fetch
+  sale con 0, alarga HEAD y deja la principal como estaba, así que solo cuenta el primer paso.
+  Van en dos fetch, primero los cortes (su fallo no cuenta: un servidor puede negarse a servir
+  commits por id) y después la principal, cuyo `FETCH_HEAD` es el que queda.
+- **Pedir una raíz como si fuera un corte**: con git 2.39 cada `--deepen` alarga todos los cortes
+  del clon, así que un segundo fetch por paso alargaría otra vez la principal y el límite de
+  profundidad se doblaría. Solo se piden los commits de HEAD que están en `.git/shallow`.
 
-Cobertura: `MergeBaseFinderTest` (todas las filas) y
+Cobertura: `MergeBaseFinderTest` (todas las filas; las de varios pasos solo fallan con git 2.56, en CI) y
 `ExecutionModesReleaseTest::phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone`.
