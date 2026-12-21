@@ -18,14 +18,17 @@ trait RelativizesFilePath
 {
     private function relativizePath(string $path): string
     {
+        // Windows names the same file with either separator, and a tool may
+        // print one while PHP gives the working directory with the other. The
+        // reports want `/` whatever the path turns out to be.
+        if (Platform::isWindows()) {
+            $path = str_replace('\\', '/', $path);
+        }
         $cwd = getcwd();
         if ($cwd === false || !Platform::isAbsolutePath($path)) {
             return $path;
         }
-        // Windows names the same file with either separator, and a tool may
-        // print one while PHP gives the working directory with the other.
         if (Platform::isWindows()) {
-            $path = str_replace('\\', '/', $path);
             $cwd = str_replace('\\', '/', $cwd);
         }
         $prefix = rtrim($cwd, '/') . '/';
