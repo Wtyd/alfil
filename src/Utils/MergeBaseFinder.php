@@ -132,7 +132,10 @@ class MergeBaseFinder
             return false;
         }
 
-        $command = array_merge(['fetch', '--quiet', '--no-tags'], $options, ['origin'], $wanted);
+        // No maintenance after the fetch: recent git runs it in the background,
+        // where it competes for the locks of the fetch that comes right after.
+        $fetch = ['-c', 'maintenance.auto=false', 'fetch', '--quiet', '--no-tags'];
+        $command = array_merge($fetch, $options, ['origin'], $wanted);
 
         return $this->git($command, $remaining) !== null;
     }

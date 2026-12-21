@@ -49,6 +49,10 @@ espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
   sale con 0, alarga HEAD y deja la principal como estaba, así que solo cuenta el primer paso.
   Van en dos fetch, primero los cortes (su fallo no cuenta: un servidor puede negarse a servir
   commits por id) y después la principal, cuyo `FETCH_HEAD` es el que queda.
+- **Mantenimiento en segundo plano entre dos fetch** (git 2.56 lo lanza con `--detach` al acabar
+  cada fetch): el fetch siguiente falló de forma intermitente en CI con la principal a medias.
+  Hipótesis no confirmada (no se ve su stderr): compiten por el cerrojo de `.git/shallow`. Los
+  fetch van con `-c maintenance.auto=false`.
 - **Pedir una raíz como si fuera un corte**: con git 2.39 cada `--deepen` alarga todos los cortes
   del clon, así que un segundo fetch por paso alargaría otra vez la principal y el límite de
   profundidad se doblaría. Solo se piden los commits de HEAD que están en `.git/shallow`.

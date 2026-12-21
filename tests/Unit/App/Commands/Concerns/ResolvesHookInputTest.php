@@ -34,7 +34,9 @@ class ResolvesHookInputTest extends UnitTestCase
     {
         parent::setUp();
 
-        $this->dir = sys_get_temp_dir() . '/alfil-hook-input-' . uniqid('', true);
+        // The canonical temp directory: on Windows it comes under its short (8.3) name, and a
+        // link keeps its target as written, so one file would have two canonical names.
+        $this->dir = (string) realpath(sys_get_temp_dir()) . '/alfil-hook-input-' . uniqid('', true);
         mkdir($this->dir);
         // The name carries what a CSV would split or trim.
         $this->existingFile = $this->dir . '/a,b ñ.php';

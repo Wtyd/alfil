@@ -757,7 +757,7 @@ class ExecutionContextTest extends UnitTestCase
         string $cwd,
         bool $matches
     ): void {
-        $project = sys_get_temp_dir() . '/alfil-canonical-' . getmypid();
+        $project = (string) realpath(sys_get_temp_dir()) . '/alfil-canonical-' . getmypid();
         $link = $project . '-link';
         $sibling = $project . '-other';
         foreach (["$project/src", "$project/tests", "$sibling/src"] as $dir) {
