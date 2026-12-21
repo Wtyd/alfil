@@ -124,6 +124,11 @@ return [
             'extends' => 'phpunit',
             'group' => 'integration',
         ],
+        // Windows does not run vendor/bin/phpunit by its shebang: ci.yml runs this one there.
+        'phpunit-windows' => [
+            'extends' => 'phpunit',
+            'executable-prefix' => 'php',
+        ],
         'psalm-src' => [
             'type' => 'psalm',
             'executable-path' => 'vendor/bin/psalm',

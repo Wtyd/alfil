@@ -16,7 +16,7 @@ El proyecto tiene 7 workflows de GitHub Actions y un proceso de build del `.phar
 ## Mapa de workflows
 
 ```
-Push / PR (no rc**) ──┬── ci.yml            QA + tests (Linux, PHP 7.4 / 8.1 / 8.5)
+Push / PR (no rc**) ──┬── ci.yml            QA + tests (Linux, PHP 7.4 / 8.1 / 8.5; Windows 8.5)
                       └── ci-macos.yml      Sampler de memoria en macOS (solo si cambian sus paths)
 
 Push a rama rc** ─────┬── release.yml       Build .phar → Test release → Commit builds
@@ -40,6 +40,7 @@ steps son idénticos en todas:
 | QA + Tests | 7.4 | `flow qa` | phpcbf, phpstan, parallel-lint, phpmd, phpcpd, phpcs, phpunit, composer-audit |
 | Tests | 8.1 | `flow ci-tests` | phpunit + `phpunit-git` + `phpunit-integration` |
 | Tests | 8.5 | `flow ci-tests` | lo mismo |
+| Tests (Windows) | 8.5 | `job phpunit-windows` | suite principal; `phpunit` con `executable-prefix: php` |
 
 El análisis estático no depende del runtime, por eso solo corre en 7.4. Consecuencia: los grupos
 `git` e `integration` **solo se ejecutan en 8.1 y 8.5**.
@@ -53,8 +54,9 @@ Puntos a respetar:
   un job a `qa/alfil.php` basta para que corra en CI.
 - **`COMPOSER_AUTH: '{}'` + borrado de `auth.json`** antes de instalar: `setup-php` escribe un token
   que a veces llega malformado y rompe composer. Las dependencias son públicas.
-- **No hay filas Windows** desde la 4.0: solo ejecutaban el grupo `windows`, que eran tests del
-  motor v2. Ejecutar la suite completa en `windows-latest` es trabajo aparte.
+- **Windows** (desde 4.2) ejecuta solo la suite principal: los grupos `git` e `integration` se
+  quedan en Linux. Un test que asume `sh`, rutas POSIX o `pcntl` se salta con
+  `Platform::isWindows()` y un motivo en `markTestSkipped`.
 
 ### Tareas comunes
 
@@ -309,7 +311,7 @@ rc-X.Y.Z`, copiar `vendor/`, pre-build y build allí) y traer solo `builds/php7.
 
 | Grupo | Excluido por defecto | Se ejecuta en | Propósito |
 |---|---|---|---|
-| (sin grupo) | No | `ci.yml` (todas las filas) | Suite estándar |
+| (sin grupo) | No | `ci.yml` (todas las filas, Windows incluido) | Suite estándar |
 | `git` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-git` | Git real en sandbox |
 | `integration` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-integration` | SUT real donde el unit usa dobles |
 | `release` | Sí | `release.yml` (`test_rc`) | Tests contra el `.phar` |

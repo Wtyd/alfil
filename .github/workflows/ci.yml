@@ -9,9 +9,8 @@ name: CI
 #     analysis tools do not depend on the runtime, so no gain from running
 #     them on every PHP version.
 #
-# The Windows rows went with the v2 engine in 4.0: they only ran the `windows`
-# group, which held the v2 path-adaptation tests. Running the whole suite on
-# windows-latest is separate work.
+#   - PHP 8.5 on Windows runs the main suite (`job phpunit-windows`, the same
+#     job with `php` in front). The git and integration groups stay on Linux.
 #
 # The matrix is driven by a single `cmd` field so the workflow steps stay
 # identical across all rows.
@@ -41,6 +40,10 @@ jobs:
             php: '8.5'
             label: 'Tests (PHP 8.5)'
             cmd: 'flow ci-tests'
+          - os: windows-latest
+            php: '8.5'
+            label: 'Tests (Windows PHP 8.5)'
+            cmd: 'job phpunit-windows'
 
     steps:
       - name: Checkout
@@ -87,9 +90,12 @@ jobs:
           chmod -R +x tools/*
           tools/composer install --prefer-dist --no-progress
 
+      # The repo's pinned Composer, run through php: Windows does not read its shebang.
       - name: Install dependencies (Windows)
         if: runner.os == 'Windows'
-        run: composer install --prefer-dist --no-progress
+        env:
+          COMPOSER_AUTH: '{}'
+        run: php tools/composer install --prefer-dist --no-progress
 
       - name: Run GitHooks
         run: php alfil ${{ matrix.cmd }} --show-progress
