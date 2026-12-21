@@ -1,0 +1,1 @@
+{"tool":"pint","result":"fail","files":[{"path":"e.php","fixers":["array_syntax","class_definition","single_space_around_construct","function_declaration","blank_line_after_opening_tag","trim_array_spaces","whitespace_after_comma_in_array","braces_position","statement_indentation"]}]}

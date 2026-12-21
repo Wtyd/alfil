@@ -10,6 +10,10 @@ use Wtyd\Alfil\Output\ToolOutputParser\PhpmdOutputParser;
 use Wtyd\Alfil\Output\ToolOutputParser\PhpstanOutputParser;
 use Wtyd\Alfil\Output\ToolOutputParser\PsalmOutputParser;
 use Wtyd\Alfil\Output\ToolOutputParser\ParallelLintOutputParser;
+use Wtyd\Alfil\Output\ToolOutputParser\PhpcpdOutputParser;
+use Wtyd\Alfil\Output\ToolOutputParser\PhpCsFixerOutputParser;
+use Wtyd\Alfil\Output\ToolOutputParser\PintOutputParser;
+use Wtyd\Alfil\Output\ToolOutputParser\RectorOutputParser;
 use Wtyd\Alfil\Output\ToolOutputParser\ToolOutputParserRegistry;
 
 class ToolOutputParserRegistryTest extends UnitTestCase
@@ -29,16 +33,19 @@ class ToolOutputParserRegistryTest extends UnitTestCase
         $this->assertInstanceOf(PsalmOutputParser::class, $this->registry->getParser('psalm'));
         $this->assertInstanceOf(PhpmdOutputParser::class, $this->registry->getParser('phpmd'));
         $this->assertInstanceOf(ParallelLintOutputParser::class, $this->registry->getParser('parallel-lint'));
+        $this->assertInstanceOf(PhpcpdOutputParser::class, $this->registry->getParser('phpcpd'));
+        $this->assertInstanceOf(PhpCsFixerOutputParser::class, $this->registry->getParser('php-cs-fixer'));
+        $this->assertInstanceOf(PintOutputParser::class, $this->registry->getParser('pint'));
+        $this->assertInstanceOf(RectorOutputParser::class, $this->registry->getParser('rector'));
     }
 
     /** @test */
     function it_returns_null_for_unsupported_types()
     {
         $this->assertNull($this->registry->getParser('phpunit'));
-        $this->assertNull($this->registry->getParser('phpcpd'));
         $this->assertNull($this->registry->getParser('phpcbf'));
-        $this->assertNull($this->registry->getParser('php-cs-fixer'));
-        $this->assertNull($this->registry->getParser('rector'));
+        $this->assertNull($this->registry->getParser('pest'));
+        $this->assertNull($this->registry->getParser('commit-msg'));
         $this->assertNull($this->registry->getParser('script'));
         $this->assertNull($this->registry->getParser('custom'));
         $this->assertNull($this->registry->getParser('nonexistent'));

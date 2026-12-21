@@ -1,0 +1,239 @@
+phpcpd 6.0.3 by Sebastian Bergmann.
+
+Found 76 clones with 1061 duplicated lines in 58 files:
+
+  - __CWD__/src/Execution/FlowRunRequest.php:24-73 (49 lines)
+    __CWD__/src/Execution/FlowsRunRequest.php:24-73
+
+  - __CWD__/src/Execution/FlowPreparation.php:18-60 (42 lines)
+    __CWD__/src/Execution/JobPreparation.php:20-62
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:102-140 (38 lines)
+    __CWD__/src/Configuration/MemoryThreshold.php:117-155
+
+  - __CWD__/src/Execution/FlowRunner.php:106-137 (31 lines)
+    __CWD__/src/Execution/JobRunner.php:97-128
+
+  - __CWD__/src/Execution/FlowRunner.php:532-560 (28 lines)
+    __CWD__/src/Execution/FlowsRunner.php:162-190
+
+  - __CWD__/src/Execution/FlowRunner.php:77-105 (28 lines)
+    __CWD__/src/Execution/FlowsRunner.php:73-101
+
+  - __CWD__/src/Execution/FlowRunner.php:111-137 (26 lines)
+    __CWD__/src/Execution/FlowsRunner.php:105-131
+
+  - __CWD__/src/Jobs/PhpCsFixerJob.php:36-61 (25 lines)
+    __CWD__/src/Jobs/RectorJob.php:33-58
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:102-126 (24 lines)
+    __CWD__/src/Configuration/TimeBudgetConfiguration.php:103-127
+
+  - __CWD__/src/Output/NullOutputHandler.php:18-41 (23 lines)
+    __CWD__/src/Output/OutputHandler.php:16-39
+
+  - __CWD__/src/Execution/FlowExecutor.php:650-673 (23 lines)
+    __CWD__/src/Execution/ProcessPool.php:340-363
+
+  - __CWD__/src/Execution/FlowRunner.php:47-68 (21 lines)
+    __CWD__/src/Execution/FlowsRunner.php:46-67
+
+  - __CWD__/src/Output/ToolOutputParser/ParallelLintOutputParser.php:42-63 (21 lines)
+    __CWD__/src/Output/ToolOutputParser/PhpmdOutputParser.php:59-80
+
+  - __CWD__/src/Execution/FlowRunner.php:138-159 (21 lines)
+    __CWD__/src/Execution/FlowsRunner.php:130-151
+
+  - __CWD__/src/Output/ToolOutputParser/PhpcsOutputParser.php:18-38 (20 lines)
+    __CWD__/src/Output/ToolOutputParser/PhpstanOutputParser.php:27-47
+
+  - __CWD__/src/Execution/FlowRunner.php:151-170 (19 lines)
+    __CWD__/src/Execution/JobRunner.php:135-154
+
+  - __CWD__/src/Execution/FlowRunRequest.php:108-127 (19 lines)
+    __CWD__/src/Execution/FlowsRunRequest.php:95-114
+
+  - __CWD__/src/Execution/FlowRunRequest.php:84-103 (19 lines)
+    __CWD__/src/Execution/FlowsRunRequest.php:74-93
+
+  - __CWD__/src/Execution/FlowRunner.php:47-66 (19 lines)
+    __CWD__/src/Execution/JobRunner.php:41-60
+
+  - __CWD__/src/Utils/CpuDetector.php:219-238 (19 lines)
+    __CWD__/src/Utils/MemoryDetector.php:176-195
+
+  - __CWD__/src/Execution/FlowPlan.php:110-127 (17 lines)
+    __CWD__/src/Execution/FlowResult.php:197-214
+
+  - __CWD__/src/Execution/FlowRunRequest.php:36-53 (17 lines)
+    __CWD__/src/Execution/JobRunRequest.php:29-46
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:85-101 (16 lines)
+    __CWD__/src/Configuration/TimeBudgetConfiguration.php:86-102
+
+  - __CWD__/src/Output/NullOutputHandler.php:18-34 (16 lines)
+    __CWD__/src/Output/TextOutputHandler.php:28-44
+
+  - __CWD__/src/Execution/FlowExecutor.php:570-585 (15 lines)
+    __CWD__/src/Execution/FlowExecutor.php:620-635
+
+  - __CWD__/src/Execution/Concerns/EmitsRunnerStderr.php:40-55 (15 lines)
+    __CWD__/src/Output/FlowResultRenderer.php:565-580
+
+  - __CWD__/src/Execution/FlowRunner.php:619-634 (15 lines)
+    __CWD__/src/Execution/FlowsRunner.php:349-364
+
+  - __CWD__/src/Output/ToolOutputParser/PhpcsOutputParser.php:18-32 (14 lines)
+    __CWD__/src/Output/ToolOutputParser/PhpmdOutputParser.php:18-32
+
+  - __CWD__/src/Jobs/ParatestJob.php:28-41 (13 lines)
+    __CWD__/src/Jobs/PestJob.php:81-94
+
+  - __CWD__/src/Output/CodeClimateResultFormatter.php:20-32 (12 lines)
+    __CWD__/src/Output/SarifResultFormatter.php:32-44
+
+  - __CWD__/src/Execution/FlowRunner.php:587-599 (12 lines)
+    __CWD__/src/Execution/FlowsRunner.php:207-219
+
+  - __CWD__/src/Output/ConditionsHeaderEmitter.php:215-227 (12 lines)
+    __CWD__/src/Output/DiagnosticsHeaderEmitter.php:70-82
+
+  - __CWD__/src/Output/StreamingTextOutputHandler.php:51-63 (12 lines)
+    __CWD__/src/Output/TextOutputHandler.php:52-64
+
+  - __CWD__/src/Output/CodeClimateResultFormatter.php:31-43 (12 lines)
+    __CWD__/src/Output/SarifResultFormatter.php:48-60
+
+  - __CWD__/src/Execution/FlowRunner.php:622-633 (11 lines)
+    __CWD__/src/Execution/FlowsRunner.php:371-382
+
+  - __CWD__/src/Execution/EffectiveOptionsResolver.php:572-583 (11 lines)
+    __CWD__/src/Execution/EffectiveOptionsResolver.php:595-606
+
+  - __CWD__/src/Execution/EffectiveOptionsResolver.php:52-63 (11 lines)
+    __CWD__/src/Execution/EffectiveOptionsResolver.php:96-107
+    __CWD__/src/Execution/EffectiveOptionsResolver.php:154-165
+
+  - __CWD__/src/Execution/FlowRunner.php:87-98 (11 lines)
+    __CWD__/src/Execution/JobRunner.php:75-86
+
+  - __CWD__/src/Execution/Memory/MemorySamplerFactory.php:17-28 (11 lines)
+    __CWD__/src/Execution/Process/ProcessTreeFactory.php:15-26
+
+  - __CWD__/src/Execution/FlowRunner.php:77-87 (10 lines)
+    __CWD__/src/Execution/JobRunner.php:66-76
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:65-75 (10 lines)
+    __CWD__/src/Configuration/MemoryThreshold.php:75-85
+
+  - __CWD__/src/Execution/FlowRunner.php:654-664 (10 lines)
+    __CWD__/src/Execution/JobRunner.php:268-278
+
+  - __CWD__/src/Output/StreamingTextOutputHandler.php:22-32 (10 lines)
+    __CWD__/src/Output/TextOutputHandler.php:23-33
+
+  - __CWD__/src/Output/NullOutputHandler.php:23-33 (10 lines)
+    __CWD__/src/Output/ProgressOutputHandler.php:56-66
+
+  - __CWD__/src/Output/FlowResultRenderer.php:214-224 (10 lines)
+    __CWD__/src/Output/FlowResultRenderer.php:226-236
+
+  - __CWD__/src/Execution/FlowRunner.php:109-119 (10 lines)
+    __CWD__/src/Execution/FlowRunner.php:182-192
+
+  - __CWD__/src/Execution/FlowRunner.php:138-147 (9 lines)
+    __CWD__/src/Execution/JobRunner.php:127-136
+
+  - __CWD__/src/Execution/FlowRunRequest.php:113-122 (9 lines)
+    __CWD__/src/Execution/JobRunRequest.php:87-96
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:61-70 (9 lines)
+    __CWD__/src/Configuration/TimeBudgetConfiguration.php:62-71
+
+  - __CWD__/src/Execution/Memory/MacOsRssSampler.php:57-66 (9 lines)
+    __CWD__/src/Execution/Process/MacOsProcessTree.php:79-88
+
+  - __CWD__/src/Execution/FlowResult.php:150-159 (9 lines)
+    __CWD__/src/Execution/FlowResult.php:158-167
+
+  - __CWD__/src/Jobs/CustomJob.php:96-105 (9 lines)
+    __CWD__/src/Jobs/PhpmdJob.php:84-93
+    __CWD__/src/Jobs/ScriptJob.php:22-31
+
+  - __CWD__/src/Jobs/PhpCsFixerJob.php:9-17 (8 lines)
+    __CWD__/src/Jobs/PintJob.php:27-35
+    __CWD__/src/Jobs/RectorJob.php:9-17
+
+  - __CWD__/src/Output/StreamingTextOutputHandler.php:41-49 (8 lines)
+    __CWD__/src/Output/TextOutputHandler.php:41-49
+
+  - __CWD__/src/Configuration/ConfigurationParser.php:220-228 (8 lines)
+    __CWD__/src/Configuration/ConfigurationParser.php:311-319
+
+  - __CWD__/src/Execution/FlowRunner.php:591-599 (8 lines)
+    __CWD__/src/Execution/JobRunner.php:175-183
+
+  - __CWD__/src/Execution/FlowRunner.php:654-662 (8 lines)
+    __CWD__/src/Execution/FlowsRunner.php:264-272
+
+  - __CWD__/src/Jobs/ParatestJob.php:11-18 (7 lines)
+    __CWD__/src/Jobs/PhpunitJob.php:11-18
+
+  - __CWD__/src/Execution/ExecutionContext.php:482-489 (7 lines)
+    __CWD__/src/Execution/InputFilesResolver.php:295-302
+
+  - __CWD__/src/Output/ConditionsHeaderEmitter.php:3-10 (7 lines)
+    __CWD__/src/Output/DiagnosticsHeaderEmitter.php:3-10
+
+  - __CWD__/src/Execution/FlowMemoryHandler.php:136-143 (7 lines)
+    __CWD__/src/Execution/ProcessPool.php:511-518
+
+  - __CWD__/src/Configuration/JobConfiguration.php:219-226 (7 lines)
+    __CWD__/src/Configuration/JobConfiguration.php:309-316
+
+  - __CWD__/src/Execution/FlowPreparer.php:117-123 (6 lines)
+    __CWD__/src/Execution/FlowPreparer.php:244-250
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:60-66 (6 lines)
+    __CWD__/src/Configuration/MemoryThreshold.php:69-75
+
+  - __CWD__/src/Jobs/CustomJob.php:71-77 (6 lines)
+    __CWD__/src/Jobs/JobAbstract.php:256-262
+
+  - __CWD__/src/Jobs/PhpunitJob.php:69-75 (6 lines)
+    __CWD__/src/Jobs/PsalmJob.php:62-68
+
+  - __CWD__/src/Jobs/PhpCsFixerJob.php:90-95 (5 lines)
+    __CWD__/src/Jobs/RectorJob.php:87-92
+
+  - __CWD__/src/Jobs/PhpCsFixerJob.php:92-97 (5 lines)
+    __CWD__/src/Jobs/PhpunitJob.php:57-62
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:43-48 (5 lines)
+    __CWD__/src/Configuration/TimeBudgetConfiguration.php:44-49
+
+  - __CWD__/src/Execution/FlowPreparation.php:39-44 (5 lines)
+    __CWD__/src/Execution/FlowsPreparation.php:55-60
+
+  - __CWD__/src/Output/DashboardOutputHandler.php:112-116 (4 lines)
+    __CWD__/src/Output/DashboardOutputHandler.php:175-179
+
+  - __CWD__/src/Execution/FlowRunner.php:595-599 (4 lines)
+    __CWD__/src/Hooks/HookRunner.php:150-154
+
+  - __CWD__/src/Configuration/MemoryBudgetConfiguration.php:51-55 (4 lines)
+    __CWD__/src/Configuration/MemoryThreshold.php:60-64
+
+  - __CWD__/src/Configuration/ConfigurationParser.php:153-157 (4 lines)
+    __CWD__/src/Configuration/JobRef.php:248-252
+
+  - __CWD__/src/Jobs/ParatestJob.php:12-15 (3 lines)
+    __CWD__/src/Jobs/PestJob.php:26-29
+
+  - __CWD__/src/Execution/FlowRunner.php:606-609 (3 lines)
+    __CWD__/src/Execution/FlowsRunner.php:413-416
+
+3.88% duplicated lines out of 27336 total lines of code.
+Average size of duplication is 13 lines, largest clone has 49 of lines
+
+Time: 00:00.031, Memory: 26.50 MB

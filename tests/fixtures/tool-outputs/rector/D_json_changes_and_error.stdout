@@ -1,0 +1,35 @@
+{
+    "totals": {
+        "changed_files": 1,
+        "errors": 1
+    },
+    "file_diffs": [
+        {
+            "file": "src/F.php",
+            "diff": "--- Original\n+++ New\n@@ -4,12 +4,12 @@\n {\n     public function a()\n     {\n-        return array(1, 2);\n+        return [1, 2];\n     }\n \n     public function b()\n     {\n         $x = 1;\n-        return array($x);\n+        return [$x];\n     }\n }\n",
+            "applied_rectors": [
+                "Rector\\Php54\\Rector\\Array_\\LongArrayToShortArrayRector"
+            ],
+            "changes": [
+                {
+                    "rector": "Rector\\Php54\\Rector\\Array_\\LongArrayToShortArrayRector",
+                    "line": 7
+                },
+                {
+                    "rector": "Rector\\Php54\\Rector\\Array_\\LongArrayToShortArrayRector",
+                    "line": 13
+                }
+            ]
+        }
+    ],
+    "changed_files": [
+        "src/F.php"
+    ],
+    "errors": [
+        {
+            "message": "Syntax error, unexpected '{', expecting T_VARIABLE",
+            "file": "src/G.php",
+            "line": 3
+        }
+    ]
+}

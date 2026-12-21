@@ -27,6 +27,10 @@ class SarifResultFormatter implements ResultFormatter
         'psalm'         => 'https://psalm.dev',
         'phpmd'         => 'https://phpmd.org',
         'parallel-lint' => 'https://github.com/php-parallel-lint/PHP-Parallel-Lint',
+        'phpcpd'        => 'https://github.com/sebastianbergmann/phpcpd',
+        'php-cs-fixer'  => 'https://cs.symfony.com',
+        'pint'          => 'https://laravel.com/docs/pint',
+        'rector'        => 'https://getrector.com',
     ];
 
     private ToolOutputParserRegistry $parserRegistry;

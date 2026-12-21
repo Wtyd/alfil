@@ -16,7 +16,8 @@ class PhpCsFixerJob extends JobAbstract
         'config'      => ['flag' => '--config', 'type' => 'value'],
         'rules'       => ['flag' => '--rules', 'type' => 'value'],
         'dry-run'     => ['flag' => '--dry-run', 'type' => 'boolean'],
-        'diff'        => ['flag' => '--show-diff', 'type' => 'boolean'],
+        'diff'        => ['flag' => '--diff', 'type' => 'boolean'],
+        'format'      => ['flag' => '--format', 'type' => 'value'],
         'allow-risky' => ['flag' => '--allow-risky', 'type' => 'value'],
         'using-cache' => ['flag' => '--using-cache', 'type' => 'value'],
         'cache-file'  => ['flag' => '--cache-file', 'type' => 'value'],
@@ -36,6 +37,25 @@ class PhpCsFixerJob extends JobAbstract
     public function mayApplyFixes(): bool
     {
         return empty($this->args['dry-run']);
+    }
+
+    public function supportsStructuredOutput(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Only when checking: applying fixes, the report would list what was just
+     * fixed as if it were pending. `--diff` gives each issue its lines.
+     */
+    public function applyStructuredOutputFormat(): bool
+    {
+        if ($this->mayApplyFixes()) {
+            return false;
+        }
+        $this->args['format'] = 'gitlab';
+        $this->args['diff'] = true;
+        return true;
     }
 
     /**

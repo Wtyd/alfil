@@ -62,4 +62,14 @@ class CodeIssueTest extends UnitTestCase
         $this->assertNotSame($issue1->getFingerprint(), $issue2->getFingerprint());
         $this->assertNotSame($issue1->getFingerprint(), $issue3->getFingerprint());
     }
+
+    /** @test */
+    public function a_detail_tells_apart_two_issues_of_the_same_rule_on_the_same_line(): void
+    {
+        $first = new CodeIssue('src/A.php', 5, 19, null, 'm', 'DuplicatedCode', 'warning', 'phpcpd', '19|src/B.php:5-19');
+        $second = new CodeIssue('src/A.php', 5, 30, null, 'm', 'DuplicatedCode', 'warning', 'phpcpd', '30|src/C.php:1-26');
+
+        $this->assertNotSame($first->getFingerprint(), $second->getFingerprint());
+        $this->assertNotSame(md5('src/A.php:5:DuplicatedCode'), $first->getFingerprint());
+    }
 }

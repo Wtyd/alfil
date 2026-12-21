@@ -17,6 +17,7 @@ class RectorJob extends JobAbstract
         'dry-run'         => ['flag' => '--dry-run', 'type' => 'boolean'],
         'clear-cache'     => ['flag' => '--clear-cache', 'type' => 'boolean'],
         'no-progress-bar' => ['flag' => '--no-progress-bar', 'type' => 'boolean'],
+        'output-format'   => ['flag' => '--output-format', 'type' => 'value'],
         'paths'           => ['type' => 'paths'],
     ];
 
@@ -33,6 +34,21 @@ class RectorJob extends JobAbstract
     public function mayApplyFixes(): bool
     {
         return empty($this->args['dry-run']);
+    }
+
+    public function supportsStructuredOutput(): bool
+    {
+        return true;
+    }
+
+    /** Only with `dry-run`: applying fixes, the report would list what was just changed. */
+    public function applyStructuredOutputFormat(): bool
+    {
+        if ($this->mayApplyFixes()) {
+            return false;
+        }
+        $this->args['output-format'] = 'json';
+        return true;
     }
 
     /**

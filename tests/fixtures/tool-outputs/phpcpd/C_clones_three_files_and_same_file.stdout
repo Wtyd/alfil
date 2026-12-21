@@ -1,0 +1,14 @@
+phpcpd 6.0.3 by Sebastian Bergmann.
+
+Found 1 clones with 56 duplicated lines in 4 files:
+
+  - __CWD__/src/A.php:5-19 (14 lines)
+    __CWD__/src/B.php:5-19
+    __CWD__/src/C.php:5-19
+    __CWD__/src/D.php:5-19
+    __CWD__/src/D.php:21-35
+
+56.00% duplicated lines out of 100 total lines of code.
+Average size of duplication is 56 lines, largest clone has 14 of lines
+
+Time: 00:00, Memory: 8.00 MB

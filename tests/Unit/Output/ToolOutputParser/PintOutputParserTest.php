@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Output\ToolOutputParser;
+
+use Tests\Utils\TestCase\UnitTestCase;
+use Wtyd\Alfil\Output\ToolOutputParser\PintOutputParser;
+
+/**
+ * Factor table: factors-feat45.md (rows 7-8).
+ */
+class PintOutputParserTest extends UnitTestCase
+{
+    use FixtureOutput;
+
+    /** @test */
+    public function the_report_gives_one_issue_per_file_and_rule_on_line_one(): void
+    {
+        $issues = (new PintOutputParser())->parse($this->fixture('pint/A_test_json.stdout'), 'pint');
+
+        $this->assertCount(9, $issues);
+        $this->assertSame('e.php', $issues[0]->getFile());
+        $this->assertSame(1, $issues[0]->getLine());
+        $this->assertSame('array_syntax', $issues[0]->getRuleId());
+        $this->assertSame('warning', $issues[0]->getSeverity());
+        $this->assertCount(9, array_unique(array_map(function ($issue): string {
+            return $issue->getFingerprint();
+        }, $issues)));
+    }
+
+    public function noIssues(): array
+    {
+        return [
+            'passed' => ['{"tool":"pint","result":"passed"}'],
+            'empty'  => [''],
+            'text'   => ['  ✓ 3 files'],
+            'files without fixers' => ['{"tool":"pint","result":"fail","files":[{"path":"a.php"}]}'],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider noIssues
+     */
+    public function an_output_without_issues_gives_none(string $stdout): void
+    {
+        $this->assertSame([], (new PintOutputParser())->parse($stdout, 'pint'));
+    }
+}

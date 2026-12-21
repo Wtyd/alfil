@@ -533,6 +533,24 @@ Each issue's `location.path` is **relative to the current working directory**. A
 
 Paths outside the CWD are left untouched.
 
+### Which jobs feed the report
+
+Code Climate and SARIF read the output of each job, so only the job types whose output Alfil can read add issues. For the fixers, only a run that checks without changing anything adds them: a run that applies the fixes would list what it has just fixed as if it were still pending.
+
+| Type | Adds issues | What each issue is |
+|---|---|---|
+| phpstan, phpcs, psalm, phpmd | Yes | Each error the tool reports, at its line |
+| parallel-lint | Yes | Each syntax error, at its line |
+| phpcpd | Yes | Each position of a duplicated block, at its first line, citing the other positions |
+| php-cs-fixer | With `dry-run` | Each rule a file breaks, at the first line of the block it would change |
+| rector | With `dry-run` | Each change, with its rule and line; and each file Rector could not process, as an error |
+| pint | With `test` | Each rule a file breaks, at line 1: Pint does not report lines |
+| phpcbf | No | It always fixes; what is pending is reported by phpcs |
+| phpunit, paratest, pest | No | A failed test is not a problem in a line of code; use the [JUnit](#junit) report |
+| script, custom, commit-msg | No | Their output has no format to read |
+
+To get these issues Alfil asks the tools for a format it can read: `--format=gitlab --diff` for php-cs-fixer, `--format=json` for pint and `--output-format=json` for rector. That only happens with `--format=codeclimate`, `--format=sarif` or a `reports` entry for either; with any other format the command is the same.
+
 Integrate directly with GitLab CI — the `--output` path must match the `codequality` artifact declared in the job:
 
 ```yaml

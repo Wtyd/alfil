@@ -34,6 +34,7 @@ class PintJob extends JobAbstract
         'config' => ['flag' => '--config', 'type' => 'value'],
         'preset' => ['flag' => '--preset', 'type' => 'value'],
         'test'   => ['flag' => '--test', 'type' => 'boolean'],
+        'format' => ['flag' => '--format', 'type' => 'value'],
         'paths'  => ['type' => 'paths'],
     ];
 
@@ -45,6 +46,21 @@ class PintJob extends JobAbstract
     public function mayApplyFixes(): bool
     {
         return empty($this->args['test']);
+    }
+
+    public function supportsStructuredOutput(): bool
+    {
+        return true;
+    }
+
+    /** Only with `test`: applying fixes, the report would list what was just fixed. */
+    public function applyStructuredOutputFormat(): bool
+    {
+        if ($this->mayApplyFixes()) {
+            return false;
+        }
+        $this->args['format'] = 'json';
+        return true;
     }
 
     /**

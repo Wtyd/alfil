@@ -13,6 +13,10 @@ class ToolOutputParserRegistry
         'psalm'         => PsalmOutputParser::class,
         'phpmd'         => PhpmdOutputParser::class,
         'parallel-lint' => ParallelLintOutputParser::class,
+        'phpcpd'        => PhpcpdOutputParser::class,
+        'php-cs-fixer'  => PhpCsFixerOutputParser::class,
+        'pint'          => PintOutputParser::class,
+        'rector'        => RectorOutputParser::class,
     ];
 
     public function getParser(string $jobType): ?ToolOutputParserInterface

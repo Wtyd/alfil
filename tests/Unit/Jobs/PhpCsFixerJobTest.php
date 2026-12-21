@@ -81,7 +81,9 @@ class PhpCsFixerJobTest extends UnitTestCase
         $this->assertStringContainsString('--config=.php-cs-fixer.dist.php', $command);
         $this->assertStringContainsString('--rules=@PSR12', $command);
         $this->assertStringContainsString('--dry-run', $command);
-        $this->assertStringContainsString('--show-diff', $command);
+        // php-cs-fixer 3 rejects --show-diff: the option is --diff.
+        $this->assertStringContainsString(' --diff ', $command);
+        $this->assertStringNotContainsString('--show-diff', $command);
         $this->assertStringContainsString('--allow-risky=yes', $command);
         $this->assertStringContainsString('--using-cache=no', $command);
         $this->assertStringContainsString('--cache-file=.cache/fixer', $command);

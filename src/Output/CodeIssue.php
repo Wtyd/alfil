@@ -27,6 +27,9 @@ class CodeIssue
 
     private string $toolName;
 
+    /** Tells apart issues of the same rule that start on the same line of the same file. */
+    private string $fingerprintDetail;
+
     public function __construct(
         string $file,
         int $line,
@@ -35,7 +38,8 @@ class CodeIssue
         string $message,
         string $ruleId,
         string $severity,
-        string $toolName
+        string $toolName,
+        string $fingerprintDetail = ''
     ) {
         $this->file = $file;
         $this->line = $line;
@@ -45,6 +49,7 @@ class CodeIssue
         $this->ruleId = $ruleId;
         $this->severity = $severity;
         $this->toolName = $toolName;
+        $this->fingerprintDetail = $fingerprintDetail;
     }
 
     public function getFile(): string
@@ -89,6 +94,8 @@ class CodeIssue
 
     public function getFingerprint(): string
     {
-        return md5($this->file . ':' . $this->line . ':' . $this->ruleId);
+        $key = $this->file . ':' . $this->line . ':' . $this->ruleId;
+
+        return md5($this->fingerprintDetail === '' ? $key : $key . ':' . $this->fingerprintDetail);
     }
 }
