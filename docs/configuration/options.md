@@ -166,6 +166,8 @@ Individual jobs can override or opt out of the global prefix:
 2. **Flow-level `options.executable-prefix`** — applies to all jobs in that flow.
 3. **Global `flows.options.executable-prefix`** — applies to all jobs.
 
+Do not write the prefix in the job as well: with `'script' => './php-executable composer.phar validate'` under a `./php-executable` prefix, the job runs `./php-executable ./php-executable composer.phar validate`. [`conf:check`](../cli/conf-check.md#what-it-checks) warns about it.
+
 ### Local override
 
 The most common pattern is to set `executable-prefix` in `alfil.local.php` so each developer configures their own environment:

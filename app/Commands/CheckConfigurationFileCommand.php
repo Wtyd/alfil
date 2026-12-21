@@ -12,6 +12,7 @@ use Wtyd\Alfil\Configuration\ConfigurationResult;
 use Wtyd\Alfil\Configuration\Deprecation;
 use Wtyd\Alfil\Configuration\HookConfiguration;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
+use Wtyd\Alfil\Configuration\RepeatedExecutablePrefix;
 use Wtyd\Alfil\Hooks\HooksDirectory;
 use Wtyd\Alfil\Jobs\JobRegistry;
 use Wtyd\Alfil\Output\Concerns\RelativizesFilePath;
@@ -68,6 +69,7 @@ class CheckConfigurationFileCommand extends Command
         }
         $this->noteLegacyHooksDirectory($config);
         $this->noteParallelFlowsWithoutMemoryBudget($config);
+        $this->noteRepeatedExecutablePrefixes($config);
 
         return $this->handleV3($config);
     }
@@ -89,6 +91,25 @@ class CheckConfigurationFileCommand extends Command
         }
     }
 
+    /**
+     * conf:check builds each command without the prefix, which depends on the
+     * flow: a command that already starts with it would carry it twice.
+     */
+    private function noteRepeatedExecutablePrefixes(ConfigurationResult $config): void
+    {
+        $commands = [];
+        foreach ($config->getJobs() as $name => $job) {
+            try {
+                $commands[(string) $name] = $this->jobRegistry->create($job)->buildCommand();
+            } catch (\Throwable $e) {
+                // The job table reports the error.
+            }
+        }
+        foreach ((new RepeatedExecutablePrefix())->warnings($config, $commands) as $warning) {
+            $config->getValidation()->addWarning($warning);
+        }
+    }
+
     private function noteLegacyHooksDirectory(ConfigurationResult $config): void
     {
         if ($this->getLaravel()->make(HooksDirectory::class)->isLegacy()) {
@@ -105,6 +126,7 @@ class CheckConfigurationFileCommand extends Command
         }
         $this->noteLegacyHooksDirectory($config);
         $this->noteParallelFlowsWithoutMemoryBudget($config);
+        $this->noteRepeatedExecutablePrefixes($config);
 
         $result = $this->buildResult($config);
         $this->writePayload((new ConfigCheckJsonFormatter())->format($result));

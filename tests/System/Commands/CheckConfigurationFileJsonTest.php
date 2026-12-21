@@ -382,4 +382,33 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
         );
         $this->assertSame('tests', $payload['jobs'][0]['name']);
     }
+
+    /**
+     * @test
+     * The reproduction of the report: the flow's prefix is also written in the
+     * job's script, so the run would carry it twice. Factor table:
+     * tests/Unit/Configuration/factors-repeated-prefix.md.
+     */
+    public function it_warns_when_a_job_already_starts_with_the_prefix_of_its_flow()
+    {
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => [
+                'options' => ['executable-prefix' => './php-executable'],
+                'jobs'    => ['composer_validate'],
+            ]
+            ])
+            ->setV3Jobs(['composer_validate' => ['type' => 'custom', 'script' => './php-executable composer.phar validate']])
+            ->buildInFileSystem();
+
+        $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
+
+        $this->assertSame(0, $this->lastExit, 'a repeated prefix is a warning, not an error');
+        $this->assertTrue($payload['valid']);
+        $this->assertContains(
+            "Job 'composer_validate': its command already starts with './php-executable', the executable prefix of"
+            . " flow 'qa', which adds it again. Remove it from the job, or set 'executable-prefix' => '' in it.",
+            $payload['warnings']
+        );
+    }
 }
