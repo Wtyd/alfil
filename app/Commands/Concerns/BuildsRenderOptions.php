@@ -17,7 +17,7 @@ use Wtyd\Alfil\Output\RenderOptions;
  */
 trait BuildsRenderOptions
 {
-    private function buildRenderOptions(string $hookEvent): RenderOptions
+    private function buildRenderOptions(string $hookEvent, string $agent): RenderOptions
     {
         $cliReports = [];
         foreach (OutputFormats::STRUCTURED as $format) {
@@ -45,7 +45,8 @@ trait BuildsRenderOptions
             $cliReports,
             $this->hasOption('diag') && (bool) $this->option('diag'),
             $statsSort,
-            $hookEvent
+            $hookEvent,
+            $agent
         );
     }
 

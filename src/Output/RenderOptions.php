@@ -24,6 +24,14 @@ class RenderOptions
     public const HOOK_EVENT_POST_TOOL_USE = 'post-tool-use';
     public const HOOK_EVENTS = [self::HOOK_EVENT_STOP, self::HOOK_EVENT_PRE_TOOL_USE, self::HOOK_EVENT_POST_TOOL_USE];
 
+    /** Agents whose hook protocol the `agent-hook` format speaks (`--agent`). */
+    public const AGENT_CLAUDE = 'claude';
+    public const AGENT_COPILOT = 'copilot';
+    public const AGENT_CODEX = 'codex';
+    public const AGENT_GEMINI = 'gemini';
+    public const AGENT_CURSOR = 'cursor';
+    public const AGENTS = [self::AGENT_CLAUDE, self::AGENT_COPILOT, self::AGENT_CODEX, self::AGENT_GEMINI, self::AGENT_CURSOR];
+
     public string $format;
 
     public ?string $outputPath;
@@ -46,10 +54,15 @@ class RenderOptions
     /** Agent event the `agent-hook` payload is shaped for: one of HOOK_EVENTS. Default `stop`. */
     public string $hookEvent;
 
+    /** Agent whose protocol the `agent-hook` payload follows: one of AGENTS. Default `claude`. */
+    public string $agent;
+
     /**
      * @param array<string, string> $cliReports
      *
      * @SuppressWarnings(PHPMD.BooleanArgumentFlag)
+     * @SuppressWarnings(PHPMD.ExcessiveParameterList) A value object: one parameter per CLI option
+     *   that shapes the output, all built in one place (BuildsRenderOptions).
      */
     public function __construct(
         string $format,
@@ -60,7 +73,8 @@ class RenderOptions
         array $cliReports,
         bool $diag = false,
         string $statsSort = self::STATS_SORT_EXEC,
-        string $hookEvent = self::HOOK_EVENT_STOP
+        string $hookEvent = self::HOOK_EVENT_STOP,
+        string $agent = self::AGENT_CLAUDE
     ) {
         $this->format = $format;
         $this->outputPath = $outputPath;
@@ -71,5 +85,6 @@ class RenderOptions
         $this->diag = $diag;
         $this->statsSort = in_array($statsSort, self::STATS_SORTS, true) ? $statsSort : self::STATS_SORT_EXEC;
         $this->hookEvent = $hookEvent;
+        $this->agent = $agent;
     }
 }

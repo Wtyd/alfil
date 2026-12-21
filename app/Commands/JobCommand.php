@@ -55,6 +55,7 @@ class JobCommand extends Command
                             {--format= : Output format (text, json, junit, codeclimate, sarif, agent-hook)}
                             {--hook-event= : With --format=agent-hook: the agent event the hook runs on (stop, pre-tool-use, post-tool-use). Default: stop}
                             {--hook-input : With --format=agent-hook: read the hook event the agent sends (JSON) from stdin. Skips the run when the agent is already continuing from a stop hook, checks only the edited file, and takes the event from it}
+                            {--agent= : With --format=agent-hook: the agent that runs the hook, whose protocol the answer and --hook-input follow (claude, copilot, codex, gemini, cursor). Default: claude}
                             {--output= : Write the structured payload to PATH (default: stdout)}
                             {--report-json= : Also write a JSON v2 report to PATH}
                             {--report-junit= : Also write a JUnit XML report to PATH}
@@ -130,7 +131,7 @@ class JobCommand extends Command
         // Lazy runner resolution (see FlowCommand) so test container rebinds of
         // FileUtilsInterface reach JobRunner's FileUtils at execution time.
         return $this->getLaravel()->make(JobRunner::class)
-            ->run($request, $this->output, $this->buildRenderOptions($agentHook['event']));
+            ->run($request, $this->output, $this->buildRenderOptions($agentHook['event'], $agentHook['agent']));
     }
 
     private function buildRunRequest(): JobRunRequest

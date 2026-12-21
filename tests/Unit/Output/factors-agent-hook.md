@@ -238,3 +238,67 @@ y `StatusCommandJsonTest` (comando y mensaje de error con marcado, `-q`),
 `OutputFormatsReleaseTest::stdout_is_the_payload_whatever_the_job_prints_and_the_verbosity`
 (incluye `-vv`/`-vvv`, que solo el binario puede probar: el informe lo imprimía Box) y
 `ConfCheckJsonReleaseTest::payload_survives_a_command_that_reads_like_console_markup`.
+
+---
+
+# `--agent` — el protocolo de cada agente (4.2)
+
+Componentes: `ResolvesHookEventFlag::resolveAgentFlag()` (validación, `app/`),
+`AgentHookInput::fromJson($json, $agent)` (lectura de stdin) y `AgentHookPayload::shape()` (forma
+de la respuesta). Fuente: la documentación de cada agente consultada el 17-12-2026; **ninguna fila
+salvo `claude` está probada con el agente real**.
+
+Invariantes:
+
+- (a) sin `--agent`, o con `--agent=claude`, entrada y salida son byte a byte las de 4.1;
+- (b) la respuesta tiene siempre la forma que documenta el agente para el evento, también el
+  sustituto de «JSON encoding failed»;
+- (c) un agente desconocido, o `--agent` sin el formato de hook, es un error de invocación (exit 1,
+  sin ejecutar jobs), nunca una respuesta que el agente ignora.
+
+Clases patógenas: (1) leer las claves de un agente con las de otro (`file_path` en la raíz, que la
+4.1 rechaza a propósito para Claude); (2) `decision: "block"` tras la herramienta en Codex y Gemini,
+que **sustituye** el resultado real (el agente creería que la edición falló); (3) un parche de Codex
+con varios ficheros reducido a uno; (4) el anti-bucle de Cursor (`loop_count`) leído como el de
+Claude; (5) `toolArgs` de Copilot como cadena JSON.
+
+## A. Salida (agente × evento)
+
+| Agente | `stop` | `pre-tool-use` | `post-tool-use` |
+|---|---|---|---|
+| claude | `{"decision":"block","reason":R}` | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":R}}` | `{"decision":"block","reason":R}` |
+| copilot | `{"decision":"block","reason":R}` | `{"permissionDecision":"deny","permissionDecisionReason":R}` | `{"additionalContext":R}` |
+| codex | `{"decision":"block","reason":R}` | como claude | `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":R}}` |
+| gemini | `{"decision":"deny","reason":R}` | `{"decision":"deny","reason":R}` | `{"hookSpecificOutput":{"additionalContext":R}}` |
+| cursor | `{"followup_message":R}` | `{"permission":"deny","user_message":U,"agent_message":R}` | `{"additional_context":R}` |
+
+Las 15 celdas × {KO, budget, no codificable, pass}: `AgentHookPayloadTest` y
+`ClaudeCodeResultFormatterTest`. Pass → vacío en todas.
+
+## B. Entrada (agente × campo)
+
+| Agente | Anti-bucle | Evento (`hook_event_name`) | Fichero(s) |
+|---|---|---|---|
+| claude | `stop_hook_active === true` | `Stop`, `PreToolUse`, `PostToolUse` | `tool_input.file_path` |
+| copilot | `stop_hook_active === true` | como claude (hooks en PascalCase; en camelCase no llega) | `tool_input.file_path` · `tool_input.path` · `toolArgs` (objeto o cadena JSON) `.path` / `.file_path` |
+| codex | `stop_hook_active === true` | como claude | rutas de `*** Add File:` / `*** Update File:` / `*** Move to:` en `tool_input.command`; varias |
+| gemini | `stop_hook_active === true` | `AfterAgent`, `BeforeTool`, `AfterTool` | `tool_input.file_path` |
+| cursor | `loop_count` entero > 0 | `stop`, `preToolUse`, `postToolUse` | `file_path` en la raíz (`afterFileEdit`) · `tool_input.file_path` |
+
+Valores frontera por agente: anti-bucle `true`/`false`/`"true"`/`1`; `loop_count` `0`/`1`/`"1"`/
+ausente; nombres de otro agente (p. ej. `AfterAgent` con `--agent=claude` → sin evento); `toolArgs`
+cadena válida, cadena inválida, objeto; parche con 1 y 2 ficheros, `Delete File` (no se cuenta),
+`Move to`, comando de shell que no es parche; `file_path` en la raíz con `--agent=claude` → ausente.
+Cobertura: `AgentHookInputTest` (las filas de 4.1 intactas para claude + `agentCases`).
+
+## C. Resolución de `--agent`
+
+| `--agent` | Formato | Resultado |
+|---|---|---|
+| ausente / vacío | cualquiera | `claude` (sin cambios) |
+| uno de los cinco | hook | ese protocolo |
+| uno de los cinco | no hook | exit 1, `--agent only applies to --format=agent-hook.` |
+| casi-acierto (`Claude`, `copilot-cli`, `grok`) | cualquiera | exit 1, `--agent expects one of: claude, copilot, codex, gemini, cursor; got 'X'.` |
+
+Cobertura: `ResolvesHookEventFlagTest` (`agentCases`), `AgentOptionTest` (los tres comandos de
+extremo a extremo, fichero marcador para «no corre ningún job»).

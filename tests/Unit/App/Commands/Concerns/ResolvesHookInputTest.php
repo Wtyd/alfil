@@ -91,7 +91,7 @@ class ResolvesHookInputTest extends UnitTestCase
         // Everything the event could trigger is in it — and none of it may happen.
         $double = $this->command($options, $this->event($this->existingFile, true, 'PreToolUse'));
 
-        $this->assertSame(['event' => $expectedEvent, 'silent' => false], $double->call());
+        $this->assertSame(['event' => $expectedEvent, 'silent' => false, 'agent' => 'claude'], $double->call());
         $this->assertSame(0, $double->stdin->reads);
         $this->assertNull($double->files());
         $this->assertSame([], $double->errLines);
@@ -115,7 +115,7 @@ class ResolvesHookInputTest extends UnitTestCase
         $double = new ResolvesHookInputCommandDouble($this->event($this->existingFile, true));
         $double->options = ['format' => 'agent-hook'];
 
-        $this->assertSame(['event' => 'stop', 'silent' => false], $double->call());
+        $this->assertSame(['event' => 'stop', 'silent' => false, 'agent' => 'claude'], $double->call());
         $this->assertSame(0, $double->stdin->reads);
     }
 
@@ -193,7 +193,7 @@ class ResolvesHookInputTest extends UnitTestCase
             $this->event($withFile ? $this->existingFile : null, true)
         );
 
-        $this->assertSame(['event' => 'stop', 'silent' => true], $double->call());
+        $this->assertSame(['event' => 'stop', 'silent' => true, 'agent' => 'claude'], $double->call());
         $this->assertNull($double->files());
         $this->assertSame([], $double->errLines);
     }
@@ -228,7 +228,7 @@ class ResolvesHookInputTest extends UnitTestCase
     {
         $double = $this->command(['hook-input' => true], $this->event($this->existingFile));
 
-        $this->assertSame(['event' => 'stop', 'silent' => false], $double->call());
+        $this->assertSame(['event' => 'stop', 'silent' => false, 'agent' => 'claude'], $double->call());
 
         $files = $double->files();
         $this->assertNotNull($files);
@@ -259,7 +259,7 @@ class ResolvesHookInputTest extends UnitTestCase
                 ))
             );
 
-            $this->assertSame(['event' => 'stop', 'silent' => false], $double->call());
+            $this->assertSame(['event' => 'stop', 'silent' => false, 'agent' => 'claude'], $double->call());
             $files = $double->files();
             $this->assertNotNull($files);
             $this->assertSame([realpath($this->existingFile)], $files->getValid());
@@ -289,7 +289,7 @@ class ResolvesHookInputTest extends UnitTestCase
     {
         $double = $this->command(['hook-input' => true], $this->event($this->missingFile));
 
-        $this->assertSame(['event' => 'stop', 'silent' => true], $double->call());
+        $this->assertSame(['event' => 'stop', 'silent' => true, 'agent' => 'claude'], $double->call());
         $this->assertNull($double->files());
         $this->assertSame([], $double->errLines);
     }
@@ -299,7 +299,7 @@ class ResolvesHookInputTest extends UnitTestCase
     {
         $double = $this->command(['hook-input' => true], $this->event($this->dir));
 
-        $this->assertSame(['event' => 'stop', 'silent' => true], $double->call());
+        $this->assertSame(['event' => 'stop', 'silent' => true, 'agent' => 'claude'], $double->call());
         $this->assertNull($double->files());
     }
 
@@ -320,7 +320,7 @@ class ResolvesHookInputTest extends UnitTestCase
             $this->event($fileExists ? $this->existingFile : $this->missingFile)
         );
 
-        $this->assertSame(['event' => 'stop', 'silent' => false], $double->call());
+        $this->assertSame(['event' => 'stop', 'silent' => false, 'agent' => 'claude'], $double->call());
         $this->assertNull($double->files());
     }
 
@@ -370,7 +370,7 @@ class ResolvesHookInputTest extends UnitTestCase
             $this->event(null, false, $eventName)
         );
 
-        $this->assertSame(['event' => $expected, 'silent' => false], $double->call());
+        $this->assertSame(['event' => $expected, 'silent' => false, 'agent' => 'claude'], $double->call());
     }
 
     /**
@@ -389,5 +389,71 @@ class ResolvesHookInputTest extends UnitTestCase
             'option wins · pre over PostToolUse' => ['pre-tool-use', 'PostToolUse', 'pre-tool-use'],
             'option wins · post over Stop'     => ['post-tool-use', 'Stop', 'post-tool-use'],
         ];
+    }
+
+    /**
+     * Factor table: factors-agent-hook.md, `--agent`, table C.
+     *
+     * @return array<string, array{0: array<string, mixed>, 1: ?string, 2: ?string}>
+     */
+    public function agentCases(): array
+    {
+        $refused = "<error>--agent expects one of: claude, copilot, codex, gemini, cursor; got '%s'.</error>";
+
+        return [
+            'absent'                => [[], 'claude', null],
+            'empty'                 => [['agent' => ''], 'claude', null],
+            'claude'                => [['agent' => 'claude'], 'claude', null],
+            'copilot'               => [['agent' => 'copilot'], 'copilot', null],
+            'codex'                 => [['agent' => 'codex'], 'codex', null],
+            'gemini'                => [['agent' => 'gemini'], 'gemini', null],
+            'cursor'                => [['agent' => 'cursor'], 'cursor', null],
+            'capitalised'           => [['agent' => 'Claude'], null, sprintf($refused, 'Claude')],
+            'product name'          => [['agent' => 'copilot-cli'], null, sprintf($refused, 'copilot-cli')],
+            'new name of an agent' => [['agent' => 'grok'], null, sprintf($refused, 'grok')],
+            'with another format'  => [['agent' => 'cursor', 'format' => 'json'], null, '<error>--agent only applies to --format=agent-hook.</error>'],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider agentCases
+     * @param array<string, mixed> $options
+     */
+    public function the_agent_is_one_of_the_five_and_only_with_the_hook_format(array $options, ?string $agent, ?string $error): void
+    {
+        $double = $this->command(['hook-input' => true] + $options, $this->event(null));
+
+        $result = $double->call();
+
+        $this->assertSame($agent, $result['agent'] ?? null);
+        $this->assertSame($error === null ? [] : [$error], array_values(array_filter(
+            $double->errLines,
+            function (string $line): bool {
+                return strpos($line, '--agent') !== false;
+            }
+        )));
+        if ($error !== null) {
+            $this->assertSame(0, $double->stdin->reads, 'A refused agent must not read stdin.');
+        }
+    }
+
+    /** @test A Codex patch that touches two files checks both, by their canonical paths. */
+    public function every_file_of_a_codex_patch_enters_the_input_set(): void
+    {
+        $second = $this->dir . '/second.php';
+        file_put_contents($second, '<?php');
+        $patch = "*** Begin Patch\n*** Update File: $this->existingFile\n*** Update File: $second\n"
+            . "*** Add File: $this->missingFile\n*** End Patch";
+        $double = $this->command(
+            ['hook-input' => true, 'agent' => 'codex'],
+            (string) json_encode(['hook_event_name' => 'PostToolUse', 'tool_input' => ['command' => $patch]])
+        );
+
+        $this->assertSame(['event' => 'post-tool-use', 'silent' => false, 'agent' => 'codex'], $double->call());
+        $files = $double->files();
+        $this->assertNotNull($files);
+        $this->assertSame([realpath($this->existingFile), realpath($second)], $files->getValid());
+        $this->assertSame(2, $files->getTotalProvided());
     }
 }

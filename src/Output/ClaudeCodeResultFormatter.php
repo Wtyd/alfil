@@ -25,10 +25,8 @@ use Wtyd\Alfil\Output\Concerns\StripsAnsi;
  * flow fails purely on a time/memory budget (every job passed), the reason
  * carries the budget explanation instead.
  *
- * The hook event (`--hook-event`) changes the envelope, never the reason: Stop
- * and PostToolUse take the block decision above, PreToolUse takes
- * `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",
- * "permissionDecisionReason":"…"}}`.
+ * The hook event (`--hook-event`) and the agent (`--agent`) change the
+ * envelope, never the reason: see {@see AgentHookPayload}.
  *
  * @see OutputFormats::exitCodeFor() for why this format always exits 0.
  */
@@ -38,9 +36,14 @@ class ClaudeCodeResultFormatter implements ResultFormatter
 
     private string $hookEvent;
 
-    public function __construct(string $hookEvent = RenderOptions::HOOK_EVENT_STOP)
-    {
+    private string $agent;
+
+    public function __construct(
+        string $hookEvent = RenderOptions::HOOK_EVENT_STOP,
+        string $agent = RenderOptions::AGENT_CLAUDE
+    ) {
         $this->hookEvent = $hookEvent;
+        $this->agent = $agent;
     }
 
     public function format(FlowResult $result): string
@@ -78,17 +81,7 @@ class ClaudeCodeResultFormatter implements ResultFormatter
      */
     private function payload(string $reason): array
     {
-        if ($this->hookEvent === RenderOptions::HOOK_EVENT_PRE_TOOL_USE) {
-            return [
-                'hookSpecificOutput' => [
-                    'hookEventName'            => 'PreToolUse',
-                    'permissionDecision'       => 'deny',
-                    'permissionDecisionReason' => $reason,
-                ],
-            ];
-        }
-
-        return ['decision' => 'block', 'reason' => $reason];
+        return AgentHookPayload::shape($this->agent, $this->hookEvent, $reason);
     }
 
     /**

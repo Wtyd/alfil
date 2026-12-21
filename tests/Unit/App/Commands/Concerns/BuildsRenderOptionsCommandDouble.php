@@ -64,6 +64,6 @@ class BuildsRenderOptionsCommandDouble
 
     public function call(): RenderOptions
     {
-        return $this->buildRenderOptions(RenderOptions::HOOK_EVENT_STOP);
+        return $this->buildRenderOptions(RenderOptions::HOOK_EVENT_STOP, RenderOptions::AGENT_CLAUDE);
     }
 }

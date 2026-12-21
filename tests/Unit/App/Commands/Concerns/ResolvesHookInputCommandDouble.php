@@ -85,7 +85,7 @@ class ResolvesHookInputCommandDouble
     }
 
     /**
-     * @return array{event: string, silent: bool}|null
+     * @return array{event: string, silent: bool, agent: string}|null
      */
     public function call(): ?array
     {

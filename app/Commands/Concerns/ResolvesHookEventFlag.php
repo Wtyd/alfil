@@ -47,4 +47,31 @@ trait ResolvesHookEventFlag
 
         return $event;
     }
+
+    /**
+     * `--agent`: whose hook protocol the payload and `--hook-input` follow.
+     * Absent or empty is Claude Code, the protocol of 4.1. Refused like
+     * `--hook-event`, for the same reason: inside a hook nobody reads a warning.
+     */
+    private function resolveAgentFlag(): ?string
+    {
+        $raw = $this->hasOption('agent') ? $this->option('agent') : null;
+        if ($raw === null || $raw === '') {
+            return RenderOptions::AGENT_CLAUDE;
+        }
+
+        $agent = strval($raw);
+        if (!in_array($agent, RenderOptions::AGENTS, true)) {
+            $valid = implode(', ', RenderOptions::AGENTS);
+            $this->getOutput()->getErrorStyle()->writeln("<error>--agent expects one of: $valid; got '$agent'.</error>");
+            return null;
+        }
+
+        if (!OutputFormats::isAgentHook(strval($this->option('format')))) {
+            $this->getOutput()->getErrorStyle()->writeln('<error>--agent only applies to --format=agent-hook.</error>');
+            return null;
+        }
+
+        return $agent;
+    }
 }

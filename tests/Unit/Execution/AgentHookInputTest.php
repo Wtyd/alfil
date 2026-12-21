@@ -121,7 +121,7 @@ class AgentHookInputTest extends UnitTestCase
      */
     public function it_reads_the_file_of_the_tool_call_exactly_as_sent(string $json, ?string $expected): void
     {
-        $this->assertSame($expected, AgentHookInput::fromJson($json)->getFilePath());
+        $this->assertSame($expected === null ? [] : [$expected], AgentHookInput::fromJson($json)->getFilePaths());
     }
 
     /**
@@ -176,8 +176,8 @@ JSON;
         $input = AgentHookInput::fromJson($json);
 
         $this->assertSame(
-            ['post-tool-use', '/home/user/project/src/User.php', false],
-            [$input->getHookEvent(), $input->getFilePath(), $input->isStopHookActive()]
+            ['post-tool-use', ['/home/user/project/src/User.php'], false],
+            [$input->getHookEvent(), $input->getFilePaths(), $input->isStopHookActive()]
         );
     }
 
@@ -189,8 +189,58 @@ JSON;
         );
 
         $this->assertSame(
-            ['stop', null, true],
-            [$input->getHookEvent(), $input->getFilePath(), $input->isStopHookActive()]
+            ['stop', [], true],
+            [$input->getHookEvent(), $input->getFilePaths(), $input->isStopHookActive()]
         );
+    }
+
+    /**
+     * Factor table: factors-agent-hook.md, `--agent`, table B.
+     *
+     * @return array<string, array{0: string, 1: string, 2: array{0: ?string, 1: string[], 2: bool}}>
+     */
+    public function agentCases(): array
+    {
+        $patch = "*** Begin Patch\n*** Update File: src/A.php\n@@\n-a\n+b\n*** Add File: src/B.php\n+x\n"
+            . "*** Delete File: src/C.php\n*** Update File: src/D.php\n*** Move to: src/E.php\n*** End Patch";
+
+        return [
+            // Claude's keys are the 4.1 ones: another agent's keys are not read.
+            'claude ignores a top-level file_path' => ['claude', '{"file_path":"/r/A.php"}', [null, [], false]],
+            'claude ignores loop_count'            => ['claude', '{"loop_count":3}', [null, [], false]],
+            'claude ignores Gemini event names'    => ['claude', '{"hook_event_name":"AfterTool"}', [null, [], false]],
+            'copilot PascalCase hook'              => ['copilot', '{"hook_event_name":"PreToolUse","stop_hook_active":false,"tool_input":{"file_path":"/r/A.php"}}', ['pre-tool-use', ['/r/A.php'], false]],
+            'copilot camelCase stop guard'         => ['copilot', '{"sessionId":"s","stopReason":"end_turn","stop_hook_active":true}', [null, [], true]],
+            'copilot tool_input.path'              => ['copilot', '{"tool_input":{"path":"/r/A.php"}}', [null, ['/r/A.php'], false]],
+            'copilot toolArgs as a JSON string'    => ['copilot', '{"toolName":"edit","toolArgs":"{\"path\":\"/r/A.php\"}"}', [null, ['/r/A.php'], false]],
+            'copilot toolArgs as an object'        => ['copilot', '{"toolName":"create","toolArgs":{"path":"/r/B.php"}}', [null, ['/r/B.php'], false]],
+            'copilot toolArgs not JSON'            => ['copilot', '{"toolArgs":"{path"}', [null, [], false]],
+            'codex patch with several files'       => ['codex', json_encode(['hook_event_name' => 'PostToolUse', 'tool_input' => ['command' => $patch]]), ['post-tool-use', ['src/A.php', 'src/B.php', 'src/D.php', 'src/E.php'], false]],
+            'codex shell command'                  => ['codex', '{"tool_input":{"command":"ls -la"}}', [null, [], false]],
+            'codex ignores tool_input.file_path'   => ['codex', '{"tool_input":{"file_path":"/r/A.php"}}', [null, [], false]],
+            'codex stop guard'                     => ['codex', '{"hook_event_name":"Stop","stop_hook_active":true}', ['stop', [], true]],
+            'gemini AfterAgent'                    => ['gemini', '{"hook_event_name":"AfterAgent","stop_hook_active":true}', ['stop', [], true]],
+            'gemini BeforeTool'                    => ['gemini', '{"hook_event_name":"BeforeTool","tool_input":{"file_path":"src/A.php"}}', ['pre-tool-use', ['src/A.php'], false]],
+            'gemini AfterTool'                     => ['gemini', '{"hook_event_name":"AfterTool"}', ['post-tool-use', [], false]],
+            'gemini ignores Claude event names'    => ['gemini', '{"hook_event_name":"Stop"}', [null, [], false]],
+            'cursor stop, first round'             => ['cursor', '{"hook_event_name":"stop","status":"completed","loop_count":0}', ['stop', [], false]],
+            'cursor stop, later round'             => ['cursor', '{"hook_event_name":"stop","loop_count":1}', ['stop', [], true]],
+            'cursor loop_count as a string'        => ['cursor', '{"loop_count":"1"}', [null, [], false]],
+            'cursor ignores stop_hook_active'      => ['cursor', '{"stop_hook_active":true}', [null, [], false]],
+            'cursor afterFileEdit'                 => ['cursor', '{"hook_event_name":"afterFileEdit","file_path":"/r/A.php"}', [null, ['/r/A.php'], false]],
+            'cursor postToolUse'                   => ['cursor', '{"hook_event_name":"postToolUse","tool_input":{"file_path":"/r/B.php"}}', ['post-tool-use', ['/r/B.php'], false]],
+            'cursor preToolUse'                    => ['cursor', '{"hook_event_name":"preToolUse"}', ['pre-tool-use', [], false]],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider agentCases
+     */
+    public function each_agent_is_read_where_it_writes(string $agent, string $json, array $expected): void
+    {
+        $input = AgentHookInput::fromJson($json, $agent);
+
+        $this->assertSame($expected, [$input->getHookEvent(), $input->getFilePaths(), $input->isStopHookActive()]);
     }
 }
