@@ -99,3 +99,13 @@ jobs:
 
       - name: Run GitHooks
         run: php alfil ${{ matrix.cmd }} --show-progress
+
+      # The Windows log does not show the output of a failing phpunit: its
+      # JUnit report says which tests failed and why.
+      - name: Upload the JUnit report (Windows)
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-windows
+          path: junit.xml
+          if-no-files-found: ignore

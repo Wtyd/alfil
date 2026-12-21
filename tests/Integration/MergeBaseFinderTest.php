@@ -49,7 +49,9 @@ class MergeBaseFinderTest extends TestCase
         $this->cloneInto($cloneOptions);
         shell_exec("true; $afterCloning");
 
-        $this->assertSame($base, (new MergeBaseFinder())->find('main'));
+        $found = (new MergeBaseFinder())->find('main');
+
+        $this->assertSame($base, $found, $found === $base ? '' : $this->diagnosis());
         $this->assertSame($fetches, $this->somethingWasFetched(), 'Whether it had to fetch');
     }
 
@@ -183,6 +185,30 @@ class MergeBaseFinderTest extends TestCase
     }
 
     /** Every fetch that reaches a remote leaves there what it brought. */
+    /**
+     * The state of the clone when the commit was not found, and what one more
+     * step of fetching does to it: the fetch only fails on the runners' git.
+     */
+    private function diagnosis(): string
+    {
+        $commands = [
+            'git version',
+            'git rev-parse --is-shallow-repository',
+            'git rev-list --count origin/main',
+            'git rev-list --count HEAD',
+            'git config --show-origin --list | grep -iE "graph|fetch|gc\\.|maintenance|protocol|feature|shallow|transfer"',
+            'GIT_TRACE=1 git fetch --no-tags --deepen=200 origin +refs/heads/main:refs/remotes/origin/main',
+            'git rev-list --count origin/main',
+            'git merge-base origin/main HEAD',
+        ];
+        $report = '';
+        foreach ($commands as $command) {
+            $report .= "\n\$ $command\n" . shell_exec("$command 2>&1; echo \"(exit \$?)\"");
+        }
+
+        return $report;
+    }
+
     private function somethingWasFetched(): bool
     {
         return is_file('.git/FETCH_HEAD') && filesize('.git/FETCH_HEAD') > 0;
