@@ -143,4 +143,37 @@ class ShellArgumentTest extends UnitTestCase
             'everything at once'          => ["a b'c\"d\$(touch {witness})`e`;f&g|h>i*j?k\\l\tm"],
         ];
     }
+
+    /**
+     * @test
+     * @dataProvider argumentsForCmd
+     *
+     * The quoting for cmd.exe, which any system can compute. That cmd.exe
+     * reads it back as the same name is checked where there is one:
+     * tests/Unit/Windows/ShellOnWindowsTest.php.
+     */
+    public function the_quoting_for_cmd_takes_what_cmd_expands_out_of_the_quotes(string $argument, string $quoted): void
+    {
+        $this->assertSame($quoted, ShellArgument::quoteForCmd($argument));
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public function argumentsForCmd(): array
+    {
+        return [
+            'nothing special'          => ['src/Foo.php', '"src/Foo.php"'],
+            'space'                    => ['src/my file.php', '"src/my file.php"'],
+            'ampersand and brackets'   => ['a&b (1).php', '"a&b (1).php"'],
+            'one percent'              => ['src/100%.php', '"src/100"^%".php"'],
+            'a variable'               => ['%PATH%', '""^%"PATH"^%""'],
+            'exclamation'              => ['hey!.php', '"hey"^!".php"'],
+            'caret'                    => ['a^b.php', '"a"^^"b.php"'],
+            'double quote'             => ['say "hi"', '"say ""hi"""'],
+            'backslash inside'         => ['src\\Foo.php', '"src\\Foo.php"'],
+            'backslash at the end'     => ['C:\\my dir\\', '"C:\\my dir\\\\"'],
+            'two backslashes at the end' => ['dir\\\\', '"dir\\\\\\\\"'],
+            'every one of them'        => ['%a!^"', '""^%"a"^!""^^""""'],
+            'empty'                    => ['', '""'],
+        ];
+    }
 }

@@ -81,7 +81,7 @@ class GitStager implements GitStagerInterface
             return;
         }
 
-        $escaped = array_map('escapeshellarg', $files);
+        $escaped = array_map([ShellArgument::class, 'quote'], $files);
         exec('git add ' . implode(' ', $escaped));
     }
 }

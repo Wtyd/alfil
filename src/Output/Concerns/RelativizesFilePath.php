@@ -32,7 +32,9 @@ trait RelativizesFilePath
             $cwd = str_replace('\\', '/', $cwd);
         }
         $prefix = rtrim($cwd, '/') . '/';
-        if (strpos($path, $prefix) === 0) {
+        // Windows does not tell `c:\` from `C:\`, nor `Src` from `src`.
+        $inside = Platform::isWindows() ? stripos($path, $prefix) === 0 : strpos($path, $prefix) === 0;
+        if ($inside) {
             return substr($path, strlen($prefix));
         }
         return $path;

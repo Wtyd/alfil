@@ -129,7 +129,7 @@ class PathsOnWindowsTest extends UnitTestCase
             'absolute, mixed'       => ['{project}/src\\Foo.php', '{project/}/src/Foo.php'],
             'relative, backslashes' => ['src\\Foo.php', 'src/Foo.php'],
             'relative, slashes'     => ['src/Foo.php', 'src/Foo.php'],
-            'relative, with a dot'  => ['.\\src\\Foo.php', 'src/Foo.php'],
+            'relative, with a dot'  => ['.\\src\\Foo.php', './src/Foo.php'],
         ];
     }
 

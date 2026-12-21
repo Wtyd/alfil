@@ -27,7 +27,7 @@ final class ShellArgument
     public static function quote(string $argument): string
     {
         if (Platform::isWindows()) {
-            return preg_match(self::PLAIN_WINDOWS, $argument) === 1 ? $argument : escapeshellarg($argument);
+            return preg_match(self::PLAIN_WINDOWS, $argument) === 1 ? $argument : self::quoteForCmd($argument);
         }
 
         if (preg_match(self::PLAIN_POSIX, $argument) === 1) {
@@ -39,5 +39,23 @@ final class ShellArgument
         // every byte literally; a single quote itself closes them, goes in
         // escaped, and opens them again.
         return "'" . str_replace("'", "'\\''", $argument) . "'";
+    }
+
+    /**
+     * The argument between double quotes, for cmd.exe. Not escapeshellarg():
+     * on Windows it replaces `%`, `!` and `"` with a space, and the tool gets
+     * the name of another file.
+     *
+     * cmd.exe expands `%NAME%` inside quotes too, so each of those characters
+     * leaves the quotes for a moment and goes in with a caret: `"100"^%".php"`.
+     * It is what Symfony's Process does with its own arguments, and it reads
+     * the same with and without delayed expansion (`cmd /V:ON`).
+     */
+    public static function quoteForCmd(string $argument): string
+    {
+        // A backslash right before the closing quote would escape it.
+        $argument = (string) preg_replace('/(\\\\+)$/', '$1$1', $argument);
+
+        return '"' . str_replace(['"', '^', '%', '!'], ['""', '"^^"', '"^%"', '"^!"'], $argument) . '"';
     }
 }

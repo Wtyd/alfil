@@ -22,7 +22,7 @@ resuelve de otra forma (shell, rutas, procesos, permisos), tiene aquí al menos 
 | Componente | Factor | Clases | Esperado |
 |---|---|---|---|
 | `ShellArgument::quote` + `cmd.exe`, con `Process` y con `exec()` | carácter del nombre | llano · `\` · espacio · `&` · `(` `)` · `^` · `'` · `;` · `,` · no ASCII | I1: llega idéntico |
-| | | `%` · `!` | **clase patógena**: `escapeshellarg` los cambia por un espacio |
+| | | `%` · `%NOMBRE%` · `!` | **clase patógena** (era un bug): `escapeshellarg` los cambiaba por un espacio |
 | `Platform::stderrRedirect` | comando que escribe en stderr | con · sin redirección | con `2>NUL` no sale nada |
 | `ConfigurationChecker::executableExists` | cómo se nombra | en PATH sin extensión (`php`) · con extensión (`php.exe`) · en otra caja (`PHP`) · inexistente · línea de comando (`php -v`) · fichero por su ruta, solo o con argumentos | T · T · T · F · T · T |
 | redirección POSIX escrita a mano | `2>/dev/null` | — | `cmd.exe` rechaza el comando entero (por eso existe `stderrRedirect`) |
@@ -86,10 +86,15 @@ ejecutable) lo cubre `HookStatusInspectorTest`, que corre en los dos sistemas.
 ## Clases patógenas
 
 - **`%` y `!` en un nombre de fichero.** `escapeshellarg()` de PHP los sustituye por un espacio en
-  Windows: el tool recibe otro nombre. El test afirma que el nombre llega intacto; si falla, es un
-  defecto de Alfil, no del test.
-- **Letra de unidad en otra caja** (`d:\proyecto` frente a `D:\proyecto`): la misma ruta para
-  Windows, dos cadenas distintas para una comparación de prefijos.
-- **Salida en vivo.** En el log de CI de Windows, `alfil job` no mostraba la salida del job KO.
+  Windows y el tool recibía otro nombre (`100%.php` → `100 .php`). Lo destapó la primera ejecución
+  de estos tests. `ShellArgument::quoteForCmd()` saca esos caracteres de las comillas con un `^`,
+  como hace Symfony con sus argumentos; `GitStager` pasa a usarlo también.
+- **Letra de unidad en otra caja** (`c:\proyecto` frente a `C:\proyecto`): la misma ruta para
+  Windows, dos cadenas distintas para una comparación de prefijos. Los informes dejaban la ruta
+  absoluta; ahora la comparación no distingue cajas en Windows. `ExecutionContext` ya lo resolvía
+  bien (pasa por `realpath`).
+- **Salida en vivo.** En el log de CI de Windows, `alfil job` no mostraba la salida del job KO. El
+  executor sí la entrega al handler (el test pasa): la causa está más arriba y sigue sin
+  investigar.
 - **Nietos de un job.** Sin `posix_kill` no hay árbol de procesos propio: todo descansa en el
-  `taskkill /T` de Symfony.
+  `taskkill /T` de Symfony. Funciona: el nieto muere con el job.

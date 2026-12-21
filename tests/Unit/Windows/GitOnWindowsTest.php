@@ -112,6 +112,8 @@ class GitOnWindowsTest extends UnitTestCase
             'ampersand'   => ['src/a&b.php'],
             'parentheses' => ['src/copy (1).php'],
             'caret'       => ['src/a^b.php'],
+            'percent'     => ['src/100%.php'],
+            'exclamation' => ['src/hey!.php'],
         ];
     }
 
