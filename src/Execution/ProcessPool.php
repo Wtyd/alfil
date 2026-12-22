@@ -281,6 +281,45 @@ class ProcessPool
     }
 
     /**
+     * The queued jobs that can never start, as skipped. Called when nothing
+     * runs and nothing was admitted: nothing can change the admission any more,
+     * so the queue would otherwise be polled for ever (BUG-48). First the jobs
+     * that wait for a job neither queued nor running; when there are none, the
+     * rest, which do not fit the budget. Each call removes at least one job,
+     * so the loop that calls it ends.
+     *
+     * @return JobResult[]
+     */
+    public function drainStuck(): array
+    {
+        $inRun = array_merge(
+            array_map(static fn (JobAbstract $job): string => $job->getName(), $this->queue),
+            array_keys($this->running)
+        );
+        $reasons = [];
+        foreach ($this->queue as $index => $job) {
+            $missing = array_diff($this->needsByJob[$job->getName()] ?? [], $this->completedJobs, $inRun);
+            if ($missing !== []) {
+                $reasons[$index] = 'needs ' . implode(', ', $missing) . ' did not run';
+            }
+        }
+        if ($reasons === []) {
+            $reasons = array_fill_keys(array_keys($this->queue), 'does not fit the cores or memory budget of the run');
+        }
+
+        $drained = [];
+        foreach ($reasons as $index => $reason) {
+            $job = $this->queue[$index];
+            $drained[] = JobResult::skipped($job->getName(), $job->getType(), $reason, []);
+            $this->skippedJobs[] = $job->getName();
+            unset($this->queue[$index]);
+        }
+        $this->queue = array_values($this->queue);
+
+        return $drained;
+    }
+
+    /**
      * FEAT-3: jobs in the queue still waiting for one or more `needs` to
      * complete. Used by the executor to surface `onJobWaiting` events in the
      * dashboard. The result includes the still-pending blockers (failed and

@@ -899,6 +899,16 @@ class FlowExecutor
                 foreach ($started as $entry) {
                     $this->outputHandler->onJobStart($entry['job']->getDisplayName());
                 }
+
+                // Nothing running and nothing admitted: no job will ever end to
+                // change that, so the queue is stuck. Skip what cannot start
+                // instead of polling for ever (BUG-48).
+                if ($started === [] && !$pool->hasRunning() && $pool->getQueuedJobs() !== []) {
+                    foreach ($pool->drainStuck() as $drained) {
+                        $this->outputHandler->onJobSkipped($drained->getJobName(), (string) $drained->getSkipReason());
+                        $results[] = $drained;
+                    }
+                }
             }
 
             // Before pollCompleted: on Ctrl-C the terminal signals the jobs too,
@@ -1030,7 +1040,7 @@ class FlowExecutor
         }
         $stamped = [];
         foreach ($results as $result) {
-            $needs = $graph->getNeedsOf($result->getJobName());
+            $needs = $graph->getDeclaredNeedsOf($result->getJobName());
             $stamped[] = $needs === [] ? $result : $result->withNeeds($needs);
         }
         return $stamped;

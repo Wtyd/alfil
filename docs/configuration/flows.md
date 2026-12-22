@@ -321,6 +321,16 @@ Evaluation order: **`only-files`/`exclude-files` first, `needs` second**. If a j
 
 When there is no JS in the change set, both skip by `only-files` — coherent with the dev's intent.
 
+### Composition with `--only-jobs` / `--exclude-jobs`
+
+When `--only-jobs` or `--exclude-jobs` leaves a job's need out of the run, the job runs as if that need had been met. You asked for that job by name, so Alfil does not skip it. It warns you that the dependency did not run, and the warning appears on stderr, in the JSON `warnings` block and in `--dry-run` too:
+
+```text
+Job 'eslint' runs without 'yarn-install': excluded by --only-jobs.
+```
+
+Only the needs that were left out count as met. A need that is still in the run keeps its rules: if it fails, the job is skipped with `'needs X failed'`. The JSON report still shows the job's declared `needs`. The same applies to `flow`, `flows` and the sequential and parallel paths alike.
+
 ### Composition with `on`
 
 The execution mode chosen by `on` does not affect `needs`. Dependencies are structural — they hold in `full`, `fast`, `fast-branch`, and `fast-dirty` alike.

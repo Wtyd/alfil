@@ -31,6 +31,9 @@ class FlowDependencyGraph
     /** @var array<string, string[]> jobName → list of direct dependents (reverse edges) */
     private array $dependentsByJob;
 
+    /** @var array<string, string[]>|null what each job declared, when the run counts part of it as met */
+    private ?array $declaredNeedsByJob = null;
+
     /**
      * @param string[] $orderedNames
      * @param array<string, string[]> $needsByJob
@@ -247,10 +250,42 @@ class FlowDependencyGraph
         return $this->orderedNames;
     }
 
-    /** @return string[] */
+    /** @return string[] What the job waits for before it runs. */
     public function getNeedsOf(string $jobName): array
     {
         return $this->needsByJob[$jobName] ?? [];
+    }
+
+    /**
+     * What the job declared in `needs`, including what the run counts as met.
+     *
+     * @return string[]
+     */
+    public function getDeclaredNeedsOf(string $jobName): array
+    {
+        return ($this->declaredNeedsByJob ?? $this->needsByJob)[$jobName] ?? [];
+    }
+
+    /**
+     * The graph of a run that leaves these jobs out and counts them as met:
+     * nobody waits for them (BUG-48, `--only-jobs` / `--exclude-jobs`). What
+     * each job declared is still given by getDeclaredNeedsOf().
+     *
+     * @param string[] $names
+     */
+    public function satisfying(array $names): self
+    {
+        if ($names === []) {
+            return $this;
+        }
+        $needsByJob = [];
+        foreach ($this->needsByJob as $job => $needs) {
+            $needsByJob[$job] = array_values(array_diff($needs, $names));
+        }
+        $graph = new self($this->orderedNames, $needsByJob, self::buildReverseEdges($this->orderedNames, $needsByJob));
+        $graph->declaredNeedsByJob = $this->declaredNeedsByJob ?? $this->needsByJob;
+
+        return $graph;
     }
 
     /**

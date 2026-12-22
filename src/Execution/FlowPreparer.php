@@ -67,13 +67,13 @@ class FlowPreparer
         // parallel path also benefits — the FIFO queue stays consistent with
         // the declared dependency order.
         $orderedRefs = $this->orderJobRefsTopologically($flow);
+        $leftOut = []; // BUG-48: job name => the option that left it out of the run
 
         foreach ($orderedRefs as $jobRef) {
             $jobName = $jobRef->getTarget();
-            if (!empty($onlyJobs) && !in_array($jobName, $onlyJobs, true)) {
-                continue;
-            }
-            if (in_array($jobName, $excludeJobs, true)) {
+            $leftOutBy = $this->optionThatLeavesOut($jobName, $onlyJobs, $excludeJobs);
+            if ($leftOutBy !== null) {
+                $leftOut[$jobName] = $leftOutBy;
                 continue;
             }
             $jobConfig = $config->getJob($jobName);
@@ -133,8 +133,50 @@ class FlowPreparer
             $context !== null ? $context->getInputFilesResolution() : null,
             null,
             null,
-            $flow->getDependencyGraph()
+            $this->graphWithoutLeftOut($flow, $jobs, $leftOut, $config)
         );
+    }
+
+    /**
+     * The option of the invocation that leaves the job out of the run, if any.
+     *
+     * @param string[] $onlyJobs
+     * @param string[] $excludeJobs
+     */
+    private function optionThatLeavesOut(string $jobName, array $onlyJobs, array $excludeJobs): ?string
+    {
+        if (!empty($onlyJobs) && !in_array($jobName, $onlyJobs, true)) {
+            return '--only-jobs';
+        }
+
+        return in_array($jobName, $excludeJobs, true) ? '--exclude-jobs' : null;
+    }
+
+    /**
+     * A job whose `needs` the invocation left out of the run (`--only-jobs`,
+     * `--exclude-jobs`) runs without it, as asked, and the run says so once per
+     * need. Nobody waits for a job that is not in the run: in the parallel
+     * path that wait never ended (BUG-48).
+     *
+     * @param JobAbstract[] $jobs
+     * @param array<string, string> $leftOut job name => the option that left it out
+     * @return \Wtyd\Alfil\Configuration\FlowDependencyGraph|null
+     */
+    private function graphWithoutLeftOut(FlowConfiguration $flow, array $jobs, array $leftOut, ConfigurationResult $config)
+    {
+        $graph = $flow->getDependencyGraph();
+        if ($graph === null || $leftOut === []) {
+            return $graph;
+        }
+        foreach ($jobs as $job) {
+            foreach ($graph->getNeedsOf($job->getName()) as $need) {
+                if (isset($leftOut[$need])) {
+                    $config->getValidation()->addWarning("Job '{$job->getName()}' runs without '$need': excluded by {$leftOut[$need]}.");
+                }
+            }
+        }
+
+        return $graph->satisfying(array_keys($leftOut));
     }
 
     /**

@@ -565,6 +565,54 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
         $this->assertFalse($byName['tests']['skipped'], 'tests runs — prep passed');
     }
 
+    // ─── BUG-48 · a `needs` left out by --only-jobs / --exclude-jobs ──
+
+    public function needsLeftOutProvider(): array
+    {
+        return [
+            '--only-jobs without the dependency' => ['--only-jobs=b', "Job 'b' runs without 'a': excluded by --only-jobs."],
+            '--exclude-jobs with the dependency' => ['--exclude-jobs=a', "Job 'b' runs without 'a': excluded by --exclude-jobs."],
+        ];
+    }
+
+    /**
+     * The reported case: `--stats` sends the run down the parallel path, which
+     * waited for ever for the job the filter took out (100 % CPU, no output).
+     * The `timeout` turns that hang into exit 124 instead of a stuck suite.
+     *
+     * @test
+     * @dataProvider needsLeftOutProvider
+     */
+    public function phar_runs_a_job_whose_needs_a_filter_left_out(string $filter, string $warning): void
+    {
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['a', ['job' => 'b', 'needs' => ['a']]]]])
+            ->setV3Jobs([
+                'a' => ['type' => 'custom', 'script' => 'true'],
+                'b' => ['type' => 'custom', 'script' => 'true'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $base = sprintf('%s flow qa %s --format=json --config=%s', $this->alfil, $filter, $this->configPath);
+        exec("timeout 30 $base --stats 2>/dev/null", $lines, $exitCode);
+        exec("timeout 30 $base --dry-run 2>/dev/null", $dryLines, $dryExitCode);
+
+        $this->assertNotSame(124, $exitCode, 'The run must end, not wait for the job the filter left out');
+        $this->assertSame(0, $exitCode);
+        $decoded = json_decode(implode("\n", $lines), true);
+        $this->assertIsArray($decoded);
+        $byName = $this->indexJobs($decoded['jobs']);
+        $this->assertSame(['b'], array_keys($byName));
+        $this->assertTrue($byName['b']['success']);
+        $this->assertSame(['a'], $byName['b']['needs'], 'The report keeps the declared needs');
+        $this->assertContains($warning, $decoded['warnings']);
+
+        $this->assertSame(0, $dryExitCode);
+        $dryRun = json_decode(implode("\n", $dryLines), true);
+        $this->assertIsArray($dryRun);
+        $this->assertContains($warning, $dryRun['warnings'], '--dry-run tells it before running');
+    }
+
     /**
      * @param array<int, array<string, mixed>> $jobs
      * @return array<string, array<string, mixed>>

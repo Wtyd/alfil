@@ -181,6 +181,88 @@ class ProcessPoolNeedsTest extends UnitTestCase
     }
 
     /**
+     * BUG-48 · what drainStuck takes out of a queue nothing can admit any more.
+     * A need is "in the run" when it is completed, queued or running; only the
+     * jobs with a need outside the run are drained, so a job that can still
+     * run behind them (FIFO head-blocking) keeps its place. With none of
+     * those, the whole queue goes: nothing it waits for can change.
+     *
+     * Columns: needsByJob, queued jobs, completed jobs, expected drained (job => reason), expected left.
+     */
+    public function drainStuckProvider(): array
+    {
+        $budget = 'does not fit the cores or memory budget of the run';
+
+        return [
+            'empty queue'                         => [[], [], [], [], []],
+            'need outside the run'                => [['b' => ['a']], ['b'], [], ['b' => 'needs a did not run'], []],
+            'two needs outside the run'           => [
+                ['b' => ['a', 'x']], ['b'], [], ['b' => 'needs a, x did not run'], [],
+            ],
+            'one need completed, one outside'     => [
+                ['b' => ['a', 'x']], ['b'], ['a'], ['b' => 'needs x did not run'], [],
+            ],
+            'need queued stays, need out drained' => [
+                ['b' => ['a'], 'c' => ['b']], ['b', 'c'], [], ['b' => 'needs a did not run'], ['c'],
+            ],
+            'runnable job behind a stuck head'    => [
+                ['b' => ['a']], ['b', 'd'], [], ['b' => 'needs a did not run'], ['d'],
+            ],
+            'no need outside the run: all drained' => [
+                ['c' => ['b']], ['b', 'c'], [], ['b' => $budget, 'c' => $budget], [],
+            ],
+            'need completed: budget reason'       => [['b' => ['a']], ['b'], ['a'], ['b' => $budget], []],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider drainStuckProvider
+     * @param array<string, string[]> $needsByJob
+     * @param string[] $queued
+     * @param string[] $completed
+     * @param array<string, string> $expectedDrained
+     * @param string[] $expectedLeft
+     */
+    public function drainStuck_drains_the_jobs_that_can_never_be_admitted(
+        array $needsByJob,
+        array $queued,
+        array $completed,
+        array $expectedDrained,
+        array $expectedLeft
+    ): void {
+        $pool = $this->poolWith($needsByJob, array_map([$this, 'buildJob'], $queued));
+        foreach ($completed as $name) {
+            $pool->notifyResult($name, true, false);
+        }
+
+        $drained = [];
+        foreach ($pool->drainStuck() as $result) {
+            $this->assertTrue($result->isSkipped());
+            $drained[$result->getJobName()] = $result->getSkipReason();
+        }
+
+        $this->assertSame($expectedDrained, $drained);
+        $this->assertSame($expectedLeft, array_map(
+            static fn (JobAbstract $job): string => $job->getName(),
+            $pool->getQueuedJobs()
+        ));
+    }
+
+    /** @test */
+    public function a_job_drained_as_stuck_counts_as_skipped_for_the_jobs_that_need_it(): void
+    {
+        $pool = $this->poolWith(['b' => ['a'], 'c' => ['b']], [$this->buildJob('b'), $this->buildJob('c')]);
+
+        $pool->drainStuck();
+        $drained = $pool->drainBlockedByFailedDeps();
+
+        $this->assertCount(1, $drained);
+        $this->assertSame('c', $drained[0]->getJobName());
+        $this->assertSame('needs b was skipped', $drained[0]->getSkipReason());
+    }
+
+    /**
      * @param array<string, string[]> $needsByJob
      * @param JobAbstract[] $jobs
      */
