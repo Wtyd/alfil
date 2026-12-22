@@ -63,26 +63,26 @@ class CacheClearCommandTest extends SystemTestCase
     public function it_does_not_clear_other_jobs_when_specific_job_given()
     {
         $this->createCacheFile('.phpcs.cache');
-        $this->createCacheFile('.phpmd.result.cache');
+        $this->createCacheFile('.phpmd.result-cache.php');
 
         $this->artisan("cache:clear phpcs_src --config=$this->configPath")
             ->assertExitCode(0);
 
         $this->assertFileDoesNotExist('.phpcs.cache');
-        $this->assertFileExists('.phpmd.result.cache');
+        $this->assertFileExists('.phpmd.result-cache.php');
     }
 
     /** @test */
     public function it_clears_caches_for_all_jobs_in_a_flow()
     {
         $this->createCacheFile('.phpcs.cache');
-        $this->createCacheFile('.phpmd.result.cache');
+        $this->createCacheFile('.phpmd.result-cache.php');
 
         $this->artisan("cache:clear qa --config=$this->configPath")
             ->assertExitCode(0);
 
         $this->assertFileDoesNotExist('.phpcs.cache');
-        $this->assertFileDoesNotExist('.phpmd.result.cache');
+        $this->assertFileDoesNotExist('.phpmd.result-cache.php');
     }
 
     /** @test */
@@ -107,13 +107,13 @@ class CacheClearCommandTest extends SystemTestCase
     public function it_clears_all_jobs_when_no_arguments_given()
     {
         $this->createCacheFile('.phpcs.cache');
-        $this->createCacheFile('.phpmd.result.cache');
+        $this->createCacheFile('.phpmd.result-cache.php');
 
         $this->artisan("cache:clear --config=$this->configPath")
             ->assertExitCode(0);
 
         $this->assertFileDoesNotExist('.phpcs.cache');
-        $this->assertFileDoesNotExist('.phpmd.result.cache');
+        $this->assertFileDoesNotExist('.phpmd.result-cache.php');
     }
 
     /** @test The message goes to stderr (BUG-5), which the harness does not capture; the exit code is the contract. */

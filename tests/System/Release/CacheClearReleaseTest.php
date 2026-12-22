@@ -281,8 +281,9 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
     /**
      * @test
-     * Default fixed: PHPMD ≥ 2.13 escribe en .phpmd.result.cache. Antes el
-     * default era .phpmd.cache, así que cache:clear nunca tocaba la real.
+     * PHPMD 2.14+ y 3 escriben .phpmd.result-cache.php con --cache y sin
+     * --cache-file. Hasta 4.1 el default era .phpmd.result.cache (antes aún
+     * .phpmd.cache), así que cache:clear nunca tocaba la caché real.
      */
     public function release_phpmd_default_is_phpmd_result_cache()
     {
@@ -296,15 +297,15 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
         // Defaults relativos: viven en el cwd que ejecuta cache:clear.
         // Mismo patrón que el test base it_clears_specific_job_cache.
-        file_put_contents('.phpmd.result.cache', 'fake-real');
-        file_put_contents('.phpmd.cache', 'fake-old-default');
+        file_put_contents('.phpmd.result-cache.php', 'fake-real');
+        file_put_contents('.phpmd.result.cache', 'fake-old-default');
 
         passthru("$this->alfil cache:clear phpmd_src --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
-        $this->assertFileDoesNotExist('.phpmd.result.cache');
-        $this->assertFileExists('.phpmd.cache');
-        @unlink('.phpmd.cache');
+        $this->assertFileDoesNotExist('.phpmd.result-cache.php');
+        $this->assertFileExists('.phpmd.result.cache');
+        @unlink('.phpmd.result.cache');
     }
 
     /**

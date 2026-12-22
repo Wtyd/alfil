@@ -32,10 +32,11 @@ class PhpmdJobTest extends UnitTestCase
     /** @test */
     public function cache_paths_default_to_phpmd_result_cache_when_cache_file_is_absent()
     {
-        // PHPMD >= 2.13 default cache file is '.phpmd.result.cache'.
+        // PHPMD 2.14+ and 3 write '.phpmd.result-cache.php' under --cache without --cache-file
+        // (CommandLineOptions::cacheFile()).
         $job = new PhpmdJob(new JobConfiguration('phpmd_src', 'phpmd', ['paths' => ['src']]));
 
-        $this->assertSame(['.phpmd.result.cache'], $job->getCachePaths());
+        $this->assertSame(['.phpmd.result-cache.php'], $job->getCachePaths());
     }
 
     /** @test */

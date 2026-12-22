@@ -42,7 +42,7 @@ class PhpmdJob extends JobAbstract
     /** @return string[] */
     public function getCachePaths(): array
     {
-        return [$this->args['cache-file'] ?? '.phpmd.result.cache'];
+        return [$this->args['cache-file'] ?? '.phpmd.result-cache.php'];
     }
 
     /**
