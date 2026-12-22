@@ -36,8 +36,9 @@ class PhpcbfJobTest extends UnitTestCase
     }
 
     /**
-     * phpcbf exit codes: 0 = nothing to fix, 1 = fixes applied, 2 = failure.
-     * Only the exact boundary value 1 means a fix.
+     * PHPCS 3 phpcbf exit codes: 0 = nothing to fix, 1 = fixes applied, 2 = failure.
+     * Without its output only the exact boundary value 1 means a fix; with it, the
+     * report decides in both versions (FlowExecutorPhpcbfVerdictTest, BUG-50).
      *
      * @test
      * @dataProvider fixAppliedExitCodes

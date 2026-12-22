@@ -1287,9 +1287,12 @@ class FlowExecutor
         // What a killed job left behind is not its verdict: neither its exit
         // code nor its half-written output can turn it into anything but KO.
         $killed = $killedReason !== null;
-        $fixApplied = !$killed && $job->isFixApplied($exitCode);
+        $fixApplied = !$killed && $job->isFixApplied($exitCode, $output);
         $emptyInputTolerated = !$killed && $job->isEmptyInputTolerated($exitCode, $output);
-        $success = !$killed && ($exitCode === 0 || $fixApplied || $emptyInputTolerated || $job->isIgnoreErrorsOnExit());
+        // A fix applied is not a success by itself: phpcbf may fix part of a file
+        // and fail on the rest. Every fixer that reports one exits 0, but phpcbf,
+        // whose isSuccessfulExit() reads its report.
+        $success = !$killed && ($job->isSuccessfulExit($exitCode, $output) || $emptyInputTolerated || $job->isIgnoreErrorsOnExit());
 
         // Re-stage fixed files so the commit includes the auto-fixes (e.g. phpcbf).
         // Only the files this run rewrote: re-staging the whole index would also

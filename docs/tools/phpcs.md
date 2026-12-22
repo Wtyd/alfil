@@ -54,7 +54,7 @@ With inheritance for phpcbf:
 
 ## Phpcbf auto-staging
 
-When `phpcbf` fixes files during a `pre-commit` hook run (exit code 1 = fixes applied), Alfil automatically re-stages the fixed files. This ensures the commit includes the corrected code, not the pre-fix version. Deleted files are excluded from re-staging. No configuration needed.
+When `phpcbf` fixes files during a `pre-commit` hook run, Alfil automatically re-stages the fixed files. Whether it fixed something is read from its report (`A TOTAL OF 4 ERRORS WERE FIXED`), not from its exit code, which means something else in PHPCS 3 and in PHPCS 4. The job is KO only when phpcbf could not fix a file (`FAILED TO FIX`) or did not run; what is left that it cannot fix is for `phpcs` to report, in both versions. This ensures the commit includes the corrected code, not the pre-fix version. Deleted files are excluded from re-staging. No configuration needed.
 
 ## Threading
 

@@ -48,7 +48,7 @@ class CustomJob extends JobAbstract
      * mask the failure. Opt-in only; a plain custom job (linter/checker) is
      * unaffected because the flag defaults to false.
      */
-    public function isFixApplied(int $exitCode): bool
+    public function isFixApplied(int $exitCode, string $output = ''): bool
     {
         return $this->reStage && $exitCode === 0;
     }

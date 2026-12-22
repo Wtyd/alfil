@@ -555,10 +555,26 @@ abstract class JobAbstract
         return false;
     }
 
-    /** @SuppressWarnings(PHPMD.UnusedFormalParameter) */
-    public function isFixApplied(int $exitCode): bool
+    /**
+     * Whether the run rewrote files, from its exit code or what it printed.
+     *
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     */
+    public function isFixApplied(int $exitCode, string $output = ''): bool
     {
         return false;
+    }
+
+    /**
+     * Whether the exit code, read together with the output, says the tool
+     * succeeded. Only a tool whose exit code means different things in
+     * different versions needs the output (phpcbf).
+     *
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
+     */
+    public function isSuccessfulExit(int $exitCode, string $output): bool
+    {
+        return $exitCode === 0;
     }
 
     /**

@@ -92,4 +92,51 @@ PHP;
             trim((string) shell_exec('git diff --name-only'))
         );
     }
+
+    /** @return array<string, array{0: int}> */
+    public function phpcs4ExitCodes(): array
+    {
+        return [
+            'PHPCS 4, everything fixed'         => [0],
+            'PHPCS 4, non-fixable errors left'  => [2],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider phpcs4ExitCodes
+     * BUG-50 — PHPCS 4 changed phpcbf's exit code into a bitmask of what is
+     * left (0 nothing, 2 non-fixable). Up to 4.1 only exit 1 counted as a fix:
+     * the fixed file stayed out of the commit, and with non-fixable errors left
+     * the job was KO besides. A phpcbf that prints what phpcbf 4.0.4 prints
+     * stands in for it.
+     */
+    public function phpcbf_of_phpcs_4_restages_what_it_fixed(int $exitCode): void
+    {
+        file_put_contents('Fixable.php', "<?php\n// before\n");
+        shell_exec('git add Fixable.php');
+        file_put_contents('fake-phpcbf', "#!/bin/sh\n"
+            . "printf '<?php\\n// after\\n' > Fixable.php\n"
+            . "printf '\\nPHPCBF RESULT SUMMARY\\n------\\nFILE  FIXED  REMAINING\\n------\\n"
+            . "Fixable.php  1      0\\n------\\nA TOTAL OF 1 ERROR WERE FIXED IN 1 FILE\\n------\\n'\n"
+            . "exit $exitCode\n");
+        chmod('fake-phpcbf', 0755);
+        file_put_contents('githooks.php', "<?php\nreturn " . var_export([
+            'flows' => ['fix' => ['jobs' => ['phpcbf_src']]],
+            'jobs'  => [
+                'phpcbf_src' => [
+                    'type' => 'phpcbf', 'executable-path' => './fake-phpcbf', 'standard' => 'PSR12', 'paths' => ['Fixable.php'],
+                ],
+            ],
+        ], true) . ";\n");
+
+        exec("$this->binary flow fix --format=json --config=githooks.php 2>/dev/null", $output, $code);
+        $decoded = json_decode(implode("\n", $output), true);
+
+        $this->assertIsArray($decoded, implode("\n", $output));
+        $this->assertTrue($decoded['jobs'][0]['success'], 'Fixed, with at most non-fixable errors left: OK as with PHPCS 3');
+        $this->assertTrue($decoded['jobs'][0]['fixApplied']);
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('// after', (string) shell_exec('git show :Fixable.php'), 'The fix reached the index');
+    }
 }

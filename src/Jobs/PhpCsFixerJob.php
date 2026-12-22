@@ -63,7 +63,7 @@ class PhpCsFixerJob extends JobAbstract
      * have applied fixes. Re-staging is safe (idempotent).
      * In dry-run mode, no files are changed.
      */
-    public function isFixApplied(int $exitCode): bool
+    public function isFixApplied(int $exitCode, string $output = ''): bool
     {
         if (!empty($this->args['dry-run'])) {
             return false;

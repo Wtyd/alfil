@@ -68,7 +68,7 @@ class PintJob extends JobAbstract
      * fixes (it also exits 0 when there was nothing to fix) — re-staging is
      * safe (idempotent). In `--test` mode no files are changed.
      */
-    public function isFixApplied(int $exitCode): bool
+    public function isFixApplied(int $exitCode, string $output = ''): bool
     {
         if (!empty($this->args['test'])) {
             return false;

@@ -1,0 +1,4 @@
+ERROR: The file "fixable.php nonfix.php" does not exist.
+
+Run "phpcbf --help" for usage information
+
