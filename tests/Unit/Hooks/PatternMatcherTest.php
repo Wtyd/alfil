@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Hooks;
 
 use Tests\Utils\TestCase\UnitTestCase;
+use Wtyd\Alfil\Hooks\BraceExpander;
 use Wtyd\Alfil\Hooks\PatternMatcher;
 
 /**
@@ -342,13 +343,32 @@ class PatternMatcherTest extends UnitTestCase
             'escaped braces are not expanded'     => ['\{a,b\}.txt', 'a.txt', false],
             'brace inside a class is a character' => ['file[{,].txt', 'file,.txt', true],
             'class next to a real group'          => ['[ab].{php,inc}', 'b.inc', true],
-            'unclosed class at the end'           => ['{a,b}[', 'a[', true],
-            'negated unclosed class at the end'   => ['{a,b}[!', 'b[!', true],
-            'closing bracket first in a class'    => ['{x,[]a]}.txt', 'a.txt', true],
             // Without braces nothing changes
             'no braces, fnmatch'                  => ['src/*.php', 'src/X.php', true],
             'no braces, doublestar'               => ['src/**/*.php', 'src/a/X.php', true],
             'no braces, no match'                 => ['src/*.php', 'src/a/X.php', false],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider braceExpansionProvider
+     * @param string[] $expected
+     * The expansion, not the match: what fnmatch does next with an unclosed
+     * class or a `]` first in one differs between glibc and the fnmatch PHP
+     * ships on Windows.
+     */
+    public function brace_expansion_scans_character_classes(string $pattern, array $expected)
+    {
+        $this->assertSame($expected, (new BraceExpander())->expand($pattern));
+    }
+
+    public function braceExpansionProvider(): array
+    {
+        return [
+            'unclosed class at the end'        => ['{a,b}[', ['a[', 'b[']],
+            'negated unclosed class at the end' => ['{a,b}[!', ['a[!', 'b[!']],
+            'closing bracket first in a class' => ['{x,[]a]}.txt', ['x.txt', '[]a].txt']],
         ];
     }
 
