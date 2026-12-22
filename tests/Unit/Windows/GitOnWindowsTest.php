@@ -8,6 +8,7 @@ use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Utils\FileUtils;
 use Wtyd\Alfil\Utils\GitStager;
+use Wtyd\Alfil\Utils\ShellArgument;
 
 /**
  * Alfil and Git for Windows, in a real repository of the temp directory: what
@@ -100,7 +101,7 @@ class GitOnWindowsTest extends UnitTestCase
         $stager->stageModifiedSince($snapshot);
 
         $this->assertSame('', trim($this->git('diff --name-only')), 'nothing may be left unstaged');
-        $this->assertStringContainsString('as fixed', $this->git('show ' . escapeshellarg(":$name")));
+        $this->assertStringContainsString('as fixed', $this->git('show ' . ShellArgument::quote(":$name")));
     }
 
     /** @return array<string, array{0: string}> */

@@ -83,6 +83,24 @@ ejecutable) lo cubre `HookStatusInspectorTest`, que corre en los dos sistemas.
 | `ProcessTerminator` | avisa de que no hay árbol y aun así el proceso acaba |
 | `chmod` sobre un hook | no cambia los permisos: por eso `status` no los mira |
 
+## F. Comandos — `CliOnWindowsTest`
+
+El `alfil` real en un proceso propio, dentro de un proyecto del directorio temporal. Es la única
+cobertura de `app/Commands` en Windows: la suite de sistema no corre allí.
+
+| Comando | Factor | Clases | Esperado |
+|---|---|---|---|
+| `flow --format=json` | resultado de los jobs | uno pasa, otro falla | exit 1; cada job con su código y su salida (los dos canales) |
+| `job --config=` | cómo se escribe la ruta | relativa · `.\` · absoluta `\` · absoluta `/` | la misma config |
+| `job --files=` | cómo se escribe el fichero | relativo `\` · relativo `/` · absoluto `\` · dos ficheros | el job recibe cada uno como un argumento, con `/` |
+| | carácter del nombre | espacio · `%` · `!` · `&` | llega idéntico (I1) |
+| salida de texto | comando × CI | `job` · `flow` secuencial · `flow` paralelo, dentro y fuera de CI | se ve lo que imprimió el job KO (**patógena**) |
+| `--output=` | ruta con `\` | — | el payload queda en ese fichero |
+| `conf:check --format=json` | jobs cuyo ejecutable solo resuelve el PATH | — | válido, sin `executable not found` |
+| `system:info --format=json` | — | — | `cpus` = `NUMBER_OF_PROCESSORS`; memoria `null` |
+| `hook` + `status --format=json` | — | repo recién creado | hook instalado, `synced`, `executable: true`, `core.hooksPath` = `.alfil/hooks` |
+| `job --format=agent-hook --hook-input` | fichero del evento | bajo `paths` con `\` · con `/` · con espacio · fuera de `paths` · no existe | bloquea y el job recibe ese fichero · · · silencio · silencio |
+
 ## Clases patógenas
 
 - **`%` y `!` en un nombre de fichero.** `escapeshellarg()` de PHP los sustituye por un espacio en
