@@ -60,6 +60,13 @@ Puntos a respetar:
   `assertSamePath()`, `slashed()` y `lf()` de `Tests\Support\PortablePathsTrait` (ya en
   `UnitTestCase`). Si la fila falla, sube `junit.xml` como artefacto `junit-windows`: el log de
   Windows no muestra la salida de phpunit.
+- **Tests solo-Windows**: `tests/Unit/Windows/*OnWindowsTest.php` llevan `@requires OS WIN` y se
+  saltan en Linux y macOS. Toda rama `Platform::isWindows()` de `src/` y toda llamada que el
+  sistema resuelve de otra forma (shell, rutas, procesos, permisos) tiene ahí una fila; la tabla
+  está en `tests/Unit/Windows/factors-windows.md`. `CliOnWindowsTest` lanza el `alfil` real como
+  subproceso: es la única cobertura de `app/Commands` en Windows. Se escriben a ciegas (no hay
+  Windows en local): antes de subir, pasarlos en Linux cambiando un momento el `@requires` para
+  cazar errores del propio test.
 
 ### Tareas comunes
 

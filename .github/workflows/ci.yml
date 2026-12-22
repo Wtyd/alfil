@@ -9,8 +9,10 @@ name: CI
 #     analysis tools do not depend on the runtime, so no gain from running
 #     them on every PHP version.
 #
-#   - PHP 8.5 on Windows runs the unit suite (`job phpunit-windows`). The
-#     system tests stay on Linux: their jobs are POSIX shell scripts.
+#   - PHP 8.5 on Windows runs the unit suite (`job phpunit-windows`), which
+#     holds the tests that only run there (tests/Unit/Windows, `@requires OS
+#     WIN`): the commands included, each in a process of its own. The system
+#     tests stay on Linux: their jobs are POSIX shell scripts.
 #
 # The matrix is driven by a single `cmd` field so the workflow steps stay
 # identical across all rows.
@@ -28,20 +30,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # TEMPORARY (gh-test-windows-only): the Linux rows are off while the
-          # Windows-only tests are written. RESTORE THEM BEFORE ANYTHING ELSE MERGES.
-          # - os: ubuntu-latest
-          #   php: '7.4'
-          #   label: 'QA + Tests (PHP 7.4)'
-          #   cmd: 'flow qa'
-          # - os: ubuntu-latest
-          #   php: '8.1'
-          #   label: 'Tests (PHP 8.1)'
-          #   cmd: 'flow ci-tests'
-          # - os: ubuntu-latest
-          #   php: '8.5'
-          #   label: 'Tests (PHP 8.5)'
-          #   cmd: 'flow ci-tests'
+          - os: ubuntu-latest
+            php: '7.4'
+            label: 'QA + Tests (PHP 7.4)'
+            cmd: 'flow qa'
+          - os: ubuntu-latest
+            php: '8.1'
+            label: 'Tests (PHP 8.1)'
+            cmd: 'flow ci-tests'
+          - os: ubuntu-latest
+            php: '8.5'
+            label: 'Tests (PHP 8.5)'
+            cmd: 'flow ci-tests'
           - os: windows-latest
             php: '8.5'
             label: 'Tests (Windows PHP 8.5)'
