@@ -190,6 +190,61 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
         );
     }
 
+    /**
+     * BUG-51 — the `{a,b}` alternation glob-syntax.md documents. Up to 4.1 the
+     * matcher handed the braces to fnmatch, which has none: an `only-files`
+     * with braces never admitted the job, and an `exclude-files` with braces
+     * never excluded anything.
+     *
+     * @test
+     */
+    public function phar_expands_braces_in_only_files_and_exclude_files(): void
+    {
+        $tests = self::TESTS_PATH;
+        $srcFoo = "$tests/src/foo";
+        @mkdir($srcFoo, 0777, true);
+        file_put_contents("$srcFoo/App.vue", "<template/>\n");
+        file_put_contents("$srcFoo/composer.lock", "{}\n");
+
+        $this->configurationFileBuilder
+            ->setV3Flows([
+                'qa' => [
+                    'jobs' => [
+                        ['job' => 'front', 'only-files' => ['**/*.{js,ts,vue,json}']],
+                        ['job' => 'deps', 'exclude-files' => ['**/*.{vue,lock}']],
+                    ],
+                ],
+            ])
+            ->setV3Jobs([
+                'front' => ['type' => 'custom', 'script' => 'true', 'paths' => [$srcFoo], 'accelerable' => true],
+                'deps'  => ['type' => 'custom', 'script' => 'true', 'paths' => [$srcFoo], 'accelerable' => true],
+            ]);
+
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $cmd = sprintf(
+            '%s flow qa --files=%s/App.vue,%s/composer.lock --format=json --config=%s 2>/dev/null',
+            $this->alfil,
+            $srcFoo,
+            $srcFoo,
+            $this->configPath
+        );
+
+        passthru($cmd, $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $decoded = json_decode($this->getActualOutput(), true);
+        $this->assertIsArray($decoded);
+
+        $byName = $this->indexJobs($decoded['jobs']);
+        $this->assertFalse($byName['front']['skipped'], 'App.vue matches **/*.{js,ts,vue,json}');
+        $this->assertTrue($byName['deps']['skipped'], 'App.vue and composer.lock both match **/*.{vue,lock}');
+        $this->assertSame(
+            'every file in the change set is filtered by its exclude-files rule',
+            $byName['deps']['skipReason']
+        );
+    }
+
     // ─── FEAT-2 · branch-driven execution mode ───────────────────────
 
     /** @test */

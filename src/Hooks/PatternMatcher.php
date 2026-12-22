@@ -11,9 +11,17 @@ namespace Wtyd\Alfil\Hooks;
  * - Single star (*): matches anything except /
  * - Double star (**): matches zero or more directories
  * - Question mark (?): matches one character except /
+ * - Braces ({a,b}): alternation, expanded by BraceExpander before matching
  */
 class PatternMatcher
 {
+    private BraceExpander $braceExpander;
+
+    public function __construct(?BraceExpander $braceExpander = null)
+    {
+        $this->braceExpander = $braceExpander ?? new BraceExpander();
+    }
+
     /**
      * Check if a branch matches the include/exclude patterns.
      * Empty include patterns = match all. Exclude always prevails.
@@ -29,7 +37,7 @@ class PatternMatcher
 
         $matched = empty($includePatterns);
         foreach ($includePatterns as $pattern) {
-            if ($branch === $pattern || fnmatch($pattern, $branch)) {
+            if ($this->branchMatchesPattern($branch, $pattern)) {
                 $matched = true;
                 break;
             }
@@ -39,7 +47,7 @@ class PatternMatcher
         }
 
         foreach ($excludePatterns as $pattern) {
-            if ($branch === $pattern || fnmatch($pattern, $branch)) {
+            if ($this->branchMatchesPattern($branch, $pattern)) {
                 return false;
             }
         }
@@ -87,11 +95,37 @@ class PatternMatcher
      */
     public function fileMatchesPattern(string $file, string $pattern): bool
     {
+        foreach ($this->braceExpander->expand($pattern) as $expanded) {
+            if ($this->fileMatchesGlob($file, $expanded)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function fileMatchesGlob(string $file, string $pattern): bool
+    {
         if (strpos($pattern, '**') === false) {
             return fnmatch($pattern, $file, FNM_PATHNAME);
         }
 
         return (bool) preg_match($this->globToRegex($pattern), $file);
+    }
+
+    private function branchMatchesPattern(string $branch, string $pattern): bool
+    {
+        if ($branch === $pattern) {
+            return true;
+        }
+
+        foreach ($this->braceExpander->expand($pattern) as $expanded) {
+            if (fnmatch($expanded, $branch)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

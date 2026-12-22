@@ -287,4 +287,100 @@ class PatternMatcherTest extends UnitTestCase
         $this->assertMatchesRegularExpression($regex, 'ab');
         $this->assertMatchesRegularExpression($regex, 'ax/b');
     }
+
+    /**
+     * @test
+     * @dataProvider braceFilePatternProvider
+     * Alternation `{a,b}` is documented in glob-syntax.md; fnmatch has no brace
+     * support, so a pattern with braces never matched anything.
+     */
+    public function fileMatchesPattern_expands_braces(string $pattern, string $file, bool $expected)
+    {
+        $this->assertSame($expected, $this->matcher->fileMatchesPattern($file, $pattern));
+    }
+
+    public function braceFilePatternProvider(): array
+    {
+        return [
+            // Reported cases and the examples of the docs
+            'suffix, fnmatch path'                => ['composer.{json,lock}', 'composer.json', true],
+            'suffix, second alternative'          => ['composer.{json,lock}', 'composer.lock', true],
+            'suffix, no alternative matches'      => ['composer.{json,lock}', 'composer.phar', false],
+            'with doublestar, deep file'          => ['**/*.{js,ts,vue,json}', 'src/a/b.vue', true],
+            'with doublestar, root file'          => ['**/*.{js,ts,vue,json}', 'package.json', true],
+            'with doublestar, other extension'    => ['**/*.{js,ts,vue,json}', 'src/a/b.php', false],
+            'with star'                           => ['*.{js,vue}', 'a.vue', true],
+            'star does not cross / after expand'  => ['*.{js,vue}', 'src/a.vue', false],
+            'front-end example of the docs'       => ['**/*.{js,ts,jsx,tsx,vue}', 'resources/js/App.tsx', true],
+            // Position of the group
+            'middle of the path'                  => ['src/{a,b}/*.php', 'src/b/X.php', true],
+            'middle of the path, other dir'       => ['src/{a,b}/*.php', 'src/c/X.php', false],
+            'prefix with doublestar'              => ['{src,app}/**', 'app/Http/X.php', true],
+            'prefix with doublestar, other root'  => ['{src,app}/**', 'tests/X.php', false],
+            // Several groups and nesting
+            'cartesian product, first x second'   => ['{src,app}/*.{php,inc}', 'app/X.inc', true],
+            'cartesian product, no combination'   => ['{src,app}/*.{php,inc}', 'app/X.js', false],
+            'nested group'                        => ['*.{php,{js,ts}}', 'a.ts', true],
+            'nested group, outer alternative'     => ['*.{php,{js,ts}}', 'a.php', true],
+            'doublestar inside an alternative'    => ['{src/**,tests}/*.php', 'src/a/b/X.php', true],
+            'doublestar alternative, flat other'  => ['{src/**,tests}/*.php', 'tests/X.php', true],
+            'doublestar alternative, flat only'   => ['{src/**,tests}/*.php', 'tests/a/X.php', false],
+            // Empty and single alternatives
+            'empty alternative, base'             => ['.env{,.local}', '.env', true],
+            'empty alternative, suffix'           => ['.env{,.local}', '.env.local', true],
+            'empty alternative, other suffix'     => ['.env{,.local}', '.env.testing', false],
+            'single element stays literal'        => ['{a}.php', '{a}.php', true],
+            'single element is not expanded'      => ['{a}.php', 'a.php', false],
+            'single element next to a real group' => ['{a}/*.{php,inc}', '{a}/X.inc', true],
+            // Broken or escaped syntax stays literal
+            'unclosed brace is literal'           => ['src/{a,b.php', 'src/{a,b.php', true],
+            'unclosed brace is not expanded'      => ['src/{a,b.php', 'src/a', false],
+            'escaped comma is not a separator'    => ['{a\,b,c}.txt', 'a,b.txt', true],
+            'escaped comma, other alternative'    => ['{a\,b,c}.txt', 'c.txt', true],
+            'escaped comma, half is not a match'  => ['{a\,b,c}.txt', 'b.txt', false],
+            'escaped braces are literal'          => ['\{a,b\}.txt', '{a,b}.txt', true],
+            'escaped braces are not expanded'     => ['\{a,b\}.txt', 'a.txt', false],
+            'brace inside a class is a character' => ['file[{,].txt', 'file,.txt', true],
+            'class next to a real group'          => ['[ab].{php,inc}', 'b.inc', true],
+            'unclosed class at the end'           => ['{a,b}[', 'a[', true],
+            'negated unclosed class at the end'   => ['{a,b}[!', 'b[!', true],
+            'closing bracket first in a class'    => ['{x,[]a]}.txt', 'a.txt', true],
+            // Without braces nothing changes
+            'no braces, fnmatch'                  => ['src/*.php', 'src/X.php', true],
+            'no braces, doublestar'               => ['src/**/*.php', 'src/a/X.php', true],
+            'no braces, no match'                 => ['src/*.php', 'src/a/X.php', false],
+        ];
+    }
+
+    /** @test exclude-files shares the matcher: a brace pattern there excludes as well. */
+    public function matchesFiles_expands_braces_in_include_and_exclude_patterns()
+    {
+        $files = ['composer.lock', 'src/App.vue'];
+
+        $this->assertTrue($this->matcher->matchesFiles($files, ['**/*.{vue,lock}']));
+        $this->assertFalse($this->matcher->matchesFiles($files, ['**/*.{vue,lock}'], ['{composer.*,src/**}']));
+        $this->assertTrue($this->matcher->matchesFiles($files, ['**/*.{vue,lock}'], ['composer.{json,lock}']));
+    }
+
+    /**
+     * @test
+     * @dataProvider braceBranchPatternProvider
+     * The operators table of glob-syntax.md lists `{a,b,c}` for branch patterns too.
+     */
+    public function matchesBranch_expands_braces(array $include, array $exclude, string $branch, bool $expected)
+    {
+        $this->assertSame($expected, $this->matcher->matchesBranch($branch, $include, $exclude));
+    }
+
+    public function braceBranchPatternProvider(): array
+    {
+        return [
+            'include alternative'          => [['{main,master}'], [], 'master', true],
+            'include, no alternative'      => [['{main,master}'], [], 'develop', false],
+            'include with star'            => [['{release,hotfix}/*'], [], 'hotfix/a/b', true],
+            'exclude alternative prevails' => [['*'], ['{main,master}'], 'main', false],
+            'exclude, other branch'        => [['*'], ['{main,master}'], 'feature/x', true],
+            'literal brace branch name'    => [['feat/{x}'], [], 'feat/{x}', true],
+        ];
+    }
 }
