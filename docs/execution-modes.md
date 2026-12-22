@@ -44,7 +44,8 @@ An accelerable job only receives the files its tool reads. A `README.md` or a `c
 |---|---|
 | phpstan, psalm, rector, php-cs-fixer, pint | `.php` |
 | parallel-lint | `.php`, `.phtml`, `.php3`, `.php4`, `.php5`, `.phpt` |
-| phpcs, phpcbf, phpmd, custom | every file: the tool picks by extension itself, or the script decides |
+| phpcs, phpcbf | every file with an extension: the tool picks by extension itself. A file without one (`bin/console`, a hook script) or whose name starts with a dot (`.gitignore`) is left out, because PHPCS 4 analyzes such a file when it is named on the command line |
+| phpmd, custom | every file: the tool picks by extension itself, or the script decides |
 
 The extension is compared in any case (`.PHP` counts). When nothing is left, the job is skipped as when no file is under its `paths`. If your phpstan reads other extensions (`fileExtensions` in its `.neon`), those files are only analyzed in `full` mode.
 

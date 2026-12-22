@@ -84,6 +84,22 @@ class FlowPreparerFileExtensionsTest extends UnitTestCase
             ],
             '#5 phpcs sorts the files out itself' => ['phpcs', self::MIXED, self::MIXED],
             '#5 phpmd sorts the files out itself' => ['phpmd', self::MIXED, self::MIXED],
+            '#13 phpcs leaves out the files PHPCS 4 sees without extension' => [
+                'phpcs',
+                ['src/pre-commit', 'src/.gitignore', 'src/.hidden.php', 'src/A.php', 'src/legacy.inc', 'src/app.js', 'src/README.md'],
+                ['src/A.php', 'src/legacy.inc', 'src/app.js', 'src/README.md'],
+            ],
+            '#13 phpcbf leaves them out as well' => [
+                'phpcbf',
+                ['src/pre-commit', 'src/.env', 'src/A.php'],
+                ['src/A.php'],
+            ],
+            '#13 a dot in a directory name does not count' => ['phpcs', ['src/v1.2/console', 'src/v1.2/A.php'], ['src/v1.2/A.php']],
+            '#14 phpmd keeps them: phpmd 2.15 ignores them itself' => [
+                'phpmd',
+                ['src/pre-commit', 'src/.gitignore', 'src/A.php'],
+                ['src/pre-commit', 'src/.gitignore', 'src/A.php'],
+            ],
         ];
     }
 
@@ -133,6 +149,32 @@ class FlowPreparerFileExtensionsTest extends UnitTestCase
         );
 
         $this->assertSame(['src/User.php'], $this->pathsOfTheJob($plan));
+    }
+
+    /** @test #15 the reported case: a hook script under paths reached phpcs in fast-branch */
+    public function fast_branch_leaves_a_file_without_extension_out_of_phpcs(): void
+    {
+        $changed = ['src/hooks/pre-commit', 'src/User.php'];
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setBranchDiffFiles($changed);
+        $fileUtils->setFilesThatShouldBeFoundInDirectories($changed);
+
+        $plan = $this->prepare(
+            ['type' => 'phpcs', 'paths' => ['src']],
+            ExecutionContext::create($fileUtils, 'master'),
+            ExecutionMode::FAST_BRANCH
+        );
+
+        $this->assertSame(['src/User.php'], $this->pathsOfTheJob($plan));
+    }
+
+    /** @test #16 only files without extension: the job is skipped, as when nothing is under its paths */
+    public function phpcs_with_only_files_without_extension_is_skipped(): void
+    {
+        $plan = $this->prepare(['type' => 'phpcs', 'paths' => ['src']], $this->staged(['src/pre-commit']), ExecutionMode::FAST);
+
+        $this->assertCount(0, $plan->getJobs());
+        $this->assertSame('no staged files match its paths', $plan->getSkippedJobs()['job']['reason']);
     }
 
     public function fallbackProvider(): array

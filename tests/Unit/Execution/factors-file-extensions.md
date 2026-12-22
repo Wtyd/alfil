@@ -28,3 +28,19 @@ Test: `FlowPreparerFileExtensionsTest`.
 | 10 | 1 | d | iv | skip: "no input files match its paths" |
 | 11 | 1 | — | ii con diff `null` y fallback `full` | paths originales (el filtro no convierte `null` en vacío) |
 | 12 | 1 | d | modo full | paths originales: el filtro no actúa fuera de los modos rápidos |
+
+## Ficheros sin extensión con PHPCS 4
+
+PHPCS 4 analiza un fichero que recibe por nombre cuando su nombre no tiene punto o
+empieza por uno (`Filter::shouldProcessFile()`): un script de shell da «No PHP code was
+found» y exit 2. PHPCS 3 lo ignoraba. phpmd 2.15 los ignora (medido: exit 0 con una
+violación dentro). Clase nueva del factor A: 4 sin lista pero con `READS_FILES_WITHOUT_EXTENSION`
+(phpcs, phpcbf). Clase nueva del factor B: g dotfile (`.gitignore`, `.hidden.php`).
+
+| # | A | B | C | Esperado |
+|---|---|---|---|---|
+| 13 | 4 | a+d+e+g + `.inc`/`.js` | i | se descartan e y g; el resto llega (phpcs elige por su lista) |
+| 13 | 4 | e con un punto en el directorio | i | se descarta: cuenta el nombre, no la ruta |
+| 14 | 3 (phpmd) | e+g | i | se conservan |
+| 15 | 4 | a+e | ii | solo el `.php` (el caso reportado) |
+| 16 | 4 | e | i | skip: "no staged files match its paths" |

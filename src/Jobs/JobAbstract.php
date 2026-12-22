@@ -47,6 +47,13 @@ abstract class JobAbstract
      */
     protected const FILE_EXTENSIONS = null;
 
+    /**
+     * For a tool with no FILE_EXTENSIONS: whether it analyzes a file without an
+     * extension (no dot in its name, or a leading one) when handed it by name,
+     * so the fast modes must leave such files out.
+     */
+    protected const READS_FILES_WITHOUT_EXTENSION = false;
+
     protected string $name;
 
     protected string $type;
@@ -170,6 +177,11 @@ abstract class JobAbstract
     public static function getFileExtensions(): ?array
     {
         return static::FILE_EXTENSIONS;
+    }
+
+    public static function readsFilesWithoutExtension(): bool
+    {
+        return static::READS_FILES_WITHOUT_EXTENSION;
     }
 
     public function getExecutable(): string

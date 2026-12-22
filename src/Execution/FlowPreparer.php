@@ -407,6 +407,12 @@ class FlowPreparer
     private function keepReadableFiles(JobConfiguration $jobConfig, ?array $files): ?array
     {
         $extensions = $this->jobRegistry->getFileExtensions($jobConfig->getType());
+        if ($files !== null && $extensions === null && $this->jobRegistry->readsFilesWithoutExtension($jobConfig->getType())) {
+            return array_values(array_filter($files, static function (string $file): bool {
+                $dot = strpos(basename($file), '.');
+                return $dot !== false && $dot > 0;
+            }));
+        }
         if ($files === null || $extensions === null) {
             return $files;
         }

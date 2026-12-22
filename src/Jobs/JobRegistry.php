@@ -96,6 +96,20 @@ class JobRegistry
     }
 
     /**
+     * Whether a job type's tool analyzes a file without an extension handed to
+     * it by name, instead of ignoring it.
+     */
+    public function readsFilesWithoutExtension(string $type): bool
+    {
+        if (!$this->isSupported($type)) {
+            return false;
+        }
+        /** @var class-string<JobAbstract> */
+        $class = self::TYPE_MAP[$type];
+        return $class::readsFilesWithoutExtension();
+    }
+
+    /**
      * Get the ARGUMENT_MAP for a job type (for validation without instantiation).
      *
      * @return array<string, array<string, string>>

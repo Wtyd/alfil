@@ -11,6 +11,13 @@ class PhpcsJob extends JobAbstract
     public const SUPPORTS_FAST = true;
 
     /**
+     * PHPCS 4 analyzes a file named on the command line when its name has no
+     * dot or starts with one (Filter::shouldProcessFile()): a shell script
+     * gives "No PHP code was found" and exit 2. PHPCS 3 ignored it.
+     */
+    protected const READS_FILES_WITHOUT_EXTENSION = true;
+
+    /**
      * PHPCS variants of "every input was excluded" — observed across versions
      * (Squizlabs 2.x → 3.x and the PHPCSStandards fork). Both phrases have
      * appeared as stdout when `--ignore` (CLI) or `<exclude-pattern>` (ruleset)
