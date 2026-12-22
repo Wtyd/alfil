@@ -265,6 +265,22 @@ class ExecutionContext
     }
 
     /**
+     * Why fast-branch cannot compare with the main branch, as a phrase that
+     * follows "fast-branch: ". Null when the branch diff was computed.
+     */
+    public function getBranchDiffFailure(): ?string
+    {
+        if ($this->getBranchDiffFilesLazy() !== null) {
+            return null;
+        }
+        if ($this->fileUtils === null || $this->mainBranch === null) {
+            return 'no main branch to compare with';
+        }
+
+        return $this->fileUtils->getBranchDiffFailure($this->mainBranch) ?? "no common ancestor with origin/$this->mainBranch";
+    }
+
+    /**
      * Filter files for a specific execution mode.
      *
      * @param string[] $paths Job's configured paths

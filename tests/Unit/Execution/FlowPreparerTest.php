@@ -1237,7 +1237,8 @@ class FlowPreparerTest extends UnitTestCase
             $this->assertArrayHasKey($jobConfig->getName(), $skipped);
             $this->assertSame($expectSkipReason, $skipped[$jobConfig->getName()]['reason']);
             $this->assertNotEmpty($validation->getWarnings());
-            $this->assertStringContainsString($expectSkipReason, $validation->getWarnings()[0]);
+            // Not necessarily the first: a fast-branch fallback says why before (BUG-53).
+            $this->assertStringContainsString($expectSkipReason, implode("\n", $validation->getWarnings()));
             return;
         }
 

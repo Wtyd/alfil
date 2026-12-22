@@ -49,9 +49,11 @@ class MergeBaseFinderTest extends TestCase
         $this->cloneInto($cloneOptions);
         shell_exec("true; $afterCloning");
 
-        $found = (new MergeBaseFinder())->find('main');
+        $finder = new MergeBaseFinder();
+        $found = $finder->find('main');
 
         $this->assertSame($base, $found, $found === $base ? '' : $this->diagnosis());
+        $this->assertNull($finder->getFailure(), 'Found: no reason to report');
         $this->assertSame($fetches, $this->somethingWasFetched(), 'Whether it had to fetch');
     }
 
@@ -92,13 +94,21 @@ class MergeBaseFinderTest extends TestCase
      * @test
      * @dataProvider clonesWhereItIsNotFound
      */
-    public function it_gives_up_without_an_error(string $cloneOptions, int $mainAhead, string $afterCloning, string $main): void
-    {
+    public function it_gives_up_without_an_error(
+        string $cloneOptions,
+        int $mainAhead,
+        string $afterCloning,
+        string $main,
+        string $reason
+    ): void {
         $this->remoteWith($mainAhead, 1);
         $this->cloneInto($cloneOptions);
         shell_exec("true; $afterCloning");
 
-        $this->assertNull((new MergeBaseFinder())->find($main));
+        $finder = new MergeBaseFinder();
+        $this->assertNull($finder->find($main));
+        // BUG-53: the run says why it falls back.
+        $this->assertSame($reason, $finder->getFailure(), $this->diagnosis());
     }
 
     public function clonesWhereItIsNotFound(): array
@@ -106,14 +116,15 @@ class MergeBaseFinderTest extends TestCase
         $shallow = '--depth=1 --branch feature';
 
         return [
-            'beyond the last step'                        => [$shallow, 1300, '', 'main'],
-            'the remote is not reachable'                 => [$shallow, 5, 'mv ../origin ../moved', 'main'],
-            'there is no remote'                          => [$shallow, 5, 'git remote remove origin', 'main'],
-            'the branch is not in the remote'             => [$shallow, 5, '', 'ghost'],
-            'the branch is not in the remote, complete'   => ['--branch feature', 5, '', 'ghost'],
+            'beyond the last step'                        => [$shallow, 1300, '', 'main', 'not in the last 1250 commits of each branch'],
+            'the remote is not reachable'                 => [$shallow, 5, 'mv ../origin ../moved', 'main', 'could not fetch main from origin'],
+            'there is no remote'                          => [$shallow, 5, 'git remote remove origin', 'main', 'could not fetch main from origin'],
+            'the branch is not in the remote'             => [$shallow, 5, '', 'ghost', 'could not fetch ghost from origin'],
+            'the branch is not in the remote, complete'   => ['--branch feature', 5, '', 'ghost', 'could not fetch ghost from origin'],
             'histories that share nothing'                => [
                 '--branch feature', 5,
                 'git checkout --quiet --orphan alone; git -c user.name=t -c user.email=t@t commit --quiet -m alone', 'main',
+                'the branches share no history',
             ],
         ];
     }
@@ -138,9 +149,11 @@ class MergeBaseFinderTest extends TestCase
         shell_exec("git config remote.origin.uploadpack 'sleep 10 #'");
 
         $start = microtime(true);
-        $found = (new MergeBaseFinder(1.0))->find('main');
+        $finder = new MergeBaseFinder(1.0);
+        $found = $finder->find('main');
 
         $this->assertNull($found);
+        $this->assertSame('fetching from origin took more than 1s', $finder->getFailure());
         $this->assertLessThan(6.0, microtime(true) - $start);
     }
 
@@ -151,6 +164,21 @@ class MergeBaseFinderTest extends TestCase
         $this->cloneInto('--depth=1 --branch feature');
 
         $this->assertSame(['feature.php'], (new FileUtils())->getBranchDiffFiles('main'));
+    }
+
+    /** @test BUG-53: the phrase the run warns with, after "fast-branch: ". */
+    public function the_branch_diff_says_why_it_failed(): void
+    {
+        $this->remoteWith(5, 1);
+        $this->cloneInto('--depth=1 --branch feature');
+        shell_exec('git remote remove origin');
+
+        $fileUtils = new FileUtils();
+        $this->assertNull($fileUtils->getBranchDiffFiles('main'));
+        $this->assertSame(
+            'no common ancestor with origin/main (could not fetch main from origin)',
+            $fileUtils->getBranchDiffFailure('main')
+        );
     }
 
     /**

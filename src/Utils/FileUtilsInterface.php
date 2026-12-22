@@ -57,6 +57,13 @@ interface FileUtilsInterface
     public function getBranchDiffFiles(string $mainBranch): ?array;
 
     /**
+     * Why getBranchDiffFiles() gave null, as a phrase that follows "fast-branch: "
+     * (`no common ancestor with origin/main (could not fetch main from origin)`).
+     * Null when it gave the files, or was not called.
+     */
+    public function getBranchDiffFailure(string $mainBranch): ?string;
+
+    /**
      * FEAT-13: get the unified set of files in the dirty working tree.
      * Set = `git diff --diff-filter=ACMR HEAD` ∪ `git ls-files --others --exclude-standard`.
      * That is: tracked files with staged or unstaged changes (excluding Deleted) ∪

@@ -161,6 +161,19 @@ When `--fast-branch` still cannot compute the diff (the branch started further b
 ],
 ```
 
+The run says so once, on stderr and in the `warnings` of `--format=json`, with the reason:
+
+```
+Warning: fast-branch: no common ancestor with origin/main (not in the last 1250 commits of each branch). Running full.
+```
+
+| Reason | What it means |
+|---|---|
+| `not in the last 1250 commits of each branch` | The branch started further back than Alfil fetches. |
+| `fetching from origin took more than 60s` | The remote is slow or does not answer. |
+| `could not fetch main from origin` | No remote, no network, no permission, or no such branch in the remote. |
+| `the branches share no history` | The clone has both branches and they have no commit in common. |
+
 ## Committing a merge
 
 When a merge stops on a conflict, everything the other branch brings is staged next to the files you resolve, and it was already reviewed there. While the merge is in progress, `fast` and `fast-dirty` review only what the merge itself changes:

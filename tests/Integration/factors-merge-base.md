@@ -59,3 +59,21 @@ espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
 
 Cobertura: `MergeBaseFinderTest` (todas las filas; las de varios pasos solo fallan con git 2.56, en CI) y
 `ExecutionModesReleaseTest::phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone`.
+
+## Motivo del fallo (BUG-53)
+
+`getFailure()` dice por qué `find()` devolvió `null`; `null` cuando encontró el commit. Cada
+camino que termina en `null` fija el suyo, y el fallback a la rama local lo borra si encuentra el
+commit. El fallo del fetch de los cortes de HEAD no cuenta: se borra en cuanto llega la principal.
+
+| Camino | Motivo |
+|---|---|
+| superficial, fuera del límite | `not in the last 1250 commits of each branch` |
+| fetch fallido (sin remoto, inaccesible, rama que no está) | `could not fetch <main> from origin` |
+| se agotan los 60 s (antes o durante un fetch) | `fetching from origin took more than 60s` |
+| completo sin ancestro común, o deja de ser superficial sin él | `the branches share no history` |
+| encontrado | `null` |
+
+`FileUtils::getBranchDiffFailure()` lo envuelve en `no common ancestor with origin/<main> (<motivo>)`
+y `FlowPreparer` avisa una vez por run: `fast-branch: <frase>. Running <fallback>.` Tabla del aviso
+en `tests/Unit/Execution/FlowPreparerBranchFallbackWarningTest.php`.

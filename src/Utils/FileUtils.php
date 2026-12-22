@@ -19,6 +19,12 @@ class FileUtils implements FileUtilsInterface
     /** @var array<string, ?string> main branch => commit; finding it may fetch from the remote */
     private array $branchBases = [];
 
+    /** @var array<string, ?string> main branch => why its merge base was not found */
+    private array $branchBaseFailures = [];
+
+    /** @var array<string, ?string> main branch => why its branch diff failed */
+    private array $branchDiffFailures = [];
+
     /**
      * @return array Files modified and staged since last commit.
      */
@@ -134,7 +140,9 @@ class FileUtils implements FileUtilsInterface
     public function getBranchBase(string $mainBranch): ?string
     {
         if (!array_key_exists($mainBranch, $this->branchBases)) {
-            $this->branchBases[$mainBranch] = (new MergeBaseFinder())->find($mainBranch);
+            $finder = new MergeBaseFinder();
+            $this->branchBases[$mainBranch] = $finder->find($mainBranch);
+            $this->branchBaseFailures[$mainBranch] = $finder->getFailure();
         }
         return $this->branchBases[$mainBranch];
     }
@@ -144,8 +152,12 @@ class FileUtils implements FileUtilsInterface
      */
     public function getBranchDiffFiles(string $mainBranch): ?array
     {
+        $this->branchDiffFailures[$mainBranch] = null;
         $baseCommit = $this->getBranchBase($mainBranch);
         if ($baseCommit === null) {
+            $reason = $this->branchBaseFailures[$mainBranch] ?? null;
+            $this->branchDiffFailures[$mainBranch] = "no common ancestor with origin/$mainBranch"
+                . ($reason !== null ? " ($reason)" : '');
             return null;
         }
 
@@ -160,12 +172,21 @@ class FileUtils implements FileUtilsInterface
         exec("git diff --name-only --diff-filter=ACMR {$baseCommit}...HEAD $silent", $diffFiles, $returnCode);
 
         if ($returnCode !== 0) {
+            $this->branchDiffFailures[$mainBranch] = "git diff against the common ancestor with origin/$mainBranch failed";
             return null;
         }
 
         // Union with staged files (dedup)
         $stagedFiles = $this->getModifiedFiles();
         return array_values(array_unique(array_merge($diffFiles, $stagedFiles)));
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getBranchDiffFailure(string $mainBranch): ?string
+    {
+        return $this->branchDiffFailures[$mainBranch] ?? null;
     }
 
     /**

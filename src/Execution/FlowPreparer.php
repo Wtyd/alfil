@@ -210,7 +210,8 @@ class FlowPreparer
         OptionsConfiguration $options,
         ?ExecutionContext $context = null,
         ?string $invocationMode = null,
-        string $cliExtraArgs = ''
+        string $cliExtraArgs = '',
+        ?ConfigurationResult $config = null
     ): FlowPlan {
         // Backward compatibility
         $effectiveInvocation = $invocationMode;
@@ -226,7 +227,7 @@ class FlowPreparer
         $planMode = $effectiveInvocation ?? $jobConfig->getExecution() ?? ExecutionMode::FULL;
         $inputFiles = $context !== null ? $context->getInputFilesResolution() : null;
 
-        $filteredConfig = $this->filterJobForMode($jobConfig, $planMode, $context, $options);
+        $filteredConfig = $this->filterJobForMode($jobConfig, $planMode, $context, $options, $config);
         if ($filteredConfig === null) {
             // BUG-38: skipped by execution mode — record it exactly like
             // prepare() does instead of running the job with its original paths.
@@ -369,6 +370,7 @@ class FlowPreparer
 
         if ($filteredFiles === null && $mode === ExecutionMode::FAST_BRANCH) {
             $fallbackMode = $options->getFastBranchFallback();
+            $this->warnBranchDiffFailed($context, $fallbackMode, $config);
             if ($fallbackMode === ExecutionMode::FULL) {
                 return $jobConfig;
             }
@@ -394,6 +396,21 @@ class FlowPreparer
         }
 
         return $jobConfig->withInputFiles($filteredFiles);
+    }
+
+    /**
+     * Say once per run why fast-branch fell back: every accelerable job of the
+     * run reaches this point for the same reason.
+     */
+    private function warnBranchDiffFailed(ExecutionContext $context, string $fallbackMode, ?ConfigurationResult $config): void
+    {
+        if ($config === null) {
+            return;
+        }
+        $warning = "fast-branch: {$context->getBranchDiffFailure()}. Running $fallbackMode.";
+        if (!in_array($warning, $config->getValidation()->getWarnings(), true)) {
+            $config->getValidation()->addWarning($warning);
+        }
     }
 
     /**

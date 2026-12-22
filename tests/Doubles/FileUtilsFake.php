@@ -65,6 +65,23 @@ class FileUtilsFake extends FileUtils
         return $this->branchDiffFiles;
     }
 
+    protected ?string $branchDiffFailure = null;
+
+    /** The reason given when the branch diff is null; without one, a plain "no common ancestor". */
+    public function setBranchDiffFailure(?string $reason): void
+    {
+        $this->branchDiffFailure = $reason;
+    }
+
+    public function getBranchDiffFailure(string $mainBranch): ?string
+    {
+        if ($this->branchDiffFiles !== null) {
+            return null;
+        }
+
+        return $this->branchDiffFailure ?? "no common ancestor with origin/$mainBranch";
+    }
+
     public function setDetectedMainBranch(?string $branch): void
     {
         $this->detectedMainBranch = $branch;

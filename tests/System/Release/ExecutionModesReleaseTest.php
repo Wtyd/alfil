@@ -509,4 +509,54 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             shell_exec('rm -rf ' . escapeshellarg($root));
         }
     }
+
+    /**
+     * BUG-53 — when the common commit cannot be found the run falls back to
+     * `fast-branch-fallback`. Up to 4.1 nothing said so: every job ran in full
+     * and neither stderr nor the JSON report said why. The run now says it
+     * once, whatever the number of jobs.
+     *
+     * @test
+     */
+    public function phar_fast_branch_says_once_why_it_falls_back(): void
+    {
+        $cwd = (string) getcwd();
+        $binary = "$cwd/$this->alfil";
+        $root = sys_get_temp_dir() . '/alfil-fallback-' . getmypid();
+        $git = 'git -c user.name=t -c user.email=t@t';
+        mkdir($root);
+
+        try {
+            chdir($root);
+            shell_exec(
+                "git init --quiet origin && cd origin && git symbolic-ref HEAD refs/heads/main"
+                . " && touch base.php && git add -A && $git commit --quiet -m base"
+                . " && git checkout --quiet -b feature && touch feature.php && git add -A && $git commit --quiet -m feature"
+                . " && cd .. && git clone --quiet --depth=1 --branch feature file://$root/origin clone 2>&1"
+                . " && cd clone && git remote remove origin"
+            );
+            chdir("$root/clone");
+            $job = ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true];
+            file_put_contents('alfil.php', "<?php\nreturn " . var_export([
+                'flows' => ['options' => ['main-branch' => 'main'], 'qa' => ['jobs' => ['lint_a', 'lint_b']]],
+                'jobs'  => ['lint_a' => $job, 'lint_b' => $job],
+            ], true) . ';');
+            $expected = 'fast-branch: no common ancestor with origin/main (could not fetch main from origin). Running full.';
+
+            $stdout = [];
+            exec("$binary flow qa --fast-branch --format=json 2>/dev/null", $stdout, $exitCode);
+            $decoded = json_decode(implode("\n", $stdout), true);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertIsArray($decoded, implode("\n", $stdout));
+            $this->assertSame(['.'], $decoded['jobs'][0]['paths'], 'The fallback is full: the job keeps its paths');
+            $this->assertSame([$expected], $decoded['warnings']);
+
+            $stderr = (string) shell_exec("$binary flow qa --fast-branch 2>&1 >/dev/null");
+            $this->assertSame(1, substr_count($stderr, $expected), $stderr);
+        } finally {
+            chdir($cwd);
+            shell_exec('rm -rf ' . escapeshellarg($root));
+        }
+    }
 }

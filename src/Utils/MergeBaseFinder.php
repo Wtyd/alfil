@@ -28,7 +28,12 @@ class MergeBaseFinder
     /** Seconds for a command that does not leave the machine. */
     private const LOCAL_TIMEOUT = 30.0;
 
+    private const NO_SHARED_HISTORY = 'the branches share no history';
+
     private float $timeLimit;
+
+    /** Why the last find() found nothing; null when it found the commit. */
+    private ?string $failure = null;
 
     public function __construct(float $timeLimit = self::TIME_LIMIT)
     {
@@ -37,14 +42,30 @@ class MergeBaseFinder
 
     public function find(string $mainBranch): ?string
     {
+        $this->failure = null;
+
         // The refspec is explicit because a clone of a single branch is not
         // configured to track any other: without it the fetch leaves no
         // `origin/<main>` behind.
         $refspec = "+refs/heads/$mainBranch:refs/remotes/origin/$mainBranch";
 
-        return $this->mergeBase("origin/$mainBranch")
+        $commit = $this->mergeBase("origin/$mainBranch")
             ?? ($this->isShallow() ? $this->deepen($mainBranch, $refspec) : $this->fetchMissing($mainBranch, $refspec))
             ?? $this->mergeBase($mainBranch);
+
+        $this->failure = $commit === null ? $this->failure ?? self::NO_SHARED_HISTORY : null;
+
+        return $commit;
+    }
+
+    /**
+     * Why the last find() gave null, to be read after "no common ancestor with
+     * origin/<main>": it is not within reach, the fetch failed or ran out of
+     * time, or the histories share nothing. Null when it found the commit.
+     */
+    public function getFailure(): ?string
+    {
+        return $this->failure;
     }
 
     private function mergeBase(string $branch): ?string
@@ -58,7 +79,7 @@ class MergeBaseFinder
     private function fetchMissing(string $mainBranch, string $refspec): ?string
     {
         $branch = $this->git(['rev-parse', '--verify', '--quiet', "origin/$mainBranch"], self::LOCAL_TIMEOUT);
-        if ($branch !== null || !$this->fetch([], [$refspec], microtime(true) + $this->timeLimit)) {
+        if ($branch !== null || !$this->fetch([], [$refspec], microtime(true) + $this->timeLimit, $mainBranch)) {
             return null;
         }
 
@@ -82,15 +103,20 @@ class MergeBaseFinder
             if ($cut !== []) {
                 $this->fetch($depth, $cut, $deadline);
             }
-            if (!$this->fetch($depth, [$refspec], $deadline)) {
+            if (!$this->fetch($depth, [$refspec], $deadline, $mainBranch)) {
                 return null;
             }
 
+            // A cut the server refused to serve leaves its failure behind: it
+            // is not the reason when the main branch came.
+            $this->failure = null;
             $commit = $this->mergeBase("origin/$mainBranch");
             if ($commit !== null || !$this->isShallow()) {
                 return $commit;
             }
         }
+
+        $this->failure = sprintf('not in the last %d commits of each branch', array_sum(self::STEPS));
 
         return null;
     }
@@ -125,10 +151,11 @@ class MergeBaseFinder
      * @param string[] $options
      * @param string[] $wanted
      */
-    private function fetch(array $options, array $wanted, float $deadline): bool
+    private function fetch(array $options, array $wanted, float $deadline, string $what = 'a cut of HEAD'): bool
     {
         $remaining = $deadline - microtime(true);
         if ($remaining <= 0) {
+            $this->failure = $this->timedOut();
             return false;
         }
 
@@ -137,7 +164,17 @@ class MergeBaseFinder
         $fetch = ['-c', 'maintenance.auto=false', 'fetch', '--quiet', '--no-tags'];
         $command = array_merge($fetch, $options, ['origin'], $wanted);
 
-        return $this->git($command, $remaining) !== null;
+        if ($this->git($command, $remaining) !== null) {
+            return true;
+        }
+        $this->failure = microtime(true) >= $deadline ? $this->timedOut() : "could not fetch $what from origin";
+
+        return false;
+    }
+
+    private function timedOut(): string
+    {
+        return sprintf('fetching from origin took more than %ss', round($this->timeLimit, 1));
     }
 
     /**

@@ -229,7 +229,8 @@ class JobRunner
             $resolution->getOptions(),
             $context,
             $invocationMode,
-            $request->cliExtraArgs
+            $request->cliExtraArgs,
+            $config
         );
 
         if ($request->timeBudgetWarn !== null || $request->timeBudgetFail !== null) {
