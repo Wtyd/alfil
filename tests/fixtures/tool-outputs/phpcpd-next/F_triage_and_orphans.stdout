@@ -1,0 +1,46 @@
+phpcpd 2.0.1 by Luciano Federico Pereira — after phpcpd 7.0-dev by Sebastian Bergmann.
+
+Triage: files (7), removed (5) · unwired 5
+  (--explain lists each file and the evidence for or against it)
+
+Scan root: __CWD__
+Scanned files (2), roots (1), excludes (10)
+
+Found clones (1), duplicated lines (42), files (2):
+
+  - config/a.php:3-44 (42 lines) +0.93
+    config/b.php:3-44
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+1 asserted, 0 demoted.
+47.73% of scanned lines (88) are duplicated code.
+Clone lines: average (42), largest (42).
+
+orphaned symbols (5) — advisory, does not affect exit code:
+
+  - Class A
+    ./src/A.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class B
+    ./src/B.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class C
+    ./src/C.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class D
+    ./src/D.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class E
+    ./src/with space/E (copy).php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+Time: 0.010s, Memory: 4.00 MB — files (N) at 100.0/s

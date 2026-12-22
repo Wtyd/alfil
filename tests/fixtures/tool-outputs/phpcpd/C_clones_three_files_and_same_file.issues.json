@@ -1,0 +1,57 @@
+[
+    {
+        "file": "src/A.php",
+        "line": 5,
+        "endLine": 19,
+        "column": null,
+        "message": "Lines 5-19 are duplicated in src/B.php:5-19, src/C.php:5-19, src/D.php:5-19, src/D.php:21-35.",
+        "ruleId": "DuplicatedCode",
+        "severity": "warning",
+        "tool": "phpcpd",
+        "fingerprint": "570e75aaea7559cc3f6590544d607a2c"
+    },
+    {
+        "file": "src/B.php",
+        "line": 5,
+        "endLine": 19,
+        "column": null,
+        "message": "Lines 5-19 are duplicated in src/A.php:5-19, src/C.php:5-19, src/D.php:5-19, src/D.php:21-35.",
+        "ruleId": "DuplicatedCode",
+        "severity": "warning",
+        "tool": "phpcpd",
+        "fingerprint": "9251e32153f9a78c09995e047d1b06e5"
+    },
+    {
+        "file": "src/C.php",
+        "line": 5,
+        "endLine": 19,
+        "column": null,
+        "message": "Lines 5-19 are duplicated in src/A.php:5-19, src/B.php:5-19, src/D.php:5-19, src/D.php:21-35.",
+        "ruleId": "DuplicatedCode",
+        "severity": "warning",
+        "tool": "phpcpd",
+        "fingerprint": "5fc62e670980d2cb77facb0fc5473484"
+    },
+    {
+        "file": "src/D.php",
+        "line": 5,
+        "endLine": 19,
+        "column": null,
+        "message": "Lines 5-19 are duplicated in src/A.php:5-19, src/B.php:5-19, src/C.php:5-19, src/D.php:21-35.",
+        "ruleId": "DuplicatedCode",
+        "severity": "warning",
+        "tool": "phpcpd",
+        "fingerprint": "0f516d36c41263af5b0d5b785a984c34"
+    },
+    {
+        "file": "src/D.php",
+        "line": 21,
+        "endLine": 35,
+        "column": null,
+        "message": "Lines 21-35 are duplicated in src/A.php:5-19, src/B.php:5-19, src/C.php:5-19, src/D.php:5-19.",
+        "ruleId": "DuplicatedCode",
+        "severity": "warning",
+        "tool": "phpcpd",
+        "fingerprint": "58f6cce741e1586c0a1089349ca1098f"
+    }
+]

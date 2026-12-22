@@ -6,6 +6,7 @@ use LaravelZero\Framework\Commands\Command;
 use Wtyd\Alfil\App\Commands\Concerns\EmitsStderr;
 use Wtyd\Alfil\App\Commands\Concerns\ResolvesDiagnosticFormat;
 use Wtyd\Alfil\App\Commands\Concerns\WritesPayload;
+use Wtyd\Alfil\Configuration\AbandonedPhpcpd;
 use Wtyd\Alfil\Configuration\ConfigurationChecker;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Configuration\ConfigurationResult;
@@ -68,6 +69,7 @@ class CheckConfigurationFileCommand extends Command
             return 1;
         }
         $this->noteLegacyHooksDirectory($config);
+        $this->noteAbandonedPhpcpd($config);
         $this->noteParallelFlowsWithoutMemoryBudget($config);
         $this->noteRepeatedExecutablePrefixes($config);
 
@@ -117,6 +119,16 @@ class CheckConfigurationFileCommand extends Command
         }
     }
 
+    /** Read from the project the command runs in, like the tools it detects in vendor/bin. */
+    private function noteAbandonedPhpcpd(ConfigurationResult $config): void
+    {
+        $installedJson = getcwd() . DIRECTORY_SEPARATOR . 'vendor/composer/installed.json';
+        $deprecation = (new AbandonedPhpcpd())->deprecation($config, $installedJson);
+        if ($deprecation !== null) {
+            $config->getValidation()->addDeprecation($deprecation);
+        }
+    }
+
     private function handleJson(string $configFile): int
     {
         try {
@@ -125,6 +137,7 @@ class CheckConfigurationFileCommand extends Command
             return $this->emitJsonError($e->getMessage());
         }
         $this->noteLegacyHooksDirectory($config);
+        $this->noteAbandonedPhpcpd($config);
         $this->noteParallelFlowsWithoutMemoryBudget($config);
         $this->noteRepeatedExecutablePrefixes($config);
 

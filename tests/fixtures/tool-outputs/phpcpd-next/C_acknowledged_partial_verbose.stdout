@@ -1,0 +1,161 @@
+phpcpd 2.0.1 by Luciano Federico Pereira — after phpcpd 7.0-dev by Sebastian Bergmann.
+
+Scan roots:
+  __CWD__/src
+  __CWD__/config
+Scanned files (7), roots (2), excludes (10)
+
+Found clones (4), duplicated lines (124), files (7):
+
+  - src/A.php:5-19 (15 lines) [demoted: acknowledged] +2.56
+    src/D.php:20-34
+    · in compute
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+    · confidence +2.56 (literal +1.76, lines +0.56, sites +0.17)
+
+        public function compute(array $items): int
+        {
+            $total = 0;
+            foreach ($items as $key => $item) {
+                if ($item > 10) {
+                    $total += $item * 2;
+                } elseif ($item > 5) {
+                    $total += $item + 3;
+                } else {
+                    $total -= $key;
+                }
+            }
+            return $total;
+        }
+    }
+
+  - src/A.php:3-18 (16 lines) +2.56
+    src/D.php:3-18
+    · in compute
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+    · confidence +2.56 (literal +1.76, lines +0.56, sites +0.17)
+
+    class A
+    {
+        public function compute(array $items): int
+        {
+            $total = 0;
+            foreach ($items as $key => $item) {
+                if ($item > 10) {
+                    $total += $item * 2;
+                } elseif ($item > 5) {
+                    $total += $item + 3;
+                } else {
+                    $total -= $key;
+                }
+            }
+            return $total;
+        }
+
+  - src/A.php:3-19 (17 lines) [demoted: acknowledged] +1.39
+    src/B.php:3-19
+    src/C.php:3-19
+    src/with space/E (copy).php:3-19
+    · in compute
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+    · confidence +1.39 (literal +1.76, sites -1.00, lines +0.56)
+
+    class A
+    {
+        public function compute(array $items): int
+        {
+            $total = 0;
+            foreach ($items as $key => $item) {
+                if ($item > 10) {
+                    $total += $item * 2;
+                } elseif ($item > 5) {
+                    $total += $item + 3;
+                } else {
+                    $total -= $key;
+                }
+            }
+            return $total;
+        }
+    }
+
+  - config/a.php:3-44 (42 lines) +0.93
+    config/b.php:3-44
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+    · confidence +0.93 (lines +0.56, sites +0.17, literal +0.13)
+
+    return [
+        "key0" => ["label" => "Label 0", "enabled" => true, "weight" => 0],
+        "key1" => ["label" => "Label 1", "enabled" => true, "weight" => 1],
+        "key2" => ["label" => "Label 2", "enabled" => true, "weight" => 2],
+        "key3" => ["label" => "Label 3", "enabled" => true, "weight" => 3],
+        "key4" => ["label" => "Label 4", "enabled" => true, "weight" => 4],
+        "key5" => ["label" => "Label 5", "enabled" => true, "weight" => 5],
+        "key6" => ["label" => "Label 6", "enabled" => true, "weight" => 6],
+        "key7" => ["label" => "Label 7", "enabled" => true, "weight" => 7],
+        "key8" => ["label" => "Label 8", "enabled" => true, "weight" => 8],
+        "key9" => ["label" => "Label 9", "enabled" => true, "weight" => 9],
+        "key10" => ["label" => "Label 10", "enabled" => true, "weight" => 10],
+        "key11" => ["label" => "Label 11", "enabled" => true, "weight" => 11],
+        "key12" => ["label" => "Label 12", "enabled" => true, "weight" => 12],
+        "key13" => ["label" => "Label 13", "enabled" => true, "weight" => 13],
+        "key14" => ["label" => "Label 14", "enabled" => true, "weight" => 14],
+        "key15" => ["label" => "Label 15", "enabled" => true, "weight" => 15],
+        "key16" => ["label" => "Label 16", "enabled" => true, "weight" => 16],
+        "key17" => ["label" => "Label 17", "enabled" => true, "weight" => 17],
+        "key18" => ["label" => "Label 18", "enabled" => true, "weight" => 18],
+        "key19" => ["label" => "Label 19", "enabled" => true, "weight" => 19],
+        "key20" => ["label" => "Label 20", "enabled" => true, "weight" => 20],
+        "key21" => ["label" => "Label 21", "enabled" => true, "weight" => 21],
+        "key22" => ["label" => "Label 22", "enabled" => true, "weight" => 22],
+        "key23" => ["label" => "Label 23", "enabled" => true, "weight" => 23],
+        "key24" => ["label" => "Label 24", "enabled" => true, "weight" => 24],
+        "key25" => ["label" => "Label 25", "enabled" => true, "weight" => 25],
+        "key26" => ["label" => "Label 26", "enabled" => true, "weight" => 26],
+        "key27" => ["label" => "Label 27", "enabled" => true, "weight" => 27],
+        "key28" => ["label" => "Label 28", "enabled" => true, "weight" => 28],
+        "key29" => ["label" => "Label 29", "enabled" => true, "weight" => 29],
+        "key30" => ["label" => "Label 30", "enabled" => true, "weight" => 30],
+        "key31" => ["label" => "Label 31", "enabled" => true, "weight" => 31],
+        "key32" => ["label" => "Label 32", "enabled" => true, "weight" => 32],
+        "key33" => ["label" => "Label 33", "enabled" => true, "weight" => 33],
+        "key34" => ["label" => "Label 34", "enabled" => true, "weight" => 34],
+        "key35" => ["label" => "Label 35", "enabled" => true, "weight" => 35],
+        "key36" => ["label" => "Label 36", "enabled" => true, "weight" => 36],
+        "key37" => ["label" => "Label 37", "enabled" => true, "weight" => 37],
+        "key38" => ["label" => "Label 38", "enabled" => true, "weight" => 38],
+        "key39" => ["label" => "Label 39", "enabled" => true, "weight" => 39],
+    ];
+
+2 asserted, 2 demoted (table 0 · registration 0).
+Acknowledged by the ledger: demoted (2) of findings (4), stale (0).
+62.63% of scanned lines (198) are duplicated code.
+Clone lines: average (22), largest (42).
+
+orphaned symbols (5) — advisory, does not affect exit code:
+
+  - Class A
+    src/A.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class B
+    src/B.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class C
+    src/C.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class D
+    src/D.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class E
+    src/with space/E (copy).php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+Time: 0.010s, Memory: 4.00 MB — files (N) at 100.0/s

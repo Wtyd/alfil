@@ -1,0 +1,1 @@
+vendor/bin/phpcpd --no-triage --min-lines=5 --min-tokens=20 --acknowledged=.phpcpd-acknowledged src config

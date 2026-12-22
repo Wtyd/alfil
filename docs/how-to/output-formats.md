@@ -228,7 +228,7 @@ alfil flow qa --format=json
 | `flows` | array | Present only in multi-flow runs. List of normal flows actually executed after meta-flow expansion. |
 | `effectiveOptions` | object | Always present in `flow` / `flows` / `job` runs. Each option's `value` and resolved `source`. See [Effective options and conditions header](#effective-options-and-conditions-header). |
 | `warnings` | string[] | Always present (empty when no warnings). Validation warnings emitted on stderr during the run. |
-| `deprecations` | object[] | Always present (empty when none). Each entry: `{job, oldKey, newKey, removalVersion, kind}`. In 4.x, `kind` is `config-file-rename` (the configuration was found as `githooks.php`: `oldKey` `githooks.php`, `newKey` `alfil.php`) or `env-var-rename` (the branch came from `GITHOOKS_BRANCH`: `newKey` `ALFIL_BRANCH`); `job` is empty for both and `removalVersion` is `5.0`. |
+| `deprecations` | object[] | Always present (empty when none). Each entry: `{job, oldKey, newKey, removalVersion, kind}`. In 4.x, `kind` is `config-file-rename` (the configuration was found as `githooks.php`: `oldKey` `githooks.php`, `newKey` `alfil.php`) or `env-var-rename` (the branch came from `GITHOOKS_BRANCH`: `newKey` `ALFIL_BRANCH`); `job` is empty for both and `removalVersion` is `5.0`. `conf:check` adds `package-replaced`: `sebastian/phpcpd` is installed and a job runs it (`oldKey` `sebastian/phpcpd`, `newKey` `phpcpd-next/phpcpd`); `job` and `removalVersion` are empty, since Alfil keeps running it. |
 
 ### Per-job fields
 
@@ -541,7 +541,7 @@ Code Climate and SARIF read the output of each job, so only the job types whose 
 |---|---|---|
 | phpstan, phpcs, psalm, phpmd | Yes | Each error the tool reports, at its line |
 | parallel-lint | Yes | Each syntax error, at its line |
-| phpcpd | Yes | Each position of a duplicated block, at its first line, citing the other positions |
+| phpcpd | Yes | Each position of a duplicated block, at its first line, citing the other positions. The blocks phpcpd-next demotes are `info` (`note` in SARIF) |
 | php-cs-fixer | With `dry-run` | Each rule a file breaks, at the first line of the block it would change |
 | rector | With `dry-run` | Each change, with its rule and line; and each file Rector could not process, as an error |
 | pint | With `test` | Each rule a file breaks, at line 1: Pint does not report lines |

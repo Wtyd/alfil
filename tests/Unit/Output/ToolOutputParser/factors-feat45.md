@@ -36,3 +36,46 @@ proyecto sustituidas por `__CWD__`).
 | 12 | php-cs-fixer, pint, rector | comprobar | — | codeclimate | el comando añade el formato (`--format=gitlab --diff`, `--format=json`, `--output-format=json`) |
 | 13 | las 5 actuales | — | — | — | huella igual que antes (`md5(file:line:rule)`, sin detalle) (AC-008) |
 | 14 | php-cs-fixer | — | argumento `diff` | text | `--diff` (antes `--show-diff`, que 3.95 rechaza) |
+
+## phpcpd-next (FEAT-47)
+
+`type: phpcpd` cubre también phpcpd-next (`phpcpd-next/phpcpd` 2.x), que instala el mismo
+binario. Fixtures reales capturadas con phpcpd-next 2.0.1 en `tests/fixtures/tool-outputs/phpcpd-next/`.
+Formato de la cabeza de un clon:
+
+```
+  - src/A.php:3-19 (17 lines) [reordered] [demoted: acknowledged] +1.39
+    src/B.php:3-19
+    · in compute
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+```
+
+La salida real pone las etiquetas **antes** de la puntuación; el README de phpcpd-next las pone
+después. Se aceptan los dos órdenes.
+
+### Factores
+
+| Factor | Clases | Clase adversaria |
+|---|---|---|
+| F. Herramienta | sebastian 6.x (rutas absolutas, sin cola) · phpcpd-next 2.x (rutas relativas) | — |
+| G. Cola de la cabeza | nada · puntuación `+N.NN` · puntuación negativa · una etiqueta · varias · etiqueta + puntuación · puntuación + etiqueta (README) | etiqueta con paréntesis dentro: `[literals differ (2)]` |
+| H. Rebaja | ninguna · `[demoted: acknowledged]` · `[demoted: table]` (otro motivo) | rebaja en un clon de 3+ posiciones: todas las posiciones son `info` |
+| I. Líneas dentro del bloque | solo posiciones · `· in X` · `→ Consider…` · `· confidence …` · código de `--verbose` | código que sigue a la última posición |
+| J. Ruta | simple · con espacios · con paréntesis | `src/with space/E (copy).php` |
+| K. Bloques fuera de los clones | `Triage:` · `Scan root:` / `Scan roots:` + rutas absolutas · huérfanos (`src/A.php:3`, sin rango) · resumen `N asserted, M demoted` | huérfano con ruta y línea, sin `-M` |
+
+### Decisiones
+
+| # | F | G / H | I / J / K | Esperado |
+|---|---|---|---|---|
+| 15 | sebastian | — | fixtures C y D | `CodeIssue` idénticos campo a campo a los de 4.2 sin el cambio (equivalencia, AC-002) |
+| 16 | next | puntuación | 4 clones (2, 2, 4 y 2 posiciones), ruta con espacios y paréntesis | 10 incidencias `warning`; la ruta con espacios entera |
+| 17 | next | rebaja parcial | `--verbose` con código | las posiciones de los clones rebajados `info` y con `Demoted: acknowledged.`; las otras `warning`; el código no da incidencias |
+| 18 | next | todo rebajado | — | 10 incidencias `info` |
+| 19 | next | varias etiquetas, puntuación negativa, `[literals differ (2)]` | — | 11 incidencias; 9 `info` (4 clones rebajados) y 2 `warning` (I/J) |
+| 20 | next | — | triage + huérfanos | solo las 2 posiciones del clon de `config`; los huérfanos no dan incidencias |
+| 21 | next | — | `No code clones found.` + huérfanos | `[]` |
+| 22 | next | orden del README (puntuación, después etiqueta) | sintética | `info`, igual que en el orden real |
+| 23 | next | `[demoted: table]` | sintética | `info` con `Demoted: table.` |
+| 24 | next | etiqueta sin puntuación / puntuación sin etiqueta | sintética | se reconoce la cabeza (2 incidencias) |
+| 25 | next | cola que no es etiqueta ni puntuación (`(8 lines) foo`) | sintética | no es una posición: como en 4.1 |

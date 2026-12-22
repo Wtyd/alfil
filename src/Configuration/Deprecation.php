@@ -24,6 +24,9 @@ final class Deprecation
     /** The hooks are installed in the pre-4.1 directory (.githooks). */
     public const KIND_HOOKS_DIRECTORY_RENAME = 'hooks-directory-rename';
 
+    /** An installed tool package is abandoned in favour of another; Alfil keeps running both. */
+    public const KIND_PACKAGE_REPLACED = 'package-replaced';
+
     /** The hooks are still in .githooks instead of .alfil/hooks. */
     public static function forLegacyHooksDirectory(): self
     {
@@ -34,6 +37,12 @@ final class Deprecation
     public static function forLegacyBranchEnvVar(): self
     {
         return new self('', 'GITHOOKS_BRANCH', 'ALFIL_BRANCH', '5.0', self::KIND_ENV_VAR_RENAME);
+    }
+
+    /** sebastian/phpcpd is installed: phpcpd-next replaces it with the same binary. */
+    public static function forAbandonedPhpcpd(): self
+    {
+        return new self('', AbandonedPhpcpd::PACKAGE, AbandonedPhpcpd::SUCCESSOR, '', self::KIND_PACKAGE_REPLACED);
     }
 
     private string $job;
@@ -66,6 +75,11 @@ final class Deprecation
      */
     public function getWarningMessage(): string
     {
+        if ($this->kind === self::KIND_PACKAGE_REPLACED) {
+            return "Deprecated: '{$this->oldKey}' is abandoned. Its maintained successor '{$this->newKey}' "
+                . 'installs the same binary, so the jobs keep working after the swap.';
+        }
+
         return "Deprecated: '{$this->oldKey}' is renamed to '{$this->newKey}'. Will be removed in v{$this->removalVersion}.";
     }
 

@@ -366,6 +366,21 @@ class JobConfigurationTest extends UnitTestCase
         $this->assertWarningEquals("Job 'phpstan_src': unknown key 'another_bad' for type 'phpstan'.", $result);
     }
 
+    /** @test The phpcpd-next keys are known to type phpcpd. */
+    public function it_accepts_the_phpcpd_next_keys_on_phpcpd_jobs()
+    {
+        $result = new ValidationResult();
+        JobConfiguration::fromArray('phpcpd_app', [
+            'type'         => 'phpcpd',
+            'paths'        => ['app'],
+            'acknowledged' => '.phpcpd-acknowledged',
+            'preset'       => 'laravel',
+        ], $result, new JobRegistry());
+
+        $this->assertSame([], $result->getWarnings());
+        $this->assertSame([], $result->getErrors());
+    }
+
     /** @test */
     public function it_warns_when_custom_job_has_unknown_keys()
     {

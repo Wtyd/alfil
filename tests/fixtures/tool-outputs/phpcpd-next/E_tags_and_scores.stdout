@@ -1,0 +1,66 @@
+phpcpd 2.0.1 by Luciano Federico Pereira — after phpcpd 7.0-dev by Sebastian Bergmann.
+
+Scan root: __CWD__/src
+Scanned files (5), roots (1), excludes (10)
+
+Found clones (5), reordered (2), duplicated lines (43), files (5):
+
+  - src/G.php:7-17 (11 lines) [reordered] [demoted: acknowledged] +2.56
+    src/H.php:7-17
+    · in run
+    → Near-miss clone — consider parameterizing the diverging part or aligning both copies.
+
+  - src/F.php:3-19 (17 lines) [literals differ (2)] [demoted: acknowledged] +2.56
+    src/H.php:3-19
+    · in run
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+  - src/I.php:3-13 (11 lines) +2.56
+    src/J.php:3-13
+    · in a
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+  - src/F.php:7-17 (11 lines) [reordered] [demoted: acknowledged] +1.82
+    src/G.php:7-17
+    src/H.php:7-17
+    · in run
+    → Near-miss clone — consider parameterizing the diverging part or aligning both copies.
+
+  - src/F.php:3-11 (9 lines) [demoted: acknowledged] -0.31
+    src/G.php:3-11
+    · in run
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+1 asserted, 4 demoted (table 0 · registration 0).
+Acknowledged by the ledger: demoted (4) of findings (5), stale (0).
+51.81% of scanned lines (83) are duplicated code.
+Clone lines: average (12), largest (17).
+
+orphaned symbols (5) — advisory, does not affect exit code:
+
+  - Class F
+    src/F.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class G
+    src/G.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class H
+    src/H.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class I
+    src/I.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class J
+    src/J.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+Time: 0.010s, Memory: 4.00 MB — files (N) at 100.0/s

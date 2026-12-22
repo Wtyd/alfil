@@ -1,0 +1,63 @@
+phpcpd 2.0.1 by Luciano Federico Pereira — after phpcpd 7.0-dev by Sebastian Bergmann.
+
+Scan roots:
+  __CWD__/src
+  __CWD__/config
+Scanned files (7), roots (2), excludes (10)
+
+Found clones (4), duplicated lines (124), files (7):
+
+  - src/A.php:5-19 (15 lines) [demoted: acknowledged] +2.56
+    src/D.php:20-34
+    · in compute
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+  - src/A.php:3-18 (16 lines) [demoted: acknowledged] +2.56
+    src/D.php:3-18
+    · in compute
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+  - src/A.php:3-19 (17 lines) [demoted: acknowledged] +1.39
+    src/B.php:3-19
+    src/C.php:3-19
+    src/with space/E (copy).php:3-19
+    · in compute
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+  - config/a.php:3-44 (42 lines) [demoted: acknowledged] +0.93
+    config/b.php:3-44
+    → Consider extracting the shared lines into a reusable method, class, or trait.
+
+0 asserted, 4 demoted (table 0 · registration 0).
+Acknowledged by the ledger: demoted (4) of findings (4), stale (0).
+62.63% of scanned lines (198) are duplicated code.
+Clone lines: average (22), largest (42).
+
+orphaned symbols (5) — advisory, does not affect exit code:
+
+  - Class A
+    src/A.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class B
+    src/B.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class C
+    src/C.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class D
+    src/D.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+  - Class E
+    src/with space/E (copy).php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+Time: 0.010s, Memory: 4.00 MB — files (N) at 100.0/s

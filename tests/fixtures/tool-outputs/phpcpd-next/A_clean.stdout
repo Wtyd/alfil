@@ -1,0 +1,15 @@
+phpcpd 2.0.1 by Luciano Federico Pereira — after phpcpd 7.0-dev by Sebastian Bergmann.
+
+Scan root: __CWD__/src
+Scanned files (1), roots (1), excludes (10)
+
+No code clones found.
+
+orphaned symbols (1) — advisory, does not affect exit code:
+
+  - Class K
+    src/K.php:3
+    → never referenced
+    ⤷ whole file is unwired — no symbol declared here is referenced
+
+Time: 0.010s, Memory: 4.00 MB — files (N) at 100.0/s

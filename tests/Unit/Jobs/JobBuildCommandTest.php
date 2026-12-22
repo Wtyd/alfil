@@ -188,6 +188,22 @@ class JobBuildCommandTest extends UnitTestCase
         $this->assertStringContainsString('--exclude tests', $command);
     }
 
+    /** @test phpcpd-next keys: the ledger and the preset, ahead of the paths. */
+    public function phpcpd_builds_with_the_phpcpd_next_ledger_and_preset()
+    {
+        $job = new PhpcpdJob(new JobConfiguration('cpd', 'phpcpd', [
+            'paths'        => ['app'],
+            'acknowledged' => '.phpcpd-acknowledged',
+            'preset'       => 'laravel',
+        ]));
+
+        $command = $job->buildCommand();
+
+        $this->assertStringContainsString(' --acknowledged=.phpcpd-acknowledged ', $command);
+        $this->assertStringContainsString(' --preset=laravel ', $command);
+        $this->assertStringEndsWith(' app', $command);
+    }
+
     /** @test */
     public function script_job_uses_executable_path()
     {

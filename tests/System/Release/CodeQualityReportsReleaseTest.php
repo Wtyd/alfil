@@ -51,4 +51,54 @@ class CodeQualityReportsReleaseTest extends ReleaseTestCase
         $this->assertSame('DuplicatedCode', $issues[0]['check_name']);
         $this->assertNotSame($issues[0]['fingerprint'], $issues[1]['fingerprint']);
     }
+
+    /**
+     * FEAT-47 · phpcpd-next installs the same `vendor/bin/phpcpd` but follows the
+     * size of each clone with tags and a score. The parser read none of those
+     * heads, so each clone lost its first position and most were dropped. The
+     * executable replays a real phpcpd-next 2.0.1 report (it needs PHP 8.4):
+     * 4 clones, 2 of them acknowledged, with `--verbose` code in between.
+     *
+     * @test
+     */
+    public function phar_reports_the_clones_phpcpd_next_finds_and_demotes_the_acknowledged(): void
+    {
+        $fixture = getcwd() . '/tests/fixtures/tool-outputs/phpcpd-next/C_acknowledged_partial_verbose.stdout';
+        $executable = self::TESTS_PATH . '/phpcpd-next';
+        file_put_contents($executable, "#!/bin/sh\ncat " . escapeshellarg($fixture) . "\nexit 1\n");
+        chmod($executable, 0755);
+        $config = self::TESTS_PATH . '/alfil.php';
+        $this->configurationFileBuilder->enableV3Mode();
+        $this->configurationFileBuilder
+            ->setV3Hooks([])
+            ->setV3Flows(['qa' => ['jobs' => ['phpcpd_src']]])
+            ->setV3Jobs(['phpcpd_src' => [
+                'type'            => 'phpcpd',
+                'executable-path' => realpath($executable),
+                'acknowledged'    => '.phpcpd-acknowledged',
+                'paths'           => [self::TESTS_PATH . '/src'],
+            ],
+            ]);
+        file_put_contents($config, $this->configurationFileBuilder->buildV3Php());
+        $run = function (string $format) use ($config): string {
+            return (string) shell_exec(sprintf('%s flow qa --format=%s --config=%s 2>/dev/null', $this->alfil, $format, escapeshellarg($config)));
+        };
+
+        $issues = json_decode($codeclimate = $run('codeclimate'), true);
+        $sarif = json_decode($run('sarif'), true);
+
+        $this->assertIsArray($issues, $codeclimate);
+        $this->assertSame(
+            ['info' => 6, 'minor' => 4],
+            array_count_values(array_column($issues, 'severity')),
+            'One issue per position; the acknowledged clones are info'
+        );
+        $this->assertStringEndsWith('Demoted: acknowledged.', $issues[0]['description']);
+        $this->assertIsArray($sarif);
+        $this->assertSame('https://github.com/phpcpd-next/phpcpd', $sarif['runs'][0]['tool']['driver']['informationUri']);
+        $this->assertSame(
+            ['note' => 6, 'warning' => 4],
+            array_count_values(array_column($sarif['runs'][0]['results'], 'level'))
+        );
+    }
 }
