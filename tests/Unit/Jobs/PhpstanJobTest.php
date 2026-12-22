@@ -47,7 +47,7 @@ class PhpstanJobTest extends UnitTestCase
     {
         $job = new PhpstanJob(new JobConfiguration('phpstan_src', 'phpstan', ['paths' => ['src']]));
 
-        $this->assertSame([sys_get_temp_dir() . '/phpstan'], $job->getCachePaths());
+        $this->assertSame($this->cachePathsIn(sys_get_temp_dir() . '/phpstan'), $job->getCachePaths());
     }
 
     /** @test */
@@ -58,7 +58,7 @@ class PhpstanJobTest extends UnitTestCase
             'config' => $this->sandbox . '/missing.neon',
         ]));
 
-        $this->assertSame([sys_get_temp_dir() . '/phpstan'], $job->getCachePaths());
+        $this->assertSame($this->cachePathsIn(sys_get_temp_dir() . '/phpstan'), $job->getCachePaths());
     }
 
     /** @test */
@@ -71,7 +71,7 @@ class PhpstanJobTest extends UnitTestCase
             'config' => $config,
         ]));
 
-        $this->assertSame([sys_get_temp_dir() . '/phpstan'], $job->getCachePaths());
+        $this->assertSame($this->cachePathsIn(sys_get_temp_dir() . '/phpstan'), $job->getCachePaths());
     }
 
     /** @test */
@@ -88,7 +88,7 @@ class PhpstanJobTest extends UnitTestCase
         ]));
 
         $expected = (getcwd() ?: '.') . '/qa/luz/cache';
-        $this->assertSame([$expected], $job->getCachePaths());
+        $this->assertSame($this->cachePathsIn($expected), $job->getCachePaths());
     }
 
     /** @test */
@@ -104,7 +104,7 @@ class PhpstanJobTest extends UnitTestCase
             'config' => $config,
         ]));
 
-        $this->assertSame([sys_get_temp_dir() . '/phpstan'], $job->getCachePaths());
+        $this->assertSame($this->cachePathsIn(sys_get_temp_dir() . '/phpstan'), $job->getCachePaths());
         $warning = $job->getCacheResolutionWarning();
         $this->assertNotNull($warning);
         $this->assertStringContainsString('placeholder', $warning);
@@ -126,7 +126,7 @@ class PhpstanJobTest extends UnitTestCase
             'config' => $config,
         ]));
 
-        $this->assertSame([sys_get_temp_dir() . '/phpstan'], $job->getCachePaths());
+        $this->assertSame($this->cachePathsIn(sys_get_temp_dir() . '/phpstan'), $job->getCachePaths());
         $this->assertNull($job->getCacheResolutionWarning());
     }
 
@@ -164,7 +164,7 @@ class PhpstanJobTest extends UnitTestCase
             'config' => $config,
         ]));
 
-        $this->assertSamePath([realpath($this->sandbox) . '/cache'], $job->getCachePaths());
+        $this->assertSamePath($this->cachePathsIn(realpath($this->sandbox) . '/cache'), $job->getCachePaths());
     }
 
     /**
@@ -389,6 +389,16 @@ class PhpstanJobTest extends UnitTestCase
         $this->assertSame("_phpstan_internal", $capability->getArgumentKey());
         $this->assertSame(1, $capability->getMinimumThreads());
         $this->assertFalse($capability->isControllable());
+    }
+
+    /**
+     * What PHPStan writes in its tmpDir (BUG-49): the tmpDir itself is never cleared.
+     *
+     * @return string[]
+     */
+    private function cachePathsIn(string $tmpDir): array
+    {
+        return [$tmpDir . '/resultCache.php', $tmpDir . '/cache'];
     }
 
     private function writeNeon(string $name, string $content): string

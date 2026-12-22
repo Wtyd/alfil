@@ -30,6 +30,12 @@ Alfil tries to find the **effective** cache path for each job, in this order of 
 | **Rector** | Best-effort regex over `cacheDirectory(...)` in `rector.php` (recognises literals, `__DIR__ . '/literal'`, `sys_get_temp_dir() . '/literal'`) | `{sys_get_temp_dir}/rector_cached_files` |
 | **PHP-CS-Fixer** | Job arg `cache-file` (passed as `--cache-file` to the tool, which respects it over the config) → best-effort regex over `setCacheFile(...)` in `.php-cs-fixer.php` | `.php-cs-fixer.cache` |
 
+## What is deleted in a cache directory
+
+PHPStan's `tmpDir` is its working directory, and it is often shared with other tools (`qa/cache`). `cache:clear` deletes only what PHPStan writes there — `resultCache.php` and the `cache/` directory — and leaves the directory and everything else in it.
+
+Psalm's `cacheDirectory` and Rector's cache directory are deleted whole, as `psalm --clear-cache` and `rector --clear-cache` do: both tools treat that directory as their own. Do not point them at a directory shared with anything else.
+
 ## Last-resort override: `cache-dir` (Rector only)
 
 When `rector.php` sets `cacheDirectory()` with a dynamic expression — a variable, an environment helper, a custom function — Alfil **cannot** resolve the path statically. In that case `cache:clear` falls back to the default and prints a warning:

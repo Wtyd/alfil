@@ -96,11 +96,23 @@ class PhpstanJob extends JobAbstract
                     // returning a literal path that won't exist on disk.
                     $this->cacheUnresolvable = true;
                 } else {
-                    return [$tmpDir];
+                    return $this->cachePathsIn($tmpDir);
                 }
             }
         }
-        return [sys_get_temp_dir() . '/phpstan'];
+        return $this->cachePathsIn(sys_get_temp_dir() . '/phpstan');
+    }
+
+    /**
+     * What PHPStan writes in its tmpDir: the result cache and the container
+     * cache. The tmpDir itself is a working directory, often shared with other
+     * tools (`qa/cache`), so neither it nor anything else in it is cleared.
+     *
+     * @return string[]
+     */
+    private function cachePathsIn(string $tmpDir): array
+    {
+        return [$tmpDir . '/resultCache.php', $tmpDir . '/cache'];
     }
 
     public function getCacheResolutionWarning(): ?string

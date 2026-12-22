@@ -175,6 +175,66 @@ class CacheClearCommandTest extends SystemTestCase
         $this->assertDirectoryDoesNotExist($cacheDir);
     }
 
+    public function phpstanTmpDirProvider(): array
+    {
+        $phpstanOwn = ['resultCache.php', 'cache/nette.configurator/Container_x.php', 'cache/PHPStan/a/b.php'];
+        $foreign = ['.gitkeep', '.phpcs.result.cache', 'rector/x', 'resultCache.php.bak'];
+
+        return [
+            'dedicated to phpstan'       => [$phpstanOwn, []],
+            'shared with other tools'    => [$phpstanOwn, $foreign],
+            'only foreign files'         => [[], $foreign],
+            'does not exist'             => [null, []],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider phpstanTmpDirProvider
+     * BUG-49: tmpDir is PHPStan's working directory, often shared (`qa/cache`).
+     * Only what PHPStan writes there goes: its result cache and its `cache/`.
+     *
+     * @param string[]|null $phpstanFiles null: the tmpDir does not exist
+     * @param string[] $foreignFiles
+     */
+    public function phpstan_clears_only_its_own_files_in_tmp_dir(?array $phpstanFiles, array $foreignFiles)
+    {
+        $tmpDir = getcwd() . '/' . self::TESTS_PATH . '/qa/cache';
+        $this->cacheArtifacts[] = getcwd() . '/' . self::TESTS_PATH . '/qa';
+        if ($phpstanFiles !== null) {
+            foreach (array_merge($phpstanFiles, $foreignFiles) as $file) {
+                @mkdir(dirname("$tmpDir/$file"), 0755, true);
+                file_put_contents("$tmpDir/$file", 'x');
+            }
+            @mkdir($tmpDir, 0755, true);
+        }
+        $neon = self::TESTS_PATH . '/phpstan.neon';
+        file_put_contents($neon, "parameters:\n    level: 0\n    tmpDir: $tmpDir\n");
+        $this->cacheArtifacts[] = $neon;
+
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => ['phpstan_src']]])
+            ->setV3Jobs([
+                'phpstan_src' => ['type' => 'phpstan', 'config' => $neon, 'paths' => [self::TESTS_PATH . '/src']],
+            ])
+            ->buildInFileSystem();
+
+        $this->artisan("cache:clear phpstan_src --config=$this->configPath")
+            ->assertExitCode(0);
+
+        if ($phpstanFiles === null) {
+            $this->assertDirectoryDoesNotExist($tmpDir, 'cache:clear must not create the tmpDir');
+            return;
+        }
+        $this->assertDirectoryExists($tmpDir);
+        $this->assertFileDoesNotExist("$tmpDir/resultCache.php");
+        $this->assertDirectoryDoesNotExist("$tmpDir/cache");
+        foreach ($foreignFiles as $file) {
+            $this->assertFileExists("$tmpDir/$file");
+        }
+    }
+
     private function createCacheFile(string $path): void
     {
         file_put_contents($path, 'fake');

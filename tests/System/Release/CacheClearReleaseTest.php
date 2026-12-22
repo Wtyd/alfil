@@ -86,12 +86,46 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
         $cacheDir = getcwd() . '/qa-cache';
         $this->mkArtifactDir($cacheDir);
-        file_put_contents("$cacheDir/cache.bin", 'fake');
+        file_put_contents("$cacheDir/resultCache.php", 'fake');
 
         passthru("$this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
-        $this->assertDirectoryDoesNotExist($cacheDir);
+        $this->assertFileDoesNotExist("$cacheDir/resultCache.php");
+    }
+
+    /**
+     * @test
+     * BUG-49: tmpDir es el directorio de trabajo de PHPStan y suele estar
+     * compartido (`qa/cache`). Hasta 4.1 cache:clear lo borraba entero, con
+     * las cachés de otras herramientas y un .gitkeep versionado dentro.
+     */
+    public function release_phpstan_clears_only_its_own_files_in_a_shared_tmp_dir()
+    {
+        $cacheDir = getcwd() . '/qa-shared-cache';
+        $this->writeJobConfig([
+            'phpstan_src' => [
+                'type'   => 'phpstan',
+                'config' => self::TESTS_PATH . '/phpstan-shared.neon',
+                'paths'  => [self::TESTS_PATH . '/src'],
+            ],
+        ]);
+        $this->writeArtifact(self::TESTS_PATH . '/phpstan-shared.neon', "parameters:\n    tmpDir: $cacheDir\n");
+        $this->mkArtifactDir($cacheDir);
+        mkdir("$cacheDir/cache/nette.configurator", 0755, true);
+        mkdir("$cacheDir/rector");
+        foreach (['resultCache.php', 'cache/nette.configurator/Container.php', '.gitkeep', '.phpcs.result.cache', 'rector/x'] as $file) {
+            file_put_contents("$cacheDir/$file", 'fake');
+        }
+
+        passthru("$this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
+
+        $this->assertEquals(0, $exitCode);
+        $this->assertFileDoesNotExist("$cacheDir/resultCache.php");
+        $this->assertDirectoryDoesNotExist("$cacheDir/cache");
+        $this->assertFileExists("$cacheDir/.gitkeep");
+        $this->assertFileExists("$cacheDir/.phpcs.result.cache");
+        $this->assertFileExists("$cacheDir/rector/x");
     }
 
     /**
