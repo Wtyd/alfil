@@ -235,7 +235,7 @@ class ResolvesHookInputTest extends UnitTestCase
         $files = $double->files();
         $this->assertNotNull($files);
         // One entry: the comma and the space are part of the name.
-        $this->assertSame([realpath($this->existingFile)], $files->getValid());
+        $this->assertSame([$this->slashed(realpath($this->existingFile))], $files->getValid());
         $this->assertSame([[], [], 1], [$files->getInvalid(), $files->getExcluded(), $files->getTotalProvided()]);
     }
 
@@ -264,7 +264,7 @@ class ResolvesHookInputTest extends UnitTestCase
             $this->assertSame(['event' => 'stop', 'silent' => false, 'agent' => 'claude'], $double->call());
             $files = $double->files();
             $this->assertNotNull($files);
-            $this->assertSame([realpath($this->existingFile)], $files->getValid());
+            $this->assertSame([$this->slashed(realpath($this->existingFile))], $files->getValid());
         } finally {
             $this->removeLink($link);
         }
@@ -455,7 +455,7 @@ class ResolvesHookInputTest extends UnitTestCase
         $this->assertSame(['event' => 'post-tool-use', 'silent' => false, 'agent' => 'codex'], $double->call());
         $files = $double->files();
         $this->assertNotNull($files);
-        $this->assertSame([realpath($this->existingFile), realpath($second)], $files->getValid());
+        $this->assertSame($this->slashed([realpath($this->existingFile), realpath($second)]), $files->getValid());
         $this->assertSame(2, $files->getTotalProvided());
     }
 }

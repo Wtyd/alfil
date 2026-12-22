@@ -8,6 +8,7 @@ use Wtyd\Alfil\Execution\AgentHookInput;
 use Wtyd\Alfil\Execution\Exception\AgentHookInputException;
 use Wtyd\Alfil\Execution\InputFilesResolution;
 use Wtyd\Alfil\Output\OutputFormats;
+use Wtyd\Alfil\Utils\Platform;
 use Wtyd\Alfil\Utils\StdinReader;
 
 /**
@@ -134,7 +135,9 @@ trait ResolvesHookInput
         foreach ($files as $file) {
             $path = realpath($file);
             if ($path !== false && is_file($path)) {
-                $canonical[] = $path;
+                // With `/` on Windows too, as `--files` hands its files on: the
+                // patterns of `only-files` and `exclude-files` are written with it.
+                $canonical[] = Platform::isWindows() ? str_replace('\\', '/', $path) : $path;
             }
         }
         if ($canonical === []) {

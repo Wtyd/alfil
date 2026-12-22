@@ -197,6 +197,30 @@ PHP;
         ];
     }
 
+    /**
+     * @test
+     * `--fast-dirty` asks git for the files; their names come back through
+     * cmd.exe twice, once from git and once to the job.
+     */
+    public function fast_dirty_gives_the_job_the_files_of_the_working_tree(): void
+    {
+        $git = 'git -C "' . $this->project . '" -c user.name=test -c user.email=test@example.com ';
+        shell_exec($git . 'init --quiet 2>&1');
+        shell_exec($git . 'add . 2>&1');
+        shell_exec($git . 'commit --quiet --no-verify -m first 2>&1');
+        $this->write('src/Foo.php', '<?php // changed');
+        $this->write('src/new file.php', '<?php');
+        $this->write('src/50%.php', '<?php');
+
+        $run = $this->alfil(['job', 'lint', '--format=json', '--fast-dirty']);
+
+        $this->assertSame(0, $run->getExitCode(), $run->getOutput() . $run->getErrorOutput());
+        $received = $this->jobArguments();
+        $this->assertCount(1, $received);
+        sort($received[0]);
+        $this->assertSame(['src/50%.php', 'src/Foo.php', 'src/new file.php'], $received[0]);
+    }
+
     /** @test */
     public function the_payload_goes_to_the_file_output_names(): void
     {

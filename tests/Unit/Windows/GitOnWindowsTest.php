@@ -181,6 +181,44 @@ PHP
         $this->assertSame((string) $commits, trim($this->git('rev-list --count HEAD')), "git said:\n$said");
     }
 
+    /**
+     * @test
+     * @group slow
+     *
+     * The usual pre-commit: the job checks the files being committed and no
+     * other. Their names go from git to Alfil to cmd.exe to the job.
+     */
+    public function a_pre_commit_hook_gives_the_job_the_files_being_committed(): void
+    {
+        $this->write('alfil.php', <<<'PHP'
+<?php return [
+    'hooks' => ['pre-commit' => [['flow' => 'check', 'execution' => 'fast']]],
+    'flows' => ['check' => ['jobs' => ['lint']]],
+    'jobs'  => ['lint' => ['type' => 'custom', 'script' => 'php hook-job.php', 'paths' => ['src'], 'accelerable' => true]],
+];
+PHP
+        );
+        $this->write(
+            'hook-job.php',
+            '<?php file_put_contents(__DIR__ . "/hook-args.json", json_encode(array_slice($argv, 1), JSON_UNESCAPED_SLASHES));'
+        );
+        $alfil = 'php ' . str_replace('\\', '/', $this->alfil) . '/alfil';
+        (new HookInstaller($this->repo))->install(['pre-commit'], $alfil, 'alfil.php');
+
+        foreach (['src/Foo.php', 'src/my file.php', 'src/100%.php', 'src/NotStaged.php', 'docs/guide.md'] as $file) {
+            $this->write($file, '<?php');
+        }
+        $this->git('add src/Foo.php "src/my file.php" docs/guide.md');
+        $this->git('add ' . ShellArgument::quote('src/100%.php'));
+        $said = $this->git('commit --quiet -m second');
+
+        $this->assertFileExists($this->repo . '/hook-args.json', "The hook did not run the job. git said:\n$said");
+        $received = (array) json_decode((string) file_get_contents($this->repo . '/hook-args.json'), true);
+        sort($received);
+        $this->assertSame(['src/100%.php', 'src/Foo.php', 'src/my file.php'], $received);
+        $this->assertSame('2', trim($this->git('rev-list --count HEAD')), "git said:\n$said");
+    }
+
     /** @return array<string, array{0: bool, 1: int}> */
     public function verdictsOfTheHook(): array
     {

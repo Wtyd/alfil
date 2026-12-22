@@ -67,6 +67,7 @@ Contra un repositorio real en el directorio temporal.
 | `HookInstaller::install` | — | — | script con finales `\n`, `core.hooksPath` = `.alfil/hooks` |
 | `HookInstaller::clean` | — | hooks instalados | se borran y `core.hooksPath` queda sin valor |
 | commit real con el hook instalado | veredicto del job | pasa · falla | el commit se hace · se rechaza |
+| commit real, hook en modo `fast` | ficheros del commit | bajo `paths` (llano · espacio · `%`) · fuera de `paths` · sin añadir al stage | el job recibe solo los tres primeros |
 
 El commit real recorre el camino entero: Git for Windows ejecuta el script con su `sh`, el script
 arranca Alfil y Alfil ejecuta el job bajo `cmd.exe`. `HookStatusInspector` (un hook cuenta como
@@ -95,11 +96,12 @@ cobertura de `app/Commands` en Windows: la suite de sistema no corre allí.
 | `job --files=` | cómo se escribe el fichero | relativo `\` · relativo `/` · absoluto `\` · dos ficheros | el job recibe cada uno como un argumento, con `/` |
 | | carácter del nombre | espacio · `%` · `!` · `&` | llega idéntico (I1) |
 | salida de texto | comando × CI | `job` · `flow` secuencial · `flow` paralelo, dentro y fuera de CI | se ve lo que imprimió el job KO (**patógena**) |
+| `job --fast-dirty` | ficheros del árbol de trabajo | modificado · nuevo con espacio · nuevo con `%` | el job recibe los tres |
 | `--output=` | ruta con `\` | — | el payload queda en ese fichero |
 | `conf:check --format=json` | jobs cuyo ejecutable solo resuelve el PATH | — | válido, sin `executable not found` |
 | `system:info --format=json` | — | — | `cpus` = `NUMBER_OF_PROCESSORS`; memoria `null` |
 | `hook` + `status --format=json` | — | repo recién creado | hook instalado, `synced`, `executable: true`, `core.hooksPath` = `.alfil/hooks` |
-| `job --format=agent-hook --hook-input` | fichero del evento | bajo `paths` con `\` · con `/` · con espacio · fuera de `paths` · no existe | bloquea y el job recibe ese fichero · · · silencio · silencio |
+| `job --format=agent-hook --hook-input` | fichero del evento | bajo `paths` con `\` · con `/` · con espacio · fuera de `paths` · no existe | bloquea y el job recibe ese fichero con `/`, como por `--files` · · · silencio · silencio |
 
 ## Clases patógenas
 
