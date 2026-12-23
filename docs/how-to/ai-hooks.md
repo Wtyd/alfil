@@ -352,9 +352,11 @@ deliberately **no** detection from the environment: the agent is always written 
 command.
 
 !!! warning "Built from each agent's reference"
-    Claude Code has been run with every event, and GitHub Copilot CLI with `agentStop`. The other
-    answers and fields come from each agent's hooks reference and source code, read in December
-    2026: they have not been run against the agent yet. Agents change their hooks between
+    Claude Code and OpenAI Codex CLI have been run with every event, and GitHub Copilot CLI with
+    `agentStop`. The other answers and fields come from each agent's hooks reference and source
+    code, read in December 2026: they have not been run against the agent yet. With Codex, the
+    files of an `apply_patch` edit are read as its source code lays them out; that event has not
+    been seen yet. Agents change their hooks between
     releases; if one of them ignores Alfil's answer, please open an issue with its version.
 
 ### What Alfil answers
@@ -395,7 +397,7 @@ The same hook, agent by agent. **Bold** marks what one agent does its own way.
 | Unit of the timeout | seconds | seconds (`timeoutSec`) | seconds | **milliseconds** | seconds |
 | Non-zero exit of a hook before a tool | goes on | **denies the tool** | goes on | goes on | goes on |
 | Run without a shell (`args`) | yes | yes (`exec`) | not documented | not documented | not documented |
-| Run with Alfil | every event | `agentStop` | not yet | not yet | not yet |
+| Run with Alfil | every event | `agentStop` | every event (0.180.0) | not yet | not yet |
 
 What every agent shares: the event arrives as JSON on stdin, the answer is one JSON object on
 stdout, exit `0` is the code they all read it on, and an empty stdout lets the agent go on.

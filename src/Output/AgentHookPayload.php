@@ -6,8 +6,8 @@ namespace Wtyd\Alfil\Output;
 
 /**
  * The answer each agent reads from a hook that stops it, by event. Taken from
- * each agent's hook reference (December 2026); only Claude Code's shapes, and
- * Copilot CLI's stop, have been run against the real agent.
+ * each agent's hook reference (December 2026). Run against the real agent:
+ * every shape of Claude Code and Codex CLI (0.180.0), and Copilot CLI's stop.
  *
  * After a tool, Codex and Gemini replace the tool's result with a blocking
  * decision, so the agent would think its edit failed: they get the context
