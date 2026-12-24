@@ -52,6 +52,44 @@ class ProcessTreeKillReleaseTest extends ReleaseTestCase
     /** @test */
     public function phar_kills_the_whole_process_tree_when_memory_budget_fail_above_fires(): void
     {
+        [$exitCode, $stdout] = $this->runFlowOverTheBudget('json');
+        $decoded = json_decode($stdout, true);
+
+        $this->assertSame(1, $exitCode, 'the flow must fail once the budget is crossed');
+        $this->assertIsArray($decoded, 'stdout is not JSON: ' . $stdout);
+        $this->assertSame('flow memory-budget exceeded', $decoded['jobs'][0]['killedReason'] ?? null);
+        $this->assertProcessGone($this->readPidFile($this->shellPidFile), 'inner shell');
+        $this->assertProcessGone($this->readPidFile($this->sleeperPidFile), 'sleeper (grandchild of the wrapper)');
+        $this->assertProcessGone($this->readPidFile($this->burnerPidFile), 'memory burner (the process holding the RAM)');
+    }
+
+    public function whereTheKillIsToldProvider(): array
+    {
+        return [
+            'text, where the output of the job is shown' => ['text', 'Job killed: flow memory-budget exceeded'],
+            'junit, in the message of the failure'       => ['junit', 'message="tree killed: flow memory-budget exceeded"'],
+        ];
+    }
+
+    /**
+     * 4.2 — up to 4.1 only `killedReason` and the agent hook said why the job
+     * had died: the text showed what the job had written and nothing else, and
+     * the JUnit failure said `tree failed`.
+     *
+     * @test
+     * @dataProvider whereTheKillIsToldProvider
+     */
+    public function phar_says_that_the_memory_budget_killed_the_job(string $format, string $expected): void
+    {
+        [$exitCode, $stdout] = $this->runFlowOverTheBudget($format);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString($expected, $stdout);
+    }
+
+    /** @return array{0: int, 1: string} exit code and stdout */
+    private function runFlowOverTheBudget(string $format): array
+    {
         $burner = getcwd() . '/tests/Fixtures/scripts/memory-burner.php';
         $config = [
             'flows' => [
@@ -69,17 +107,11 @@ class ProcessTreeKillReleaseTest extends ReleaseTestCase
 
         $output = [];
         exec(
-            sprintf('cd %s && ./alfil flow qa --format=json --config=githooks.php 2>/dev/null', self::TESTS_PATH),
+            sprintf('cd %s && ./alfil flow qa --format=%s --config=githooks.php 2>/dev/null', self::TESTS_PATH, $format),
             $output,
             $exitCode
         );
-        $decoded = json_decode(implode("\n", $output), true);
 
-        $this->assertSame(1, $exitCode, 'the flow must fail once the budget is crossed');
-        $this->assertIsArray($decoded, 'stdout is not JSON: ' . implode("\n", $output));
-        $this->assertSame('flow memory-budget exceeded', $decoded['jobs'][0]['killedReason'] ?? null);
-        $this->assertProcessGone($this->readPidFile($this->shellPidFile), 'inner shell');
-        $this->assertProcessGone($this->readPidFile($this->sleeperPidFile), 'sleeper (grandchild of the wrapper)');
-        $this->assertProcessGone($this->readPidFile($this->burnerPidFile), 'memory burner (the process holding the RAM)');
+        return [$exitCode, implode("\n", $output)];
     }
 }

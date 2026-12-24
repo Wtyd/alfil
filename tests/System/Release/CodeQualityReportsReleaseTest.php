@@ -101,4 +101,55 @@ class CodeQualityReportsReleaseTest extends ReleaseTestCase
             array_count_values(array_column($sarif['runs'][0]['results'], 'level'))
         );
     }
+
+    /**
+     * `'diff' => true` reached php-cs-fixer as `--show-diff`, which version 3
+     * does not have: the job died on the option and reported nothing. The
+     * executable refuses it with the same words and otherwise replays a real
+     * php-cs-fixer 3.95 report (`--format=gitlab --diff`, 6 rules broken).
+     *
+     * @test
+     */
+    public function phar_asks_php_cs_fixer_for_the_diff_and_reports_the_rules_it_breaks(): void
+    {
+        $report = self::TESTS_PATH . '/php-cs-fixer-report.json';
+        file_put_contents($report, str_replace(
+            '__CWD__',
+            (string) getcwd(),
+            (string) file_get_contents('tests/fixtures/tool-outputs/php-cs-fixer/D_gitlab_diff.stdout')
+        ));
+        $executable = self::TESTS_PATH . '/php-cs-fixer';
+        $arguments = (string) realpath(self::TESTS_PATH) . '/php-cs-fixer-arguments';
+        file_put_contents($executable, "#!/bin/sh\n"
+            . 'echo "$*" > ' . escapeshellarg($arguments) . "\n"
+            . 'case " $* " in *" --show-diff "*) echo \'The "--show-diff" option does not exist.\' >&2; exit 1;; esac' . "\n"
+            . 'cat ' . escapeshellarg((string) realpath($report)) . "\nexit 8\n");
+        chmod($executable, 0755);
+        $config = self::TESTS_PATH . '/alfil.php';
+        $this->configurationFileBuilder->enableV3Mode();
+        $this->configurationFileBuilder
+            ->setV3Hooks([])
+            ->setV3Flows(['qa' => ['jobs' => ['fixer_src']]])
+            ->setV3Jobs(['fixer_src' => [
+                'type'            => 'php-cs-fixer',
+                'executable-path' => realpath($executable),
+                'dry-run'         => true,
+                'diff'            => true,
+                'paths'           => [self::TESTS_PATH . '/src'],
+            ],
+            ]);
+        file_put_contents($config, $this->configurationFileBuilder->buildV3Php());
+
+        $output = (string) shell_exec(sprintf(
+            '%s flow qa --format=codeclimate --config=%s 2>/dev/null',
+            $this->alfil,
+            escapeshellarg($config)
+        ));
+
+        $this->assertStringContainsString(' --diff ', ' ' . trim((string) file_get_contents($arguments)) . ' ');
+        $issues = json_decode($output, true);
+        $this->assertIsArray($issues, $output);
+        $this->assertCount(6, $issues, $output);
+        $this->assertSame(['src/E.php', 2], [$issues[0]['location']['path'], $issues[0]['location']['lines']['begin']]);
+    }
 }

@@ -208,8 +208,9 @@ class JobReleaseTest extends ReleaseTestCase
      * job's `memoryThreshold` stays null here.
      *
      * Asserts the threshold reaches the job (warnAbove/failAbove surface
-     * unconditionally once configured, so this is deterministic even for an
-     * instant job whose RSS never crosses the limit). Covers AC-001/AC-002.
+     * unconditionally once configured). The limits are far above what the job
+     * can use: with 1 and 2 MB the run failed now and then, when the sampler
+     * read some 22 MB for a `true`. Covers AC-001/AC-002.
      *
      * @test
      */
@@ -222,7 +223,7 @@ class JobReleaseTest extends ReleaseTestCase
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
         passthru(
-            "$this->alfil job qjob --memory-warn-above=1 --memory-fail-above=2 --stats --format=json --config=$this->configPath 2>/dev/null",
+            "$this->alfil job qjob --memory-warn-above=4096 --memory-fail-above=8192 --stats --format=json --config=$this->configPath 2>/dev/null",
             $exitCode
         );
 
@@ -235,8 +236,8 @@ class JobReleaseTest extends ReleaseTestCase
             $threshold,
             'CLI memory overrides did not reach the job — BUG-28: the flags were inert on `job`.'
         );
-        $this->assertSame(1, $threshold['warnAbove']);
-        $this->assertSame(2, $threshold['failAbove']);
+        $this->assertSame(4096, $threshold['warnAbove']);
+        $this->assertSame(8192, $threshold['failAbove']);
     }
 
     /**

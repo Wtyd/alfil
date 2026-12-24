@@ -64,7 +64,7 @@ class DiagnosticsJsonReleaseTest extends ReleaseTestCase
         $decoded = json_decode($this->getActualOutput(), true);
 
         $this->assertIsArray($decoded, 'stdout must be a single parseable JSON object');
-        $this->assertSame(['version', 'cpus', 'processes', 'warning'], array_keys($decoded));
+        $this->assertSame(['version', 'cpus', 'processes', 'memory', 'warning'], array_keys($decoded));
         $this->assertIsInt($decoded['cpus']);
     }
 }

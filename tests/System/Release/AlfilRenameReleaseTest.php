@@ -132,11 +132,17 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
         ], [$payload['deprecations'], $payload['warnings']]);
     }
 
-    /** @test alfil.local.php overrides alfil.php, with nothing to deprecate. */
+    /**
+     * @test alfil.local.php overrides alfil.php, with nothing to deprecate. The override
+     * carries a memory-budget because, since 4.2, a parallel flow without one is a warning.
+     */
     public function alfil_local_php_overrides_alfil_php()
     {
         file_put_contents(self::TESTS_PATH . '/alfil.php', self::V3);
-        file_put_contents(self::TESTS_PATH . '/alfil.local.php', "<?php return ['flows' => ['options' => ['processes' => 3]]];");
+        file_put_contents(
+            self::TESTS_PATH . '/alfil.local.php',
+            "<?php return ['flows' => ['options' => ['processes' => 3, 'memory-budget' => ['warn-above' => 4096]]]];"
+        );
 
         [$exitCode, $stdout] = $this->runInTestsDir('conf:check --format=json');
         $payload = json_decode($stdout, true);

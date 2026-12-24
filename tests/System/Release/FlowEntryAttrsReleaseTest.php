@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\System\Release;
 
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 use Tests\ReleaseTestCase;
 
 /**
@@ -578,7 +580,8 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
     /**
      * The reported case: `--stats` sends the run down the parallel path, which
      * waited for ever for the job the filter took out (100 % CPU, no output).
-     * The `timeout` turns that hang into exit 124 instead of a stuck suite.
+     * The limit of 30 seconds turns that hang into exit 124 instead of a stuck
+     * suite.
      *
      * @test
      * @dataProvider needsLeftOutProvider
@@ -593,13 +596,13 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
             ]);
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        $base = sprintf('%s flow qa %s --format=json --config=%s', $this->alfil, $filter, $this->configPath);
-        exec("timeout 30 $base --stats 2>/dev/null", $lines, $exitCode);
-        exec("timeout 30 $base --dry-run 2>/dev/null", $dryLines, $dryExitCode);
+        $base = [$this->alfil, 'flow', 'qa', $filter, '--format=json', "--config=$this->configPath"];
+        [$exitCode, $stdout] = $this->runWithin30Seconds(array_merge($base, ['--stats']));
+        [$dryExitCode, $dryStdout] = $this->runWithin30Seconds(array_merge($base, ['--dry-run']));
 
         $this->assertNotSame(124, $exitCode, 'The run must end, not wait for the job the filter left out');
         $this->assertSame(0, $exitCode);
-        $decoded = json_decode(implode("\n", $lines), true);
+        $decoded = json_decode($stdout, true);
         $this->assertIsArray($decoded);
         $byName = $this->indexJobs($decoded['jobs']);
         $this->assertSame(['b'], array_keys($byName));
@@ -608,9 +611,29 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
         $this->assertContains($warning, $decoded['warnings']);
 
         $this->assertSame(0, $dryExitCode);
-        $dryRun = json_decode(implode("\n", $dryLines), true);
+        $dryRun = json_decode($dryStdout, true);
         $this->assertIsArray($dryRun);
         $this->assertContains($warning, $dryRun['warnings'], '--dry-run tells it before running');
+    }
+
+    /**
+     * The limit is PHP's: the `timeout` of coreutils is not in macOS, where
+     * the shell answered 127 before the binary ran.
+     *
+     * @param string[] $command
+     * @return array{0: int|null, 1: string} exit code (124 when the run had to be stopped) and stdout
+     */
+    private function runWithin30Seconds(array $command): array
+    {
+        $process = new Process($command);
+        $process->setTimeout(30);
+        try {
+            $process->run();
+        } catch (ProcessTimedOutException $e) {
+            return [124, ''];
+        }
+
+        return [$process->getExitCode(), $process->getOutput()];
     }
 
     /**
