@@ -99,11 +99,18 @@ class MergeBaseFinder
             // `--deepen` that wants them together with the main branch. A
             // server may refuse to be asked for a commit by its id: the main
             // branch alone may still be enough, so that failure is not one.
-            $cut = $this->whereHeadIsCut();
+            $cut = $this->whereItIsCut('HEAD');
+            $mainCut = $this->whereItIsCut("origin/$mainBranch");
             if ($cut !== []) {
                 $this->fetch($depth, $cut, $deadline);
             }
-            if (!$this->fetch($depth, [$refspec], $deadline, $mainBranch)) {
+
+            // The first step brings the main branch. After it, the main branch
+            // is fetched only while its history is still cut where it was: git
+            // 2.39 deepens every cut of the clone with the fetch above, and a
+            // second fetch would take both branches twice as far as the step.
+            $mainIsDue = $step === 0 || $this->isStillCutAt("origin/$mainBranch", $mainCut);
+            if ($mainIsDue && !$this->fetch($depth, [$refspec], $deadline, $mainBranch)) {
                 return null;
             }
 
@@ -121,30 +128,39 @@ class MergeBaseFinder
         return null;
     }
 
+    /**
+     * @param string[] $cut where the branch was cut before; none when its history was complete
+     */
+    private function isStillCutAt(string $branch, array $cut): bool
+    {
+        return $cut !== [] && $this->whereItIsCut($branch) === $cut;
+    }
+
     private function isShallow(): bool
     {
         return trim((string) $this->git(['rev-parse', '--is-shallow-repository'], self::LOCAL_TIMEOUT)) === 'true';
     }
 
     /**
-     * The commits where the history of HEAD is cut. Asking for these is what
-     * makes the current branch grow too: git only deepens what leads to the
-     * commits it is asked for, and HEAD itself may be a local commit the
-     * remote has never seen. A root of the history is not a cut: asking for it
-     * would only deepen the main branch once more.
+     * The commits where the history of a branch is cut, sorted. Asking for
+     * those of HEAD is what makes the current branch grow too: git only
+     * deepens what leads to the commits it is asked for, and HEAD itself may be
+     * a local commit the remote has never seen. A root of the history is not a
+     * cut: asking for it would only deepen the main branch once more.
      *
      * @return string[]
      */
-    private function whereHeadIsCut(): array
+    private function whereItIsCut(string $branch): array
     {
-        $oldest = trim((string) $this->git(['rev-list', '--max-parents=0', 'HEAD'], self::LOCAL_TIMEOUT));
+        $oldest = trim((string) $this->git(['rev-list', '--max-parents=0', $branch], self::LOCAL_TIMEOUT));
         $shallowFile = trim((string) $this->git(['rev-parse', '--git-path', 'shallow'], self::LOCAL_TIMEOUT));
         if ($oldest === '' || $shallowFile === '' || !is_file($shallowFile)) {
             return [];
         }
-        $cuts = explode("\n", trim((string) file_get_contents($shallowFile)));
+        $cuts = array_intersect(explode("\n", $oldest), explode("\n", trim((string) file_get_contents($shallowFile))));
+        sort($cuts);
 
-        return array_values(array_intersect(explode("\n", $oldest), $cuts));
+        return $cuts;
     }
 
     /**

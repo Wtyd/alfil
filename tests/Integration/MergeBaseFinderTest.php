@@ -78,6 +78,9 @@ class MergeBaseFinderTest extends TestCase
             'shallow, branch beyond the first step'    => [$shallow, 1, 60, '', true],
             'shallow, both beyond the first step'      => [$shallow, 120, 130, '', true],
             'shallow, third step'                      => [$shallow, 400, 1, '', true],
+            'shallow, branch in the third step'        => [$shallow, 1, 400, '', true],
+            'shallow, main at the last commit fetched' => [$shallow, 1249, 1, '', true],
+            'shallow, branch at the last commit fetched' => [$shallow, 1, 1249, '', true],
             'shallow, of every branch'                 => ['--no-single-branch ' . $shallow, 5, 1, '', true],
             'shallow, depth that already reaches it'   => ['--no-single-branch --depth=20 --branch feature', 5, 1, '', false],
             'shallow, detached HEAD'                   => [$shallow, 5, 1, 'git checkout --quiet --detach', true],
@@ -97,11 +100,12 @@ class MergeBaseFinderTest extends TestCase
     public function it_gives_up_without_an_error(
         string $cloneOptions,
         int $mainAhead,
+        int $branchAhead,
         string $afterCloning,
         string $main,
         string $reason
     ): void {
-        $this->remoteWith($mainAhead, 1);
+        $this->remoteWith($mainAhead, $branchAhead);
         $this->cloneInto($cloneOptions);
         shell_exec("true; $afterCloning");
 
@@ -115,14 +119,23 @@ class MergeBaseFinderTest extends TestCase
     {
         $shallow = '--depth=1 --branch feature';
 
+        $beyond = 'not in the last 1250 commits of each branch';
+
         return [
-            'beyond the last step'                        => [$shallow, 1300, '', 'main', 'not in the last 1250 commits of each branch'],
-            'the remote is not reachable'                 => [$shallow, 5, 'mv ../origin ../moved', 'main', 'could not fetch main from origin'],
-            'there is no remote'                          => [$shallow, 5, 'git remote remove origin', 'main', 'could not fetch main from origin'],
-            'the branch is not in the remote'             => [$shallow, 5, '', 'ghost', 'could not fetch ghost from origin'],
-            'the branch is not in the remote, complete'   => ['--branch feature', 5, '', 'ghost', 'could not fetch ghost from origin'],
-            'histories that share nothing'                => [
-                '--branch feature', 5,
+            // clone options, main ahead, branch ahead, after cloning, main branch, reason
+            'main one commit beyond the last step'         => [$shallow, 1250, 1, '', 'main', $beyond],
+            'main far beyond the last step'                => [$shallow, 1300, 1, '', 'main', $beyond],
+            // An older git deepens every cut of the clone with each fetch: two
+            // fetches a step would reach twice as far along the branch.
+            'branch one commit beyond the last step'       => [$shallow, 5, 1250, '', 'main', $beyond],
+            'branch far beyond the last step'              => [$shallow, 5, 1300, '', 'main', $beyond],
+            'both beyond the last step'                    => [$shallow, 1300, 1300, '', 'main', $beyond],
+            'the remote is not reachable'                  => [$shallow, 5, 1, 'mv ../origin ../moved', 'main', 'could not fetch main from origin'],
+            'there is no remote'                           => [$shallow, 5, 1, 'git remote remove origin', 'main', 'could not fetch main from origin'],
+            'the branch is not in the remote'              => [$shallow, 5, 1, '', 'ghost', 'could not fetch ghost from origin'],
+            'the branch is not in the remote, complete'    => ['--branch feature', 5, 1, '', 'ghost', 'could not fetch ghost from origin'],
+            'histories that share nothing'                 => [
+                '--branch feature', 5, 1,
                 'git checkout --quiet --orphan alone; git -c user.name=t -c user.email=t@t commit --quiet -m alone', 'main',
                 'the branches share no history',
             ],

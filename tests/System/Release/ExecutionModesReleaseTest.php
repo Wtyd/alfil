@@ -510,6 +510,74 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
         }
     }
 
+    public function branchLengthAtTheLimitProvider(): array
+    {
+        return [
+            'the last commit fetched: only the branch is analysed' => [1249, ['feature.php'], []],
+            'one commit beyond: it falls back and says why'        => [
+                1250,
+                ['.'],
+                ['fast-branch: no common ancestor with origin/main (not in the last 1250 commits of each branch). Running full.'],
+            ],
+        ];
+    }
+
+    /**
+     * 4.2 — in a shallow clone the history is fetched in steps, up to 1250
+     * commits of each branch. A git that deepens every cut of the clone with
+     * each fetch (2.39) went twice as far along the branch, so where the run
+     * gave up depended on the git of the machine. On both sides of the limit,
+     * which also takes the three steps on whatever git runs this.
+     *
+     * @test
+     * @dataProvider branchLengthAtTheLimitProvider
+     *
+     * @param string[] $paths
+     * @param string[] $warnings
+     */
+    public function phar_fast_branch_looks_1250_commits_back_along_the_branch(int $branchLength, array $paths, array $warnings): void
+    {
+        $cwd = (string) getcwd();
+        $binary = "$cwd/$this->alfil";
+        $root = sys_get_temp_dir() . '/alfil-shallow-limit-' . getmypid();
+        mkdir($root);
+        $commit = function (string $branch, int $mark, ?int $parent, string $file = ''): string {
+            return "commit refs/heads/$branch\nmark :$mark\ncommitter t <t@t> " . (1700000000 + $mark) . " +0000\ndata 1\nm\n"
+                . ($parent === null ? '' : "from :$parent\n")
+                . ($file === '' ? '' : "M 100644 inline $file\ndata 1\nx\n") . "\n";
+        };
+        // The branch: one commit that adds a file, then empty ones up to its length.
+        $stream = $commit('main', 1, null, 'base.php') . $commit('feature', 2, 1, 'feature.php');
+        for ($mark = 3; $mark <= $branchLength + 1; $mark++) {
+            $stream .= $commit('feature', $mark, $mark - 1);
+        }
+        $stream .= $commit('main', $mark, 1, 'main.php');
+
+        try {
+            chdir($root);
+            file_put_contents('stream', $stream);
+            shell_exec(
+                'git init --quiet --bare origin && git -C origin fast-import --quiet < stream 2>&1'
+                . " && git clone --quiet --depth=1 --branch feature file://$root/origin clone 2>&1"
+            );
+            chdir("$root/clone");
+            file_put_contents('alfil.php', "<?php\nreturn " . var_export([
+                'flows' => ['options' => ['main-branch' => 'main'], 'qa' => ['jobs' => ['lint']]],
+                'jobs'  => ['lint' => ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true]],
+            ], true) . ';');
+
+            $stdout = [];
+            exec("$binary flow qa --fast-branch --format=json 2>/dev/null", $stdout, $exitCode);
+            $decoded = json_decode(implode("\n", $stdout), true);
+
+            $this->assertSame(0, $exitCode);
+            $this->assertSame([$paths, $warnings], [$decoded['jobs'][0]['paths'], $decoded['warnings'] ?? []]);
+        } finally {
+            chdir($cwd);
+            shell_exec('rm -rf ' . escapeshellarg($root));
+        }
+    }
+
     /**
      * BUG-53 — when the common commit cannot be found the run falls back to
      * `fast-branch-fallback`. Up to 4.1 nothing said so: every job ran in full

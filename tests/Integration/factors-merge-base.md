@@ -14,8 +14,8 @@ espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
 | Factor | Clases de equivalencia | Valores |
 |---|---|---|
 | Clon | completo, completo de una rama, superficial de una rama, superficial de todas, superficial con profundidad suficiente | `git clone` con `--single-branch`, `--depth`, `--no-single-branch` |
-| Distancia al ancestro, rama principal | dentro del paso 1, del 2, del 3, fuera del límite | 1, 5, 49 / 51, 120 / 400 / 1300 |
-| Distancia al ancestro, rama propia | igual | 0, 1, 48 / 60, 130 |
+| Distancia al ancestro, rama principal | dentro del paso 1, del 2, del 3, fuera del límite | 1, 5, 49 / 51, 120 / 400, 1249 / 1250, 1300 |
+| Distancia al ancestro, rama propia | igual | 0, 1, 48 / 60, 130 / 400, 1249 / 1250, 1300 |
 | HEAD | rama, desacoplado, commit local que el remoto no tiene | |
 | Remoto | accesible, inaccesible, no configurado, no contesta, rechaza pedir un commit por su id (protocolo anterior a git 2.18) | |
 | Rama principal | en el remoto, solo en local, en ninguno | `main`, `ghost` |
@@ -31,7 +31,8 @@ espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
 | superficial | pasos 1, 2 y 3, en cada punta | accesible | remoto | commit | sí | **`null`** |
 | superficial | dentro, HEAD desacoplado o con commit local | accesible | remoto | commit | sí | **`null`** |
 | superficial | dentro | rechaza ids | remoto | commit | sí | **`null`** |
-| superficial | fuera del límite | accesible | remoto | `null` | sí | `null` |
+| superficial | fuera del límite en la principal (1250, 1300) | accesible | remoto | `null` | sí | `null` |
+| superficial | fuera del límite en la rama propia o en las dos (1250, 1300) | accesible | remoto | `null` | sí | **commit** con git 2.39: llegaba a 2450 |
 | superficial | — | inaccesible, sin remoto, no contesta | — | `null` | intento | `null`; sin límite si no contesta |
 | cualquiera | — | accesible | ninguno | `null` | intento | `null` |
 | completo | — | sin remoto | local | commit | no | OK |
@@ -56,9 +57,18 @@ espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
 - **Pedir una raíz como si fuera un corte**: con git 2.39 cada `--deepen` alarga todos los cortes
   del clon, así que un segundo fetch por paso alargaría otra vez la principal y el límite de
   profundidad se doblaría. Solo se piden los commits de HEAD que están en `.git/shallow`.
+- **La rama propia fuera del límite** (git 2.39; con 2.56 no pasa): por lo mismo, cuando HEAD sí
+  tiene cortes los dos fetch de cada paso alargaban las dos ramas dos veces (50 + 2·200 + 2·1000 =
+  2450), y una base a 1300 commits se encontraba. Lo vio el QA de la rc-4.2.0. Desde el segundo paso
+  la principal solo se pide si su historia sigue cortada donde estaba antes del fetch de los cortes
+  de HEAD: si ese fetch ya la alargó (2.39), o si ya está completa, no hay segundo fetch. Con 2.56
+  los cortes de la principal no se mueven y la secuencia de comandos es la de antes.
 
-Cobertura: `MergeBaseFinderTest` (todas las filas; las de varios pasos solo fallan con git 2.56, en CI) y
-`ExecutionModesReleaseTest::phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone`.
+Cobertura: `MergeBaseFinderTest` (todas las filas; las de varios pasos solo fallan con git 2.56, en CI,
+y las de la rama propia fuera del límite solo con git 2.39),
+`ExecutionModesReleaseTest::phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone` y
+`::phar_fast_branch_looks_1250_commits_back_along_the_branch` (la frontera 1249 / 1250 en la rama propia,
+contra el binario y con el git de cada runner).
 
 ## Motivo del fallo (BUG-53)
 
