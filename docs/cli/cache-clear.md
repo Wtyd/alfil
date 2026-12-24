@@ -22,7 +22,7 @@ Alfil tries to find the **effective** cache path for each job, in this order of 
 
 | Tool | Native config source | Default if nothing declared |
 |---|---|---|
-| **PHPStan** | `tmpDir:` under the top-level `parameters:` block in the `.neon` (follows `includes:` recursively and cycle-safe; expands `%currentWorkingDirectory%` and `%rootDir%`; `tmpDir:` declared inside `services:` is intentionally ignored) | `{sys_get_temp_dir}/phpstan/` |
+| **PHPStan** | `tmpDir:` under the top-level `parameters:` block in the `.neon` (follows `includes:` recursively and cycle-safe; expands `%currentWorkingDirectory%` and `%rootDir%`; a relative path is taken from the directory of the `.neon` that declares it, as PHPStan does; `tmpDir:` declared inside `services:` is intentionally ignored) | `{sys_get_temp_dir}/phpstan/` |
 | **Psalm** | `cacheDirectory` attribute in `psalm.xml` (resolved relative to the XML) | `.psalm/cache/` |
 | **PHPCS** | Job arg `cache` → `<arg name="cache" value="..."/>` in the ruleset XML | `.phpcs.cache` |
 | **PHPUnit** | `cacheDirectory` attribute in `phpunit.xml` (PHPUnit 10+, takes precedence) → `cacheResultFile` (legacy fallback). Both resolved relative to `phpunit.xml` (or `phpunit.xml.dist`) | `.phpunit.result.cache` |
@@ -35,6 +35,8 @@ Alfil tries to find the **effective** cache path for each job, in this order of 
 PHPStan's `tmpDir` is its working directory, and it is often shared with other tools (`qa/cache`). `cache:clear` deletes only what PHPStan writes there — `resultCache.php` and the `cache/` directory — and leaves the directory and everything else in it.
 
 Psalm's `cacheDirectory` and Rector's cache directory are deleted whole, as `psalm --clear-cache` and `rector --clear-cache` do: both tools treat that directory as their own. Do not point them at a directory shared with anything else.
+
+A symbolic link is removed and never followed: what a link inside a cache directory points to is left alone. A cache directory that is itself a link, such as a cache kept on another volume, is emptied and the link stays, so the tool goes on writing where you put it.
 
 ## Last-resort override: `cache-dir` (Rector only)
 

@@ -14,6 +14,10 @@ namespace Wtyd\Alfil\Jobs\CacheResolver;
  *   - %currentWorkingDirectory% — process cwd
  *   - %rootDir% — directory of the .neon where the placeholder appears
  *
+ * A relative tmpDir is resolved from the directory of the .neon that declares
+ * it, which is where PHPStan writes: `tmpDir: cache` in `qa/phpstan.neon` is
+ * `qa/cache`, whatever the working directory.
+ *
  * Other PHPStan placeholders (%env.X%, custom parameters, ...) are left
  * literal — the resolver is intentionally partial. If the resolved tmpDir
  * still contains an unexpanded placeholder, the caller is free to fall
@@ -62,10 +66,22 @@ final class PhpstanCacheResolver
 
         $own = self::extractTmpDir($content);
         if ($own !== null) {
-            $tmpDir = self::expandPlaceholders($own, dirname($real));
+            $tmpDir = self::fromItsConfig($own, $real);
         }
 
         return $tmpDir;
+    }
+
+    /**
+     * PHPStan takes a relative tmpDir from the directory of the .neon that
+     * declares it, as it does with an include. One that still has a
+     * placeholder is not a path yet: the caller says so.
+     */
+    private static function fromItsConfig(string $declared, string $configPath): string
+    {
+        $tmpDir = self::expandPlaceholders($declared, dirname($configPath));
+
+        return strpos($tmpDir, '%') === false ? self::resolveIncludePath($configPath, $tmpDir) : $tmpDir;
     }
 
     /**

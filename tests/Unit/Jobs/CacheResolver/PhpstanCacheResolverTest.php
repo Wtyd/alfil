@@ -57,11 +57,79 @@ class PhpstanCacheResolverTest extends UnitTestCase
     }
 
     /** @test */
-    public function returns_literal_tmpdir_when_declared_directly()
+    public function returns_the_tmpdir_declared_directly()
     {
         $path = $this->writeNeon('literal.neon', "parameters:\n    tmpDir: var/cache/phpstan\n");
 
-        $this->assertSame('var/cache/phpstan', PhpstanCacheResolver::resolve($path));
+        $this->assertSamePath($this->inSandbox('var/cache/phpstan'), PhpstanCacheResolver::resolve($path));
+    }
+
+    /**
+     * PHPStan takes a relative tmpDir from the directory of the .neon that
+     * declares it, whatever the working directory. Factor table:
+     *   - form of the value: relative (`cache`, `./cache`, `../var/cache`) / absolute (POSIX,
+     *     Windows) / with a placeholder that is not expanded
+     *   - declared in: the config of the job, in a subdirectory / a file it includes from
+     *     another directory / both
+     * Pathogenic class: relative × a .neon that is not in the working directory (`qa/phpstan.neon`).
+     *
+     * `{sandbox}` is the directory the files are written in.
+     */
+    public function tmpDirFormProvider(): array
+    {
+        $config = function (string $tmpDir, string $includes = ''): string {
+            return $includes . "parameters:\n    tmpDir: $tmpDir\n";
+        };
+        $including = "includes:\n    - ../conf/base.neon\n";
+
+        return [
+            'relative'                                           => [
+                ['qa/phpstan.neon' => $config('cache')], '{sandbox}/qa/cache',
+            ],
+            'relative with ./'                                   => [
+                ['qa/phpstan.neon' => $config('./cache')], '{sandbox}/qa/./cache',
+            ],
+            'relative with ../'                                  => [
+                ['qa/phpstan.neon' => $config('../var/cache')], '{sandbox}/qa/../var/cache',
+            ],
+            'relative, in a file included from another directory' => [
+                ['conf/base.neon' => $config('cache'), 'qa/phpstan.neon' => $including], '{sandbox}/conf/cache',
+            ],
+            'relative in both: the config of the job wins, from its own directory' => [
+                ['conf/base.neon' => $config('cache'), 'qa/phpstan.neon' => $config('own', $including)], '{sandbox}/qa/own',
+            ],
+            'absolute'                                           => [
+                ['qa/phpstan.neon' => $config('/var/cache/phpstan')], '/var/cache/phpstan',
+            ],
+            'absolute on Windows, with backslashes'              => [
+                ['qa/phpstan.neon' => $config('C:\\cache\\phpstan')], 'C:\\cache\\phpstan',
+            ],
+            'absolute on Windows, with slashes'                  => [
+                ['qa/phpstan.neon' => $config('c:/cache/phpstan')], 'c:/cache/phpstan',
+            ],
+            'with a placeholder that is not expanded'            => [
+                ['qa/phpstan.neon' => $config('var/%env.CACHE%')], 'var/%env.CACHE%',
+            ],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider tmpDirFormProvider
+     *
+     * @param array<string, string> $files
+     */
+    public function a_relative_tmpdir_is_taken_from_the_directory_of_the_neon_that_declares_it(array $files, string $expected)
+    {
+        foreach ($files as $name => $content) {
+            @mkdir(dirname("$this->sandbox/$name"), 0755, true);
+            file_put_contents("$this->sandbox/$name", $content);
+        }
+
+        $this->assertSamePath(
+            str_replace('{sandbox}', (string) realpath($this->sandbox), $expected),
+            PhpstanCacheResolver::resolve("$this->sandbox/qa/phpstan.neon")
+        );
     }
 
     /** @test */
@@ -99,7 +167,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
         $this->writeNeon('base.neon', "parameters:\n    tmpDir: base/cache\n");
         $child = $this->writeNeon('child.neon', "includes:\n    - base.neon\nparameters:\n    tmpDir: child/cache\n");
 
-        $this->assertSame('child/cache', PhpstanCacheResolver::resolve($child));
+        $this->assertSamePath($this->inSandbox('child/cache'), PhpstanCacheResolver::resolve($child));
     }
 
     /** @test */
@@ -109,7 +177,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
         $this->writeNeon('second.neon', "parameters:\n    tmpDir: second/cache\n");
         $entry = $this->writeNeon('entry.neon', "includes:\n    - first.neon\n    - second.neon\n");
 
-        $this->assertSame('second/cache', PhpstanCacheResolver::resolve($entry));
+        $this->assertSamePath($this->inSandbox('second/cache'), PhpstanCacheResolver::resolve($entry));
     }
 
     /** @test */
@@ -119,7 +187,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
         $this->writeNeon('mid.neon', "includes:\n    - deep.neon\n");
         $entry = $this->writeNeon('top.neon', "includes:\n    - mid.neon\n");
 
-        $this->assertSame('deep/cache', PhpstanCacheResolver::resolve($entry));
+        $this->assertSamePath($this->inSandbox('deep/cache'), PhpstanCacheResolver::resolve($entry));
     }
 
     /** @test */
@@ -128,7 +196,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
         $a = $this->writeNeon('a.neon', "includes:\n    - b.neon\nparameters:\n    tmpDir: a/cache\n");
         $this->writeNeon('b.neon', "includes:\n    - a.neon\n");
 
-        $this->assertSame('a/cache', PhpstanCacheResolver::resolve($a));
+        $this->assertSamePath($this->inSandbox('a/cache'), PhpstanCacheResolver::resolve($a));
     }
 
     /** @test */
@@ -144,7 +212,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
     {
         $path = $this->writeNeon('inline.neon', "parameters:\n    tmpDir: real/cache  # inline comment\n");
 
-        $this->assertSame('real/cache', PhpstanCacheResolver::resolve($path));
+        $this->assertSamePath($this->inSandbox('real/cache'), PhpstanCacheResolver::resolve($path));
     }
 
     /** @test */
@@ -167,7 +235,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
             "phpstan:\n    parameters:\n        tmpDir: nested\nparameters:\n    tmpDir: real\n"
         );
 
-        $this->assertSame('real', PhpstanCacheResolver::resolve($path));
+        $this->assertSamePath($this->inSandbox('real'), PhpstanCacheResolver::resolve($path));
     }
 
     /** @test */
@@ -178,7 +246,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
             "parameters:\n    tmpDir: first\nparameters:\n    tmpDir: second\n"
         );
 
-        $this->assertSame('second', PhpstanCacheResolver::resolve($path));
+        $this->assertSamePath($this->inSandbox('second'), PhpstanCacheResolver::resolve($path));
     }
 
     /** @test */
@@ -188,7 +256,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
         $this->writeNeon('other.neon', "parameters:\n    tmpDir: from_other\n");
         $entry = $this->writeNeon('entry.neon', "includes:\n#    - base.neon\n    - other.neon\n");
 
-        $this->assertSame('from_other', PhpstanCacheResolver::resolve($entry));
+        $this->assertSamePath($this->inSandbox('from_other'), PhpstanCacheResolver::resolve($entry));
     }
 
     /** @test */
@@ -200,7 +268,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
         file_put_contents($childPath, "includes:\n    - ../base.neon\n");
         $this->paths[] = $childPath;
 
-        $this->assertSame('from_base', PhpstanCacheResolver::resolve($childPath));
+        $this->assertSamePath($this->inSandbox('from_base'), PhpstanCacheResolver::resolve($childPath));
 
         @rmdir($this->sandbox . '/sub');
     }
@@ -229,7 +297,7 @@ class PhpstanCacheResolverTest extends UnitTestCase
         $base = $this->writeNeon('abs-base.neon', "parameters:\n    tmpDir: abs/cache\n");
         $child = $this->writeNeon('abs-child.neon', "includes:\n    - $base\n");
 
-        $this->assertSame('abs/cache', PhpstanCacheResolver::resolve($child));
+        $this->assertSamePath($this->inSandbox('abs/cache'), PhpstanCacheResolver::resolve($child));
     }
 
     /**
@@ -505,6 +573,12 @@ class PhpstanCacheResolverTest extends UnitTestCase
         );
 
         $this->assertSame('/right', PhpstanCacheResolver::resolve($path));
+    }
+
+    /** Where a relative tmpDir declared by a .neon of the sandbox root is. */
+    private function inSandbox(string $relative): string
+    {
+        return realpath($this->sandbox) . '/' . $relative;
     }
 
     private function writeNeon(string $name, string $content): string

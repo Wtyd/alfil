@@ -235,6 +235,89 @@ class CacheClearCommandTest extends SystemTestCase
         }
     }
 
+    /**
+     * A cache directory with links in it, or that is a link itself. Factor table:
+     *   - the directory: a real one / a link to another directory (a cache kept on another volume)
+     *   - an entry in it: file / subdirectory / link to a file outside / link to a directory outside / broken link
+     * Invariant: a link is removed and never followed, so nothing outside the cache is deleted; a
+     * directory that is a link is emptied and stays; the command ends with exit 0, not an exception.
+     */
+    public function cacheDirectoryWithLinksProvider(): array
+    {
+        $rows = [];
+        foreach (['a real directory' => false, 'a link to another directory' => true] as $directory => $linked) {
+            foreach (['file', 'subdirectory', 'link to a file outside', 'link to a directory outside', 'broken link'] as $entry) {
+                $rows["$directory with a $entry"] = [$linked, $entry];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @test
+     * @dataProvider cacheDirectoryWithLinksProvider
+     */
+    public function it_never_deletes_what_a_link_in_the_cache_directory_points_to(bool $linked, string $entry)
+    {
+        $outside = sys_get_temp_dir() . '/alfil-cache-links-' . bin2hex(random_bytes(6));
+        mkdir("$outside/kept-dir", 0755, true);
+        mkdir("$outside/volume");
+        file_put_contents("$outside/kept.txt", 'kept');
+        file_put_contents("$outside/kept-dir/inside.txt", 'kept');
+        mkdir('.psalm');
+        $cacheDir = '.psalm/cache';
+        $linked ? symlink("$outside/volume", $cacheDir) : mkdir($cacheDir);
+        $entries = [
+            'file'                        => function (string $path): void {
+                file_put_contents($path, 'x');
+            },
+            'subdirectory'                => function (string $path): void {
+                mkdir($path);
+                file_put_contents("$path/nested.cache", 'x');
+            },
+            'link to a file outside'      => function (string $path) use ($outside): void {
+                symlink("$outside/kept.txt", $path);
+            },
+            'link to a directory outside' => function (string $path) use ($outside): void {
+                symlink("$outside/kept-dir", $path);
+            },
+            'broken link'                 => function (string $path) use ($outside): void {
+                symlink("$outside/gone", $path);
+            },
+        ];
+        // The entry under test between two files: whatever it does, the rest is still cleared.
+        file_put_contents("$cacheDir/a.cache", 'x');
+        $entries[$entry]("$cacheDir/m-entry");
+        file_put_contents("$cacheDir/z.cache", 'x');
+
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => ['psalm_src']]])
+            ->setV3Jobs(['psalm_src' => ['type' => 'psalm', 'paths' => [self::TESTS_PATH . '/src']]])
+            ->buildInFileSystem();
+
+        try {
+            $this->artisan("cache:clear --config=$this->configPath")
+                ->assertExitCode(0);
+
+            $this->assertSame(
+                ['kept', 'kept'],
+                [@file_get_contents("$outside/kept.txt"), @file_get_contents("$outside/kept-dir/inside.txt")],
+                'What a link points to is outside the cache'
+            );
+            if ($linked) {
+                $this->assertTrue(is_link($cacheDir), 'The link to the cache volume stays');
+                $this->assertSame(['.', '..'], scandir("$outside/volume"), 'The cache volume is emptied');
+            } else {
+                $this->assertFalse(file_exists($cacheDir) || is_link($cacheDir), 'The cache directory is deleted');
+            }
+        } finally {
+            // rm does not follow links, which the helpers of the suite do.
+            shell_exec('rm -rf .psalm ' . escapeshellarg($outside));
+        }
+    }
+
     private function createCacheFile(string $path): void
     {
         file_put_contents($path, 'fake');

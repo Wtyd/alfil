@@ -130,7 +130,14 @@ class CacheClearCommand extends Command
     private function clearPath(string $jobName, string $path, ?string $resolutionWarning = null): int
     {
         if (is_dir($path)) {
-            $this->deleteDirectory($path);
+            $this->emptyDirectory($path);
+            // A cache directory that is a link (a cache kept on another
+            // volume) stays: without it the tool would write here again.
+            if (is_link(rtrim($path, '/\\'))) {
+                $this->line("  \e[32m\u{2714}\e[0m $jobName: emptied $path (a link, which stays)");
+                return 1;
+            }
+            rmdir($path);
             $this->line("  \e[32m\u{2714}\e[0m $jobName: deleted directory $path");
             return 1;
         }
@@ -146,7 +153,11 @@ class CacheClearCommand extends Command
         return 0;
     }
 
-    private function deleteDirectory(string $dir): void
+    /**
+     * A link inside is removed, never followed: what it points to is not the
+     * cache's. The iterator does not go into a linked directory either.
+     */
+    private function emptyDirectory(string $dir): void
     {
         $items = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($dir, RecursiveDirectoryIterator::SKIP_DOTS),
@@ -154,13 +165,11 @@ class CacheClearCommand extends Command
         );
 
         foreach ($items as $item) {
-            if ($item->isDir()) {
-                rmdir($item->getRealPath());
+            if ($item->isDir() && !$item->isLink()) {
+                rmdir($item->getPathname());
             } else {
-                unlink($item->getRealPath());
+                unlink($item->getPathname());
             }
         }
-
-        rmdir($dir);
     }
 }

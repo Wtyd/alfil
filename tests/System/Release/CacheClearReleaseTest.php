@@ -130,6 +130,72 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
     /**
      * @test
+     * `tmpDir: cache` in `qa/phpstan.neon` is `qa/cache`: PHPStan takes a
+     * relative tmpDir from the directory of the .neon. cache:clear looked for
+     * it in the working directory, reported `not found` and deleted nothing.
+     */
+    public function release_phpstan_takes_a_relative_tmpdir_from_the_directory_of_its_neon()
+    {
+        $this->mkArtifactDir(self::TESTS_PATH . '/qa/cache/cache');
+        $this->artifacts[] = self::TESTS_PATH . '/qa';
+        $this->writeJobConfig([
+            'phpstan_src' => [
+                'type'   => 'phpstan',
+                'config' => self::TESTS_PATH . '/qa/phpstan.neon',
+                'paths'  => [self::TESTS_PATH . '/src'],
+            ],
+        ]);
+        file_put_contents(self::TESTS_PATH . '/qa/phpstan.neon', "parameters:\n    tmpDir: cache\n");
+        file_put_contents(self::TESTS_PATH . '/qa/cache/resultCache.php', 'fake');
+
+        passthru("$this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertFileDoesNotExist(self::TESTS_PATH . '/qa/cache/resultCache.php');
+        $this->assertDirectoryDoesNotExist(self::TESTS_PATH . '/qa/cache/cache');
+        $this->assertStringNotContainsString('not found', $this->getActualOutput());
+    }
+
+    /**
+     * @test
+     * PHPStan's `cache/` kept on another volume through a link, with a link to
+     * a file outside in it. cache:clear deleted the file the inner link points
+     * to and then ended in `rmdir(): Not a directory`. A link is removed and
+     * never followed, and the directory that is a link is emptied and stays.
+     */
+    public function release_phpstan_empties_a_linked_cache_directory_without_following_the_links_in_it()
+    {
+        $outside = sys_get_temp_dir() . '/alfil-release-cache-links-' . getmypid();
+        $tmpDir = "$outside/tmpdir";
+        mkdir("$outside/volume/nette.configurator", 0755, true);
+        mkdir($tmpDir);
+        file_put_contents("$outside/kept.txt", 'kept');
+        file_put_contents("$outside/volume/nette.configurator/Container.php", 'fake');
+        symlink("$outside/kept.txt", "$outside/volume/link-to-a-file-outside");
+        symlink("$outside/volume", "$tmpDir/cache");
+        $this->writeJobConfig([
+            'phpstan_src' => [
+                'type'   => 'phpstan',
+                'config' => self::TESTS_PATH . '/phpstan-linked.neon',
+                'paths'  => [self::TESTS_PATH . '/src'],
+            ],
+        ]);
+        $this->writeArtifact(self::TESTS_PATH . '/phpstan-linked.neon', "parameters:\n    tmpDir: $tmpDir\n");
+
+        try {
+            passthru("$this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
+
+            $this->assertSame(0, $exitCode, $this->getActualOutput());
+            $this->assertSame('kept', @file_get_contents("$outside/kept.txt"));
+            $this->assertSame(['.', '..'], scandir("$outside/volume"));
+            $this->assertTrue(is_link("$tmpDir/cache"));
+        } finally {
+            shell_exec('rm -rf ' . escapeshellarg($outside));
+        }
+    }
+
+    /**
+     * @test
      * Adversarial: tmpDir como atributo de un servicio NO es la config de
      * PHPStan. El binario debe ignorarlo y caer al default.
      */
