@@ -354,10 +354,9 @@ command.
 !!! warning "Built from each agent's reference"
     Claude Code and OpenAI Codex CLI have been run with every event, and GitHub Copilot CLI with
     `agentStop`. The other answers and fields come from each agent's hooks reference and source
-    code, read in December 2026: they have not been run against the agent yet. With Codex, the
-    files of an `apply_patch` edit are read as its source code lays them out; that event has not
-    been seen yet. Agents change their hooks between
-    releases; if one of them ignores Alfil's answer, please open an issue with its version.
+    code, read in December 2026: they have not been run against the agent yet. Agents change their
+    hooks between releases; if one of them ignores Alfil's answer, please open an issue with its
+    version.
 
 ### What Alfil answers
 
