@@ -12,7 +12,8 @@ namespace Wtyd\Alfil\Jobs\CacheResolver;
  * order wins. Expands the two placeholders that show up in real-world neon
  * configs:
  *   - %currentWorkingDirectory% — process cwd
- *   - %rootDir% — directory of the .neon where the placeholder appears
+ *   - %rootDir% — where PHPStan is installed: `vendor/phpstan/phpstan` of the
+ *     working directory, when it is there
  *
  * A relative tmpDir is resolved from the directory of the .neon that declares
  * it, which is where PHPStan writes: `tmpDir: cache` in `qa/phpstan.neon` is
@@ -79,7 +80,7 @@ final class PhpstanCacheResolver
      */
     private static function fromItsConfig(string $declared, string $configPath): string
     {
-        $tmpDir = self::expandPlaceholders($declared, dirname($configPath));
+        $tmpDir = self::expandPlaceholders($declared);
 
         return strpos($tmpDir, '%') === false ? self::resolveIncludePath($configPath, $tmpDir) : $tmpDir;
     }
@@ -164,12 +165,20 @@ final class PhpstanCacheResolver
         return dirname($parentPath) . DIRECTORY_SEPARATOR . $include;
     }
 
-    private static function expandPlaceholders(string $value, string $configDir): string
+    /**
+     * `%rootDir%` is where PHPStan is installed, not where the .neon is. When
+     * it is not in `vendor/` of the working directory (a global install) the
+     * placeholder stays, and the caller says the cache is elsewhere.
+     */
+    private static function expandPlaceholders(string $value): string
     {
         $cwd = getcwd();
-        return strtr($value, [
-            '%currentWorkingDirectory%' => $cwd !== false ? $cwd : '.',
-            '%rootDir%' => $configDir,
-        ]);
+        $cwd = $cwd !== false ? $cwd : '.';
+        $placeholders = ['%currentWorkingDirectory%' => $cwd];
+        if (is_dir("$cwd/vendor/phpstan/phpstan")) {
+            $placeholders['%rootDir%'] = "$cwd/vendor/phpstan/phpstan";
+        }
+
+        return strtr($value, $placeholders);
     }
 }

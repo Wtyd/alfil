@@ -156,7 +156,7 @@ class PhpstanJobTest extends UnitTestCase
     /** @test */
     public function follows_includes_chain_to_find_tmpdir_in_base()
     {
-        $this->writeNeon('base.neon', "parameters:\n    tmpDir: %rootDir%/cache\n");
+        $this->writeNeon('base.neon', "parameters:\n    tmpDir: cache\n");
         $config = $this->writeNeon('ci.neon', "includes:\n    - base.neon\nparameters:\n    level: 8\n");
 
         $job = new PhpstanJob(new JobConfiguration('phpstan_src', 'phpstan', [

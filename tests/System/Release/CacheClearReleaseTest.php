@@ -158,6 +158,35 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
     /**
      * @test
+     * `%rootDir%` is the directory PHPStan is installed in, and the classic
+     * way back to the project from it is `%rootDir%/../../..`. cache:clear
+     * took it for the directory of the .neon and looked somewhere else.
+     */
+    public function release_phpstan_takes_root_dir_for_where_phpstan_is_installed()
+    {
+        $cacheDir = self::TESTS_PATH . '/rootdir-cache';
+        $this->mkArtifactDir($cacheDir);
+        $this->writeJobConfig([
+            'phpstan_src' => [
+                'type'   => 'phpstan',
+                'config' => self::TESTS_PATH . '/phpstan-rootdir.neon',
+                'paths'  => [self::TESTS_PATH . '/src'],
+            ],
+        ]);
+        $this->writeArtifact(
+            self::TESTS_PATH . '/phpstan-rootdir.neon',
+            "parameters:\n    tmpDir: %rootDir%/../../../$cacheDir\n"
+        );
+        file_put_contents("$cacheDir/resultCache.php", 'fake');
+
+        passthru("$this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertFileDoesNotExist("$cacheDir/resultCache.php");
+    }
+
+    /**
+     * @test
      * PHPStan's `cache/` kept on another volume through a link, with a link to
      * a file outside in it. cache:clear deleted the file the inner link points
      * to and then ended in `rmdir(): Not a directory`. A link is removed and

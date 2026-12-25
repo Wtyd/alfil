@@ -141,14 +141,46 @@ class PhpstanCacheResolverTest extends UnitTestCase
         $this->assertSame($expected, PhpstanCacheResolver::resolve($path));
     }
 
-    /** @test */
-    public function expands_root_dir_placeholder_to_config_directory()
+    /**
+     * `%rootDir%` is PHPStan's own: the directory it is installed in, not the
+     * one of the .neon. Factor table:
+     *   - PHPStan in `vendor/` of the working directory: yes / no
+     *   - how it is used: a path inside the package / the classic way back to the project
+     */
+    public function rootDirProvider(): array
     {
-        $path = $this->writeNeon('root.neon', "parameters:\n    tmpDir: %rootDir%/cache\n");
+        return [
+            'installed, a path inside the package'                => [
+                true, '%rootDir%/cache', '{project}/vendor/phpstan/phpstan/cache',
+            ],
+            'installed, the way back to the project'              => [
+                true, '%rootDir%/../../../var/cache', '{project}/vendor/phpstan/phpstan/../../../var/cache',
+            ],
+            'not installed: left as it is, for the caller to say' => [false, '%rootDir%/cache', '%rootDir%/cache'],
+        ];
+    }
 
-        // The resolver answers with the canonical directory of the config.
-        $expected = realpath($this->sandbox) . '/cache';
-        $this->assertSamePath($expected, PhpstanCacheResolver::resolve($path));
+    /**
+     * @test
+     * @dataProvider rootDirProvider
+     */
+    public function root_dir_is_where_phpstan_is_installed(bool $installed, string $tmpDir, string $expected)
+    {
+        $project = realpath($this->sandbox) . '/project';
+        mkdir("$project/qa", 0755, true);
+        if ($installed) {
+            mkdir("$project/vendor/phpstan/phpstan", 0755, true);
+        }
+        file_put_contents("$project/qa/phpstan.neon", "parameters:\n    tmpDir: $tmpDir\n");
+        $cwd = (string) getcwd();
+        chdir($project);
+        try {
+            $resolved = PhpstanCacheResolver::resolve('qa/phpstan.neon');
+        } finally {
+            chdir($cwd);
+        }
+
+        $this->assertSamePath(str_replace('{project}', $project, $expected), $resolved);
     }
 
     /** @test */
