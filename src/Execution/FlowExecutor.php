@@ -1366,7 +1366,9 @@ class FlowExecutor
             $job->getConfiguredPaths(),
             $emptyInputTolerated,
             $skipReason,
-            $stdout,
+            // For the reports. What a job that rewrites files prints is what
+            // it has just fixed, not what is left to fix.
+            $job->mayApplyFixes() ? null : $stdout,
             $this->buildPerJobInputFiles($job),
             $elapsed,
             $thresholdState,

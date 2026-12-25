@@ -152,4 +152,41 @@ class CodeQualityReportsReleaseTest extends ReleaseTestCase
         $this->assertCount(6, $issues, $output);
         $this->assertSame(['src/E.php', 2], [$issues[0]['location']['path'], $issues[0]['location']['lines']['begin']]);
     }
+
+    /**
+     * A fixer that applies its fixes adds nothing to the report: what it
+     * prints is what it has just fixed. Alfil asks it for no report in that
+     * mode, but with a `format` written by hand in the job the tool printed
+     * one and its entries came out as issues to fix.
+     *
+     * @test
+     */
+    public function phar_keeps_what_a_fixer_has_just_fixed_out_of_the_report(): void
+    {
+        $executable = self::TESTS_PATH . '/php-cs-fixer';
+        $report = getcwd() . '/tests/fixtures/tool-outputs/php-cs-fixer/D_gitlab_diff.stdout';
+        file_put_contents($executable, "#!/bin/sh\ncat " . escapeshellarg($report) . "\nexit 0\n");
+        chmod($executable, 0755);
+        $config = self::TESTS_PATH . '/alfil.php';
+        $this->configurationFileBuilder->enableV3Mode();
+        $this->configurationFileBuilder
+            ->setV3Hooks([])
+            ->setV3Flows(['qa' => ['jobs' => ['fixer_src']]])
+            ->setV3Jobs(['fixer_src' => [
+                'type'            => 'php-cs-fixer',
+                'executable-path' => realpath($executable),
+                'format'          => 'gitlab',
+                'paths'           => [self::TESTS_PATH . '/src'],
+            ],
+            ]);
+        file_put_contents($config, $this->configurationFileBuilder->buildV3Php());
+
+        $output = (string) shell_exec(sprintf(
+            '%s flow qa --format=codeclimate --config=%s 2>/dev/null',
+            $this->alfil,
+            escapeshellarg($config)
+        ));
+
+        $this->assertSame([], json_decode($output, true), $output);
+    }
 }
