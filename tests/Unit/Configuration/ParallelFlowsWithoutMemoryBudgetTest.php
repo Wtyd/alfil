@@ -10,8 +10,9 @@ use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Configuration\ConfigurationResult;
 
 /**
- * Processes and memory-budget of each flow, its own or inherited. Meta-flows
- * run what their flows declare.
+ * Processes and memory-budget of each flow, its own or inherited, and whether
+ * two of its jobs can run at the same time. Meta-flows run what their flows
+ * declare.
  */
 class ParallelFlowsWithoutMemoryBudgetTest extends UnitTestCase
 {
@@ -26,10 +27,10 @@ class ParallelFlowsWithoutMemoryBudgetTest extends UnitTestCase
         $config = $this->config([
             'flows' => [
                 'options' => $global,
-                'qa'      => ['jobs' => ['lint']] + ($flow === [] ? [] : ['options' => $flow]),
+                'qa'      => ['jobs' => ['lint', 'test']] + ($flow === [] ? [] : ['options' => $flow]),
                 'all'     => ['flows' => ['qa']],
             ],
-            'jobs' => ['lint' => ['type' => 'custom', 'script' => 'true']],
+            'jobs' => $this->jobs(['lint', 'test']),
         ]);
 
         $this->assertSame([], $config->getValidation()->getErrors());
@@ -47,6 +48,47 @@ class ParallelFlowsWithoutMemoryBudgetTest extends UnitTestCase
             'the flow brings its own budget'       => [['processes' => 4], ['memory-budget' => self::BUDGET], []],
             'the flow inherits the global budget'  => [['memory-budget' => self::BUDGET], ['processes' => 2], []],
         ];
+    }
+
+    /**
+     * @test
+     * @dataProvider jobsOfTheFlow
+     */
+    public function it_names_a_flow_only_when_two_of_its_jobs_can_run_at_the_same_time(array $jobs, array $expected): void
+    {
+        $config = $this->config([
+            'flows' => ['options' => ['processes' => 4], 'qa' => ['jobs' => $jobs]],
+            'jobs'  => $this->jobs(['a', 'b', 'c', 'd']),
+        ]);
+
+        $this->assertSame([], $config->getValidation()->getErrors());
+        $this->assertSame($expected, (new ConfigurationChecker())->parallelFlowsWithoutMemoryBudget($config));
+    }
+
+    public function jobsOfTheFlow(): array
+    {
+        $needs = static function (string $job, string ...$needs): array {
+            return ['job' => $job, 'needs' => $needs];
+        };
+
+        return [
+            'one job'                          => [['a'], []],
+            'two loose jobs'                   => [['a', 'b'], ['qa']],
+            'chain of two'                     => [['a', $needs('b', 'a')], []],
+            'chain of three'                   => [['a', $needs('b', 'a'), $needs('c', 'b')], []],
+            'chain declared backwards'         => [[$needs('c', 'b'), $needs('b', 'a'), 'a'], []],
+            'chain with a redundant need'      => [['a', $needs('b', 'a'), $needs('c', 'a', 'b')], []],
+            'chain and a loose job'            => [['a', $needs('b', 'a'), 'c'], ['qa']],
+            'two jobs wait for the same one'   => [['a', $needs('b', 'a'), $needs('c', 'a')], ['qa']],
+            'one job waits for two'            => [['a', 'b', $needs('c', 'a', 'b')], ['qa']],
+            'diamond'                          => [['a', $needs('b', 'a'), $needs('c', 'a'), $needs('d', 'b', 'c')], ['qa']],
+        ];
+    }
+
+    /** @param string[] $names */
+    private function jobs(array $names): array
+    {
+        return array_fill_keys($names, ['type' => 'custom', 'script' => 'true']);
     }
 
     private function config(array $raw): ConfigurationResult

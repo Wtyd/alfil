@@ -59,7 +59,7 @@ See [Job dependencies (`needs`)](configuration/flows.md#job-dependencies-needs).
 | `'warn-after' (N) must be less than 'fail-after' (M).` | Inverted thresholds. | `warn-after` must trigger before `fail-after`. |
 | `'warn-above' (N) must be less than 'fail-above' (M).` | Inverted memory thresholds. | Same rule. |
 | `'fail-after' must be a positive integer (seconds).` | Zero, negative or non-integer. | Use a positive integer. |
-| `Flows 'X' run jobs in parallel with no 'memory-budget': …` (`conf:check`) | `processes` above 1 and no `memory-budget`: jobs are admitted by cores alone. | Declare a [`memory-budget`](how-to/parallel-execution.md#memory-budget-and-2d-scheduling), or ignore it on a machine with memory to spare. |
+| `Flows 'X' run jobs in parallel with no 'memory-budget': …` (`conf:check`) | `processes` above 1, two or more jobs that can run at the same time and no `memory-budget`: jobs are admitted by cores alone. | Declare a [`memory-budget`](how-to/parallel-execution.md#memory-budget-and-2d-scheduling), or ignore it on a machine with memory to spare. |
 | `Flow 'X': 'merge-files' is only read from 'flows.options'; it is ignored here.` | The key is in the `options` of a flow. | Move it to `flows.options`: hook conditions need it before any flow is chosen. |
 | `'timeout' (N) is lower than 'fail-after' (M), which will never be reached.` | The job is killed before the threshold can judge it. | Raise `timeout` or drop the threshold. |
 | `'warn-above' must be a positive integer (MB).` | Same family for memory budgets. | Use a positive integer in megabytes. |

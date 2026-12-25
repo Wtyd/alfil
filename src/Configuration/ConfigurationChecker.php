@@ -53,6 +53,7 @@ class ConfigurationChecker
      * The flows that run jobs in parallel with no `memory-budget`: they admit
      * jobs by cores alone, and a runner with many cores and little memory runs
      * out of it. A key declared in a flow's options wins over the global one.
+     * A flow whose jobs never run at the same time is not one of them.
      *
      * @return string[] flow names
      */
@@ -61,7 +62,9 @@ class ConfigurationChecker
         $global = $config->getGlobalOptions();
         $flows = [];
         foreach ($config->getFlows() as $name => $flow) {
-            if ($flow->isMetaFlow()) {
+            // Only a meta-flow has no graph; a single job is a chain of one.
+            $graph = $flow->getDependencyGraph();
+            if ($graph === null || $graph->isChain()) {
                 continue;
             }
             $options = $flow->getOptions();

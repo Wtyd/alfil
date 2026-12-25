@@ -250,6 +250,22 @@ class FlowDependencyGraph
         return $this->orderedNames;
     }
 
+    /**
+     * Whether every job waits for the previous one, so no two of them can run
+     * at the same time. In a chain, each job of the topological order needs
+     * the one right before it: nothing else could keep the two apart.
+     */
+    public function isChain(): bool
+    {
+        foreach (array_slice($this->orderedNames, 1) as $i => $name) {
+            if (!in_array($this->orderedNames[$i], $this->needsByJob[$name], true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /** @return string[] What the job waits for before it runs. */
     public function getNeedsOf(string $jobName): array
     {

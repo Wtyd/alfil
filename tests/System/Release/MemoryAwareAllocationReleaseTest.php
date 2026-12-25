@@ -36,6 +36,8 @@ class MemoryAwareAllocationReleaseTest extends ReleaseTestCase
                 'options' => ['processes' => 2],
                 'qa'      => ['jobs' => ['a', 'b'], 'options' => ['memory-budget' => ['warn-above' => 1000]]],
                 'loose'   => ['jobs' => ['a', 'b']],
+                'single'  => ['jobs' => ['a']],
+                'chain'   => ['jobs' => ['a', ['job' => 'b', 'needs' => ['a']]]],
             ],
             'jobs'  => ['a' => $job, 'b' => $job],
         ], true) . ";\n");
