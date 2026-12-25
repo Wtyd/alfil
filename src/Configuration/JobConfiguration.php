@@ -249,6 +249,10 @@ class JobConfiguration
         array $thresholds,
         ValidationResult $result
     ): void {
+        // null is "no limit": what a job writes to drop the timeout it extends.
+        if (array_key_exists('timeout', $config) && $config['timeout'] === null) {
+            return;
+        }
         $timeout = self::extractPositiveInt($name, 'timeout', $config, $result);
         if ($timeout === null) {
             return;

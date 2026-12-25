@@ -939,6 +939,43 @@ PHP;
         $this->assertNull($result->getLocalFilePath());
     }
 
+    public function inheritedTimeoutProvider(): array
+    {
+        return [
+            // what the child declares => its timeout
+            'nothing: the timeout of the parent' => ['', 60],
+            'its own: that one'                  => ["'timeout' => 5,", 5],
+            'null: no limit'                     => ["'timeout' => null,", null],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider inheritedTimeoutProvider
+     * A job that extends one with a timeout could change it but not drop it.
+     */
+    public function a_job_keeps_changes_or_drops_the_timeout_it_extends(string $declared, ?int $timeout)
+    {
+        $config = <<<PHP
+<?php
+return [
+    'flows' => ['qa' => ['jobs' => ['child']]],
+    'jobs'  => [
+        'parent' => ['type' => 'custom', 'script' => 'true', 'timeout' => 60],
+        'child'  => ['extends' => 'parent', $declared],
+    ],
+];
+PHP;
+        file_put_contents($this->fixturesPath . '/alfil.php', $config);
+
+        $result = (new ConfigurationParser($this->fixturesPath))->parse();
+        $child = $result->getJob('child');
+
+        $this->assertSame([], $result->getValidation()->getErrors());
+        $this->assertNotNull($child);
+        $this->assertSame($timeout, (new \Wtyd\Alfil\Jobs\JobRegistry())->create($child)->getTimeout());
+    }
+
     /** @test */
     public function it_reports_error_when_job_extends_itself()
     {

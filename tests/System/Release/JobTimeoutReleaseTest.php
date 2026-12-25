@@ -50,4 +50,29 @@ class JobTimeoutReleaseTest extends ReleaseTestCase
         $this->assertSame('timeout of 1s exceeded', $jobs['stuck']['killedReason']);
         $this->assertTrue($jobs['fine']['success']);
     }
+
+    /**
+     * 4.2 — a job that `extends` one with a timeout could change it but not
+     * drop it: `'timeout' => null` was a configuration error.
+     *
+     * @test
+     */
+    public function phar_lets_a_job_drop_the_timeout_it_extends(): void
+    {
+        file_put_contents("$this->project/alfil.php", "<?php\nreturn " . var_export([
+            'flows' => ['qa' => ['jobs' => ['patient']]],
+            'jobs'  => [
+                'hasty'   => ['type' => 'custom', 'script' => 'sleep 2', 'timeout' => 1],
+                'patient' => ['extends' => 'hasty', 'timeout' => null],
+            ],
+        ], true) . ";\n");
+
+        $process = new Process([(string) realpath($this->alfil), 'flow', 'qa', '--format=json'], $this->project);
+        $process->setTimeout(30);
+        $process->run();
+        $job = json_decode($process->getOutput(), true)['jobs'][0] ?? [];
+
+        $this->assertSame(0, $process->getExitCode(), $process->getOutput() . $process->getErrorOutput());
+        $this->assertSame([true, null], [$job['success'] ?? null, $job['killedReason'] ?? null]);
+    }
 }

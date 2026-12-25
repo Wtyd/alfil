@@ -248,8 +248,10 @@ other jobs of the flow keep running; the ones that `need` it are skipped,
 and `fail-fast` applies as with any other failure. The time counts from the
 moment the job starts, not while it waits in the queue.
 
-A job without `timeout` has no limit. `conf:check` rejects values that are
-not positive integers, and warns when `timeout` is lower than `warn-after` or
+A job without `timeout` has no limit, and neither has one with
+`'timeout' => null`: that is how a job that [`extends`](#job-inheritance-extends)
+another drops the timeout it inherits. `conf:check` rejects any other value
+that is not a positive integer, and warns when `timeout` is lower than `warn-after` or
 `fail-after`, which would never be reached. `commit-msg` jobs do not accept
 it. On Windows, or without the `posix` PHP extension, only the job's own
 process is stopped and what it started may survive.

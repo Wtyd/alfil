@@ -1237,6 +1237,9 @@ class JobConfigurationTest extends UnitTestCase
         };
         return [
             'alone'                    => [['timeout' => 1], []],
+            // null is "no limit": what a job writes to drop the timeout it extends.
+            'null'                     => [['timeout' => null], []],
+            'null, with thresholds'    => [['timeout' => null, 'warn-after' => 10, 'fail-after' => 61], []],
             'above both thresholds'    => [['timeout' => 60, 'warn-after' => 10, 'fail-after' => 59], []],
             'equal to fail-after'      => [['timeout' => 60, 'fail-after' => 60], []],
             'below fail-after'         => [['timeout' => 60, 'fail-after' => 61], [$unreachable('fail-after')]],
@@ -1267,7 +1270,7 @@ class JobConfigurationTest extends UnitTestCase
             'negative'   => ['custom', -1, $error],
             'string'     => ['phpunit', '60', $error],
             'float'      => ['phpunit', 1.5, $error],
-            'null'       => ['phpunit', null, $error],
+            'false'      => ['phpunit', false, $error],
             'commit-msg' => ['commit-msg', 60, "Job 'tests': key 'timeout' is not applicable to type 'commit-msg'."],
         ];
     }
