@@ -27,9 +27,20 @@ class Heartbeat
 
     private float $lastBeat = 0.0;
 
-    /** @param resource|null $stream Defaults to STDERR */
-    public function __construct($stream = null, float $interval = self::INTERVAL_SECONDS, ?MemorySampler $sampler = null)
-    {
+    private bool $color;
+
+    /**
+     * @param resource|null $stream Defaults to STDERR
+     * @param bool $color Off with `--no-ansi` or `NO_COLOR`
+     * @SuppressWarnings(PHPMD.BooleanArgumentFlag) A configuration toggle, not a branching flag
+     */
+    public function __construct(
+        $stream = null,
+        float $interval = self::INTERVAL_SECONDS,
+        ?MemorySampler $sampler = null,
+        bool $color = true
+    ) {
+        $this->color = $color;
         $this->stream = $stream ?? STDERR;
         $this->interval = $interval;
         $this->sampler = $sampler ?? (new MemorySamplerFactory())->create();
@@ -62,7 +73,7 @@ class Heartbeat
             }
             $jobs[] = "$name ($detail)";
         }
-        fwrite($this->stream, "  \e[36mRUN\e[0m " . implode(', ', $jobs) . "\n");
+        fwrite($this->stream, '  ' . ($this->color ? "\e[36mRUN\e[0m" : 'RUN') . ' ' . implode(', ', $jobs) . "\n");
     }
 
     private static function duration(float $seconds): string

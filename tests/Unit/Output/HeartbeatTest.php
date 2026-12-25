@@ -79,6 +79,17 @@ class HeartbeatTest extends UnitTestCase
         $this->assertNotContains(null, $sampler->calls[0]);
     }
 
+    /** @test `--no-ansi` and `NO_COLOR` reach the heartbeat too. */
+    public function the_line_goes_without_color_when_it_is_off(): void
+    {
+        $heartbeat = new Heartbeat($this->stream, 60, new FakeMemorySampler([[]]), false);
+
+        $heartbeat->start(0.0);
+        $heartbeat->tick(61.0, ['a' => ['pid' => 10, 'start' => 0.0]]);
+
+        $this->assertSame(['  RUN a (1m01s)'], $this->lines());
+    }
+
     public function runningJobs(): array
     {
         $since = static function (float $seconds, ?int $pid = 10): array {

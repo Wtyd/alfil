@@ -226,4 +226,55 @@ class ProgressOutputHandlerTest extends UnitTestCase
             'write() emits message followed by EXACTLY one newline'
         );
     }
+
+    /**
+     * Every line of progress, with and without color (`--no-ansi`, `NO_COLOR`).
+     *
+     * @return array<string, array{0: string, 1: bool, 2: string}>
+     */
+    public function coloredLines(): array
+    {
+        return [
+            'OK, color'    => ['success', true, "  \e[32mOK\e[0m lint (1s)  [1/1]\n"],
+            'OK, plain'    => ['success', false, "  OK lint (1s)  [1/1]\n"],
+            'KO, color'    => ['error', true, "  \e[31mKO\e[0m lint (1s)  [1/1]\n"],
+            'KO, plain'    => ['error', false, "  KO lint (1s)  [1/1]\n"],
+            'SKIP, color'  => ['skipped', true, "  \e[33mSKIP\e[0m lint (no files)  [1/1]\n"],
+            'SKIP, plain'  => ['skipped', false, "  SKIP lint (no files)  [1/1]\n"],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider coloredLines
+     */
+    public function a_line_of_progress_carries_color_only_when_it_is_on(string $event, bool $color, string $line): void
+    {
+        $stream = fopen('php://temp', 'rw');
+        $handler = new ProgressOutputHandler($stream, true, $color);
+        $handler->onFlowStart(1);
+
+        if ($event === 'success') {
+            $handler->onJobSuccess('lint', '1s');
+        } elseif ($event === 'error') {
+            $handler->onJobError('lint', '1s', 'out');
+        } else {
+            $handler->onJobSkipped('lint', 'no files');
+        }
+
+        rewind($stream);
+        $this->assertSame($line, stream_get_contents($stream));
+    }
+
+    /** @test The color is on unless it is turned off: what every run printed up to 4.1. */
+    public function color_is_on_by_default(): void
+    {
+        $stream = fopen('php://temp', 'rw');
+        $handler = new ProgressOutputHandler($stream, true);
+        $handler->onFlowStart(1);
+        $handler->onJobSuccess('lint', '1s');
+
+        rewind($stream);
+        $this->assertSame("  \e[32mOK\e[0m lint (1s)  [1/1]\n", stream_get_contents($stream));
+    }
 }

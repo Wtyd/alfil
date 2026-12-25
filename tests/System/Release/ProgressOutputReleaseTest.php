@@ -70,6 +70,45 @@ class ProgressOutputReleaseTest extends ReleaseTestCase
         $this->assertStringContainsString('Done.', $stderr);
     }
 
+    public function progressColorProvider(): array
+    {
+        return [
+            // environment, option, is the line colored?
+            'nothing asked: color, as up to 4.1' => ['', '', true],
+            '--no-ansi'                          => ['', '--no-ansi', false],
+            'NO_COLOR'                           => ['NO_COLOR=1', '', false],
+            '--ansi wins over NO_COLOR'          => ['NO_COLOR=1', '--ansi', true],
+        ];
+    }
+
+    /**
+     * 4.2 — the lines of `--show-progress` carried their color codes whatever
+     * was asked: `--no-ansi` and `NO_COLOR` were not read for them, and a
+     * runner that does not paint ANSI showed the codes in its log.
+     *
+     * @test
+     * @dataProvider progressColorProvider
+     */
+    public function show_progress_drops_its_color_with_no_ansi_or_no_color(string $environment, string $option, bool $colored): void
+    {
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['ok_job']]])
+            ->setV3Jobs(['ok_job' => ['type' => 'custom', 'script' => 'true']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $stderrPath = self::TESTS_PATH . '/stderr.log';
+        passthru(
+            "$environment $this->alfil flow qa --format=json --show-progress $option --config=$this->configPath 2>$stderrPath",
+            $exitCode
+        );
+        $stderr = (string) file_get_contents($stderrPath);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertNotNull(json_decode($this->getActualOutput(), true));
+        $this->assertStringContainsString($colored ? "\e[32mOK\e[0m ok_job" : '  OK ok_job', $stderr);
+        $this->assertSame($colored, strpos($stderr, "\e[") !== false);
+    }
+
     /** @test */
     public function verbose_flag_no_longer_forces_progress_on_stderr(): void
     {

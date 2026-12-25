@@ -205,7 +205,11 @@ class FlowRunner
 
             $this->warnInertFlags($request, $renderOptions, $output);
             $this->executor->setOutputHandler(new NullOutputHandler());
-            $this->executor->setHeartbeat($renderOptions->showProgress ? new Heartbeat() : null);
+            $this->executor->setHeartbeat(
+                $renderOptions->showProgress
+                    ? new Heartbeat(null, Heartbeat::INTERVAL_SECONDS, null, !$renderOptions->noColor)
+                    : null
+            );
             $this->executor->setStructuredFormat(false);
             $this->executor->setThresholdsDisabled($request->timeBudgetDisabled);
             $this->executor->setMemoryBudgetDisabled($request->memoryBudgetDisabled);

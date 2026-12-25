@@ -61,4 +61,50 @@ class BuildsRenderOptionsTest extends UnitTestCase
             'wrong case'       => [['stats-sort' => 'NAME'], RenderOptions::STATS_SORT_EXEC, true],
         ];
     }
+
+    /**
+     * Whether the progress of `--show-progress` goes without color. Factors:
+     *   - `--ansi` / `--no-ansi`: neither / `--no-ansi` / `--ansi` / an application without the option
+     *   - `NO_COLOR`: unset / empty / any other value
+     * What is typed wins over the environment.
+     *
+     * @return array<string, array{0: array<string, mixed>, 1: string|false, 2: bool}>
+     */
+    public function colorCases(): array
+    {
+        return [
+            // options,                         NO_COLOR, without color?
+            'nothing asked'                  => [['ansi' => null], false, false],
+            'NO_COLOR empty: as if unset'    => [['ansi' => null], '', false],
+            'NO_COLOR=1'                     => [['ansi' => null], '1', true],
+            'NO_COLOR=0: any value counts'   => [['ansi' => null], '0', true],
+            '--no-ansi'                      => [['ansi' => false], false, true],
+            '--no-ansi and NO_COLOR'         => [['ansi' => false], '1', true],
+            '--ansi'                         => [['ansi' => true], false, false],
+            '--ansi wins over NO_COLOR'      => [['ansi' => true], '1', false],
+            'no such option, NO_COLOR unset' => [[], false, false],
+            'no such option, NO_COLOR=1'     => [[], '1', true],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider colorCases
+     *
+     * @param array<string, mixed> $options
+     * @param string|false $noColor
+     */
+    public function color_goes_off_with_no_ansi_or_no_color($options, $noColor, bool $expected): void
+    {
+        $before = getenv('NO_COLOR');
+        $noColor === false ? putenv('NO_COLOR') : putenv("NO_COLOR=$noColor");
+        $double = new BuildsRenderOptionsCommandDouble();
+        $double->options = ['format' => 'json'] + $options;
+
+        try {
+            $this->assertSame($expected, $double->call()->noColor);
+        } finally {
+            $before === false ? putenv('NO_COLOR') : putenv("NO_COLOR=$before");
+        }
+    }
 }

@@ -46,8 +46,23 @@ trait BuildsRenderOptions
             $this->hasOption('diag') && (bool) $this->option('diag'),
             $statsSort,
             $hookEvent,
-            $agent
+            $agent,
+            $this->colorIsOff()
         );
+    }
+
+    /**
+     * `--no-ansi` turns the color off, and so does `NO_COLOR` with any value
+     * unless `--ansi` asks for it: what is typed wins over the environment.
+     */
+    private function colorIsOff(): bool
+    {
+        $ansi = $this->hasOption('ansi') ? $this->option('ansi') : null;
+        if (is_bool($ansi)) {
+            return !$ansi;
+        }
+
+        return (string) getenv('NO_COLOR') !== '';
     }
 
     /**

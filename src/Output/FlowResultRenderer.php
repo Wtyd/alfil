@@ -97,7 +97,9 @@ class FlowResultRenderer
 
         // The live dashboard already shows what is running and for how long.
         $executor->setHeartbeat(
-            $options->showProgress && ($cleanStdout || !$this->liveDashboardEnabled($output)) ? new Heartbeat() : null
+            $options->showProgress && ($cleanStdout || !$this->liveDashboardEnabled($output))
+                ? new Heartbeat(null, Heartbeat::INTERVAL_SECONDS, null, !$options->noColor)
+                : null
         );
     }
 
@@ -248,7 +250,7 @@ class FlowResultRenderer
             return $this->container->make(ProgressOutputHandler::class);
         }
 
-        return new ProgressOutputHandler(null, $options->showProgress);
+        return new ProgressOutputHandler(null, $options->showProgress, !$options->noColor);
     }
 
     /**

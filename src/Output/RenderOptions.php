@@ -58,6 +58,13 @@ class RenderOptions
     public string $agent;
 
     /**
+     * Color off for the progress on stderr: `--no-ansi`, or `NO_COLOR`. Not the
+     * decoration of the output, which is also off for a file or a pipe, where
+     * the progress of `--show-progress` keeps its color.
+     */
+    public bool $noColor;
+
+    /**
      * @param array<string, string> $cliReports
      *
      * @SuppressWarnings(PHPMD.BooleanArgumentFlag)
@@ -74,7 +81,8 @@ class RenderOptions
         bool $diag = false,
         string $statsSort = self::STATS_SORT_EXEC,
         string $hookEvent = self::HOOK_EVENT_STOP,
-        string $agent = self::AGENT_CLAUDE
+        string $agent = self::AGENT_CLAUDE,
+        bool $noColor = false
     ) {
         $this->format = $format;
         $this->outputPath = $outputPath;
@@ -86,5 +94,6 @@ class RenderOptions
         $this->statsSort = in_array($statsSort, self::STATS_SORTS, true) ? $statsSort : self::STATS_SORT_EXEC;
         $this->hookEvent = $hookEvent;
         $this->agent = $agent;
+        $this->noColor = $noColor;
     }
 }
