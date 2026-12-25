@@ -97,11 +97,13 @@ A job writes nothing until it ends, so a long one would still leave the log sile
 
 That line goes to stderr in every format, text included, and in `flow --repeat`. It does not appear under the live dashboard of an interactive terminal, which already shows it.
 
+The lines keep their color when stderr is a file or a pipe, which is where a CI log takes them from. `--no-ansi`, or the `NO_COLOR` environment variable with any value, turns it off; `--ansi` wins over `NO_COLOR`.
+
 `--show-progress` is a dedicated flag: it only affects progress emission, so stdout remains a valid JSON/JUnit/CC/SARIF document. The standard Symfony `-v` / `--verbose` flag is reserved for its original purpose (framework verbosity) and has no effect on progress output.
 
 ### Dry-run emits no progress at all
 
-`--dry-run` does not execute any tool, so there is nothing to measure. The progress handler is skipped entirely: stderr stays empty regardless of TTY or `--show-progress`, and stdout contains the structured payload with `totalTime: "0ms"`.
+`--dry-run` does not execute any tool, so there is nothing to measure. The progress handler is skipped entirely: no `OK`, `KO` or `RUN` line reaches stderr, whatever the TTY or `--show-progress`, and stdout contains the structured payload with `totalTime: "0ms"`. With `--show-progress` the `Settings:` header is still printed on stderr.
 
 ## Writing a report to a file
 
@@ -218,7 +220,7 @@ alfil flow qa --format=json
 | `flow` | string | Flow name (or job name when called from `alfil job`). |
 | `success` | boolean | `true` if **all** non-skipped jobs passed AND no flow-level `fail-after` / `fail-above` was crossed. |
 | `totalTime` | string | Human-readable wall-clock time. `"0ms"` under `--dry-run`. |
-| `executionMode` | string | `"full"`, `"fast"`, `"fast-branch"`, `"fast-dirty"` or `"files"`. Reflects the actual mode used. |
+| `executionMode` | string | `"full"`, `"fast"`, `"fast-branch"`, `"fast-dirty"` or `"files"`. The mode the run was asked for. When `fast-branch` [falls back](../execution-modes.md#fast-branch-fallback) it still says `"fast-branch"`: `warnings` says what the jobs ran in, and each job reads it in `ALFIL_EXECUTION_MODE`. |
 | `passed` / `failed` / `skipped` | integer | Counters matching the entries in `jobs[]`. |
 | `timeBudget` | object or null | Flow-level time budget state. `null` when not configured. See [Time budget block](#time-budget-block). |
 | `memoryBudget` | object or null | Flow-level memory budget state. `null` when not configured. See [Memory budget block](#memory-budget-block). |

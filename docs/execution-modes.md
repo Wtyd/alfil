@@ -161,7 +161,7 @@ When `--fast-branch` still cannot compute the diff (the branch started further b
 ],
 ```
 
-The run says so once, on stderr and in the `warnings` of `--format=json`, with the reason:
+The run says so once, on stderr and in the `warnings` of `--format=json`, with the reason. `executionMode` in that report is still `"fast-branch"`, the mode that was asked for:
 
 ```
 Warning: fast-branch: no common ancestor with origin/main (not in the last 1250 commits of each branch). Running full.
