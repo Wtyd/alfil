@@ -19,17 +19,25 @@ final class AbandonedPhpcpd
     /** A deprecation when a phpcpd job would run the abandoned package. */
     public function deprecation(ConfigurationResult $config, string $installedJson): ?Deprecation
     {
-        if (!$this->hasPhpcpdJob($config) || !$this->isInstalled($installedJson)) {
+        $vendorBinary = dirname($installedJson, 2) . '/bin/phpcpd';
+        if (!$this->aJobRunsThePackage($config, $vendorBinary) || !$this->isInstalled($installedJson)) {
             return null;
         }
 
         return Deprecation::forAbandonedPhpcpd();
     }
 
-    private function hasPhpcpdJob(ConfigurationResult $config): bool
+    /**
+     * A phpcpd job runs the package in `vendor/` when it takes
+     * `vendor/bin/phpcpd`: by default, or because its executable-path names
+     * it. One pointed at another binary runs something else.
+     */
+    private function aJobRunsThePackage(ConfigurationResult $config, string $vendorBinary): bool
     {
+        $ofThePackage = ['', 'vendor/bin/phpcpd', './vendor/bin/phpcpd', $vendorBinary];
         foreach ($config->getJobs() as $job) {
-            if ($job->getType() === 'phpcpd') {
+            $executable = $job->getConfig()['executable-path'] ?? '';
+            if ($job->getType() === 'phpcpd' && in_array($executable, $ofThePackage, true)) {
                 return true;
             }
         }

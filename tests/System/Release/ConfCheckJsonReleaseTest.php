@@ -227,20 +227,26 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
     public function installedPhpcpdProvider(): array
     {
         return [
-            'sebastian/phpcpd: deprecated'    => ['sebastian/phpcpd', true],
-            'phpcpd-next/phpcpd: nothing'     => ['phpcpd-next/phpcpd', false],
+            'sebastian/phpcpd: deprecated'                         => ['sebastian/phpcpd', [], true],
+            'phpcpd-next/phpcpd: nothing'                          => ['phpcpd-next/phpcpd', [], false],
+            'sebastian/phpcpd, the job runs another binary: nothing' => [
+                'sebastian/phpcpd', ['executable-path' => 'tools/phpcpd.phar'], false,
+            ],
         ];
     }
 
     /**
      * FEAT-47 · sebastian/phpcpd is abandoned: conf:check says so when the
      * project has it installed and a phpcpd job, read from Composer's
-     * installed.json in the directory the command runs in.
+     * installed.json in the directory the command runs in. A job pointed at
+     * another binary does not run the package.
      *
      * @test
      * @dataProvider installedPhpcpdProvider
+     *
+     * @param array<string, string> $jobArguments
      */
-    public function a_phpcpd_job_on_the_abandoned_package_is_a_deprecation(string $package, bool $deprecated): void
+    public function a_phpcpd_job_on_the_abandoned_package_is_a_deprecation(string $package, array $jobArguments, bool $deprecated): void
     {
         @mkdir(self::TESTS_PATH . '/vendor/composer', 0777, true);
         file_put_contents(
@@ -250,7 +256,7 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
         $this->configurationFileBuilder
             ->enableV3Mode()
             ->setV3Flows(['qa' => ['jobs' => ['phpcpd_src']]])
-            ->setV3Jobs(['phpcpd_src' => ['type' => 'phpcpd', 'paths' => ['src']]]);
+            ->setV3Jobs(['phpcpd_src' => ['type' => 'phpcpd', 'paths' => ['src']] + $jobArguments]);
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
         $stdout = [];

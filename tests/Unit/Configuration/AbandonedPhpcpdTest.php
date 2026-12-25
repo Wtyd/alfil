@@ -85,6 +85,58 @@ class AbandonedPhpcpdTest extends UnitTestCase
         );
     }
 
+    /**
+     * The package in `vendor/` is run by a job that takes `vendor/bin/phpcpd`,
+     * by default or by name. A job pointed at another binary does not run it.
+     * `{vendor}` is the directory installed.json is read from.
+     *
+     * @return array<string, array{0: array<int, ?string>, 1: bool}> the executable-path of each phpcpd job (null: none)
+     */
+    public function executablePaths(): array
+    {
+        return [
+            'no executable-path'                     => [[null], true],
+            'vendor/bin/phpcpd'                      => [['vendor/bin/phpcpd'], true],
+            './vendor/bin/phpcpd'                    => [['./vendor/bin/phpcpd'], true],
+            'the absolute path of vendor/bin/phpcpd' => [['{vendor}/bin/phpcpd'], true],
+            'a phar of its own'                      => [['tools/phpcpd.phar'], false],
+            'another absolute path'                  => [['/usr/local/bin/phpcpd'], false],
+            'the one in the PATH'                    => [['phpcpd'], false],
+            'two jobs, one of them the default'      => [['tools/phpcpd.phar', null], true],
+            'two jobs, none of them the default'     => [['tools/phpcpd.phar', 'phpcpd'], false],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider executablePaths
+     * @param array<int, ?string> $executablePaths
+     */
+    public function it_does_not_warn_about_a_job_that_runs_another_binary(array $executablePaths, bool $expected): void
+    {
+        $vendor = sys_get_temp_dir() . '/alfil-abandoned-' . bin2hex(random_bytes(6)) . '/vendor';
+        mkdir("$vendor/composer", 0755, true);
+        file_put_contents("$vendor/composer/installed.json", '{"packages":[{"name":"sebastian/phpcpd"}]}');
+        $validation = new ValidationResult();
+        $jobs = [];
+        foreach ($executablePaths as $index => $path) {
+            $args = ['paths' => ['src']] + ($path === null ? [] : ['executable-path' => str_replace('{vendor}', $vendor, $path)]);
+            $jobs["job$index"] = new JobConfiguration("job$index", 'phpcpd', $args);
+        }
+        $config = new ConfigurationResult('alfil.php', OptionsConfiguration::fromArray([], $validation), $jobs, [], null, $validation);
+
+        try {
+            $deprecation = (new AbandonedPhpcpd())->deprecation($config, "$vendor/composer/installed.json");
+        } finally {
+            unlink("$vendor/composer/installed.json");
+            rmdir("$vendor/composer");
+            rmdir($vendor);
+            rmdir(dirname($vendor));
+        }
+
+        $this->assertSame($expected, $deprecation !== null);
+    }
+
     private function config(string $jobType): ConfigurationResult
     {
         $validation = new ValidationResult();
