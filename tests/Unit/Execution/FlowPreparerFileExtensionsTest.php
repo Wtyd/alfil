@@ -114,6 +114,28 @@ class FlowPreparerFileExtensionsTest extends UnitTestCase
         $this->assertSame($expected, $this->pathsOfTheJob($plan));
     }
 
+    /**
+     * @test
+     * #17 — Without a UTF-8 locale, as in many CI containers, PHP 7.4 reads the
+     * name of `src/日本.php` as `.php`, and a dotfile does not reach phpcs.
+     */
+    public function a_name_that_starts_outside_ascii_is_not_a_dotfile(): void
+    {
+        $locale = setlocale(LC_CTYPE, '0');
+        setlocale(LC_CTYPE, 'C');
+        try {
+            $plan = $this->prepare(
+                ['type' => 'phpcs', 'paths' => ['src']],
+                $this->staged(['src/日本.php', 'src/日本', 'src/.日本.php', 'src/é.d/日本']),
+                ExecutionMode::FAST
+            );
+        } finally {
+            setlocale(LC_CTYPE, $locale);
+        }
+
+        $this->assertSame(['src/日本.php'], $this->pathsOfTheJob($plan));
+    }
+
     /** @test */
     public function a_custom_job_marked_accelerable_receives_every_file(): void
     {

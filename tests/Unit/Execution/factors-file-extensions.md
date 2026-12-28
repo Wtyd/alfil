@@ -44,3 +44,11 @@ violación dentro). Clase nueva del factor A: 4 sin lista pero con `READS_FILES_
 | 14 | 3 (phpmd) | e+g | i | se conservan |
 | 15 | 4 | a+e | ii | solo el `.php` (el caso reportado) |
 | 16 | 4 | e | i | skip: "no staged files match its paths" |
+
+Factor E, el locale del proceso: UTF-8 · sin UTF-8 (`LC_ALL=C`, lo normal en un contenedor
+de CI). Solo cuenta en PHP 7.4, donde `basename()` se salta los bytes que no entiende al
+principio del nombre: `日本.php` quedaba en `.php`, la clase g.
+
+| # | A | B | E | Esperado |
+|---|---|---|---|---|
+| 17 | 4 | a, e y g con un nombre que empieza fuera de ASCII | sin UTF-8 | solo el `.php` que no es dotfile |

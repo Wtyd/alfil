@@ -468,7 +468,8 @@ class FlowPreparer
         $extensions = $this->jobRegistry->getFileExtensions($jobConfig->getType());
         if ($files !== null && $extensions === null && $this->jobRegistry->readsFilesWithoutExtension($jobConfig->getType())) {
             return array_values(array_filter($files, static function (string $file): bool {
-                $dot = strpos(basename($file), '.');
+                // Not basename(): without a UTF-8 locale PHP 7.4 makes `.php` of `é.php`.
+                $dot = strpos(substr($file, (int) strrpos("/$file", '/')), '.');
                 return $dot !== false && $dot > 0;
             }));
         }
