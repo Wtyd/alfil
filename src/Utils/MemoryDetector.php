@@ -12,7 +12,8 @@ namespace Wtyd\Alfil\Utils;
  *
  * Platform support mirrors {@see CpuDetector}:
  *   - Linux: `/proc/meminfo` (MemTotal/MemAvailable), clamped by the cgroup
- *     limit (`memory.max` / `memory.current`) when running inside a container.
+ *     limit (`memory.max` / `memory.current` / `memory.stat`) when running
+ *     inside a container.
  *   - macOS: `sysctl hw.memsize` (total) + `vm_stat` (available), best-effort.
  *   - Windows: not read — both fields are null (the contract serialises null).
  *
@@ -139,7 +140,22 @@ class MemoryDetector
         if ($raw === null || !is_numeric(trim($raw))) {
             return null;
         }
-        return (int) ((int) trim($raw) / 1024 / 1024);
+        return (int) (max(0, (int) trim($raw) - $this->readCgroupInactiveCacheBytes()) / 1024 / 1024);
+    }
+
+    /**
+     * Page cache that counts as used memory, but that the kernel takes back as
+     * soon as a process asks for more. In cgroup v1, the line without `total_`
+     * leaves out the children of the cgroup.
+     */
+    private function readCgroupInactiveCacheBytes(): int
+    {
+        $stat = $this->readFileContents('/sys/fs/cgroup/memory.stat')
+            ?? $this->readFileContents('/sys/fs/cgroup/memory/memory.stat')
+            ?? '';
+        return $this->matchInt($stat, '/^total_inactive_file (\d+)/m')
+            ?? $this->matchInt($stat, '/^inactive_file (\d+)/m')
+            ?? 0;
     }
 
     /**

@@ -18,7 +18,7 @@ alfil system:info [--config=PATH] [--format=text|json]
 ## Output
 
 - **CPU count** detected on the system.
-- **Memory**, total and available, inside a container the limit of the container.
+- **Memory**, total and available. Inside a container, the limit of the container; the disk cache that the system can free counts as available.
 - **Largest job**: the 95th percentile of the memory peak of the job that uses the most, over the [run history](profile.md#enabling-history). Only shown when the history recorded peaks (runs with `--stats`).
 - **Processes** configured in the configuration file.
 - **Warning** if `processes` exceeds the available CPUs, or if `processes` copies of the largest job do not fit in the available memory.

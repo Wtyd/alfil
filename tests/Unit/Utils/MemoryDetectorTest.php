@@ -63,6 +63,71 @@ class MemoryDetectorTest extends UnitTestCase
         $this->assertSame(['availableMb' => 4096, 'totalMb' => 8192], $detector->detect());
     }
 
+    /**
+     * `memory.current` also counts the page cache, and the kernel takes the inactive part of it back as soon as
+     * a process asks for memory: it is as available as what nobody uses (what `docker stats` and the kubelet do).
+     *
+     * | Inactive cache vs use                      | Available                              |
+     * |--------------------------------------------|----------------------------------------|
+     * | unknown (no file, no line) or 0            | limit - use                            |
+     * | less than the use                          | limit - (use - cache)                  |
+     * | the same as the use, or more (it is read a moment later) | the limit, never more    |
+     *
+     * And if the machine has less left than the container, that is what there is.
+     *
+     * @test
+     * @dataProvider containers
+     * @param array<string, string> $cgroup
+     */
+    public function linux_counts_the_inactive_page_cache_of_the_container_as_available(
+        array $cgroup,
+        int $hostMb,
+        int $expected
+    ): void {
+        $detector = new MemoryDetectorStub('linux', $cgroup + [
+            '/proc/meminfo' => 'MemTotal: 65536000 kB' . PHP_EOL . 'MemAvailable: ' . $hostMb * 1024 . ' kB' . PHP_EOL,
+        ]);
+
+        $this->assertSame(['availableMb' => $expected, 'totalMb' => 2048], $detector->detect());
+    }
+
+    /** @return array<string, array{array<string, string>, int, int}> */
+    public function containers(): array
+    {
+        $mega = static function (int $megas): string {
+            return (string) ($megas * 1024 * 1024);
+        };
+        // 2048 MB of limit, 1536 in use.
+        $v2 = static function (?string $stat) use ($mega): array {
+            return array_filter([
+                '/sys/fs/cgroup/memory.max'     => $mega(2048),
+                '/sys/fs/cgroup/memory.current' => $mega(1536),
+                '/sys/fs/cgroup/memory.stat'    => $stat,
+            ], 'is_string');
+        };
+        $stat = static function (int $inactive) use ($mega): string {
+            return "anon 7\nfile {$mega(1500)}\nother_inactive_file 1\nactive_file {$mega(200)}\n"
+                . "inactive_file {$mega($inactive)}\nworkingset_refault_file 9\n";
+        };
+        $v1 = [
+            '/sys/fs/cgroup/memory/memory.limit_in_bytes' => $mega(2048),
+            '/sys/fs/cgroup/memory/memory.usage_in_bytes' => $mega(1536),
+            '/sys/fs/cgroup/memory/memory.stat'           => "inactive_file {$mega(256)}\nsub_total_inactive_file 1\n"
+                . "total_inactive_file {$mega(1024)}\n",
+        ];
+
+        return [
+            'no memory.stat'                           => [$v2(null), 9000, 512],
+            'memory.stat does not say it'              => [$v2("anon 7\n"), 9000, 512],
+            'no inactive cache'                        => [$v2($stat(0)), 9000, 512],
+            'less cache than use'                      => [$v2($stat(1024)), 9000, 1536],
+            'all the use is cache'                     => [$v2($stat(1536)), 9000, 2048],
+            'more cache than use'                      => [$v2($stat(1600)), 9000, 2048],
+            'cgroup v1: also that of its children'     => [$v1, 9000, 1536],
+            'the machine has less left'                => [$v2($stat(1024)), 1535, 1535],
+        ];
+    }
+
     /** @test */
     public function linux_returns_null_when_meminfo_unreadable(): void
     {
