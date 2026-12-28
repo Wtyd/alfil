@@ -553,7 +553,7 @@ Code Climate and SARIF read the output of each job, so only the job types whose 
 | phpunit, paratest, pest | No | A failed test is not a problem in a line of code; use the [JUnit](#junit) report |
 | script, custom, commit-msg | No | Their output has no format to read |
 
-To get these issues Alfil asks the tools for a format it can read: `--format=gitlab --diff` for php-cs-fixer, `--format=json` for pint and `--output-format=json` for rector. That only happens with `--format=codeclimate`, `--format=sarif` or a `reports` entry for either; with any other format the command is the same.
+To get these issues Alfil asks the tools for a format it can read: `--format=gitlab --diff` for php-cs-fixer, `--format=json -v` for pint and `--output-format=json` for rector. That only happens with `--format=codeclimate`, `--format=sarif` or a `reports` entry for either; with any other format the command is the same.
 
 Integrate directly with GitLab CI — the `--output` path must match the `codequality` artifact declared in the job:
 

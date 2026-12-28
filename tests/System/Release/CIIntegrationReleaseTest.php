@@ -156,6 +156,7 @@ class CIIntegrationReleaseTest extends ReleaseTestCase
         $psalm = '[{"file_name":"src/A.php","line_from":3,"message":"Bad type.","type":"InvalidReturn","severity":"error"}]';
         $tools = [
             'php-cs-fixer' => [['dry-run' => true], '--format=gitlab', (string) file_get_contents("$samples/php-cs-fixer/D_gitlab_diff.stdout"), 'src/E.php,line=2', 'class_definition'],
+            'pint'         => [['test' => true], '--format=json', (string) file_get_contents("$samples/pint/B_test_json_v.stdout"), 'e.php,line=1', 'array_syntax'],
             'rector'       => [['dry-run' => true], '--output-format=json', (string) file_get_contents("$samples/rector/D_json_changes_and_error.stdout"), 'src/F.php,line=7', 'LongArrayToShortArrayRector'],
             'phpstan'      => [[], '--error-format=json', $phpstan, 'src/A.php,line=3', 'return.type'],
             'psalm'        => [[], '--output-format=json', $psalm, 'src/A.php,line=3', 'InvalidReturn'],

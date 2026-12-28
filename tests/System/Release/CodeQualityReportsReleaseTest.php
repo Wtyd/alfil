@@ -186,6 +186,58 @@ class CodeQualityReportsReleaseTest extends ReleaseTestCase
         $this->assertSame(['src/E.php', 2], [$issues[0]['location']['path'], $issues[0]['location']['lines']['begin']]);
     }
 
+    /** @return array<string, array{0: string}> */
+    public function whoRunsPint(): array
+    {
+        return [
+            'an AI agent' => ['CLAUDECODE=1'],
+            'anyone else' => ['env -u CLAUDECODE'],
+        ];
+    }
+
+    /**
+     * Pint has a report of its own for the AI agents, and it was the only one
+     * Alfil read: in a terminal or in CI the reports came out empty. The
+     * executable replays the two of Pint 1.33, and the rules only with `-v`, as
+     * it does.
+     *
+     * @test
+     * @dataProvider whoRunsPint
+     */
+    public function phar_reports_the_rules_pint_finds_broken_whoever_runs_it(string $environment): void
+    {
+        $samples = getcwd() . '/tests/fixtures/tool-outputs/pint';
+        $executable = self::TESTS_PATH . '/pint';
+        file_put_contents($executable, "#!/bin/sh\n"
+            . "[ -n \"\$CLAUDECODE\" ] && { cat '$samples/A_test_json.stdout'; exit 1; }\n"
+            . "case \" \$* \" in *' --format=json'*' -v '*) cat '$samples/B_test_json_v.stdout';;"
+            . " *) echo '{\"files\":[{\"name\":\"e.php\"}]}';; esac\nexit 1\n");
+        chmod($executable, 0755);
+        $config = self::TESTS_PATH . '/alfil.php';
+        $this->configurationFileBuilder->enableV3Mode();
+        $this->configurationFileBuilder
+            ->setV3Hooks([])
+            ->setV3Flows(['qa' => ['jobs' => ['pint_src']]])
+            ->setV3Jobs(['pint_src' => [
+                'type'            => 'pint',
+                'executable-path' => realpath($executable),
+                'test'            => true,
+                'paths'           => [self::TESTS_PATH . '/src'],
+            ],
+            ]);
+        file_put_contents($config, $this->configurationFileBuilder->buildV3Php());
+
+        $output = (string) shell_exec("$environment $this->alfil flow qa --format=codeclimate --config='$config' 2>/dev/null");
+
+        $issues = json_decode($output, true);
+        $this->assertIsArray($issues, $output);
+        $this->assertCount(9, $issues, $output);
+        $this->assertSame(
+            ['array_syntax', 'e.php', 1],
+            [$issues[0]['check_name'], $issues[0]['location']['path'], $issues[0]['location']['lines']['begin']]
+        );
+    }
+
     /**
      * A fixer that applies its fixes adds nothing to the report: what it
      * prints is what it has just fixed. Alfil asks it for no report in that

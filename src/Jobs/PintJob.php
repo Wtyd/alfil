@@ -53,13 +53,17 @@ class PintJob extends JobAbstract
         return true;
     }
 
-    /** Only with `test`: applying fixes, the report would list what was just fixed. */
+    /**
+     * Only with `test`: applying fixes, the report would list what was just
+     * fixed. Without `-v` it names the files, but not the rules they break.
+     */
     public function applyStructuredOutputFormat(): bool
     {
         if ($this->mayApplyFixes()) {
             return false;
         }
         $this->args['format'] = 'json';
+        $this->args['other-arguments'] = ltrim(($this->args['other-arguments'] ?? '') . ' -v');
         return true;
     }
 

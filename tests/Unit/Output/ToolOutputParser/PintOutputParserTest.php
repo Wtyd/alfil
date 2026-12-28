@@ -8,16 +8,29 @@ use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Output\ToolOutputParser\PintOutputParser;
 
 /**
- * Factor table: factors-feat45.md (rows 7-8).
+ * Factor table: factors-feat45.md (rows 7, 7b, 7c and 8).
  */
 class PintOutputParserTest extends UnitTestCase
 {
     use FixtureOutput;
 
-    /** @test */
-    public function the_report_gives_one_issue_per_file_and_rule_on_line_one(): void
+    /** The same file, which breaks nine rules, in the three ways Pint has reported it. */
+    public function reports(): array
     {
-        $issues = (new PintOutputParser())->parse($this->fixture('pint/A_test_json.stdout'), 'pint');
+        return [
+            'run by an AI agent'                    => ['pint/A_test_json.stdout'],
+            'run by anyone else'                    => ['pint/B_test_json_v.stdout'],
+            'up to 1.27, which names the full path' => ['pint/C_test_json_v_1.20.stdout'],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider reports
+     */
+    public function the_report_gives_one_issue_per_file_and_rule_on_line_one(string $report): void
+    {
+        $issues = (new PintOutputParser())->parse($this->fixture($report), 'pint');
 
         $this->assertCount(9, $issues);
         $this->assertSame('e.php', $issues[0]->getFile());
@@ -36,6 +49,9 @@ class PintOutputParserTest extends UnitTestCase
             'empty'  => [''],
             'text'   => ['  ✓ 3 files'],
             'files without fixers' => ['{"tool":"pint","result":"fail","files":[{"path":"a.php"}]}'],
+            'files without fixers · without -v' => ['{"files":[{"name":"a.php"}],"time":{"total":0},"memory":0}'],
+            'fixers without a file' => ['{"files":[{"appliedFixers":["array_syntax"]}]}'],
+            'fixers that are not a list' => ['{"files":[{"name":"a.php","appliedFixers":"array_syntax"}]}'],
         ];
     }
 

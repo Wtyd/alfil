@@ -39,6 +39,7 @@ con estas salidas reales — sin necesitar la tool real instalada en el runner.
 | rector | 2.4.3 | Procesa silenciosamente |
 | php-cs-fixer | 3.95.1 | Sobreescribe paths con args, procesa solo PHP |
 | phpunit | 9.6.34 | A_passing / B_failing |
+| pint | 1.33.0 y 1.20.0 | Escenarios propios: el mismo fichero dentro de un agente de IA (A), donde da otro formato, y fuera (B, y C con la versión vieja) |
 | phpcpd | 6.0.3 | Sin estado especial |
 | phpcpd-next | 2.0.1 | Carpeta `phpcpd-next/`, capturada con PHP 8.4 (FEAT-47): cabeza de clon con etiquetas y puntuación, ledger `--acknowledged`, `--verbose`, triage y huérfanos. Escenarios propios, no los A–E |
 
