@@ -14,7 +14,7 @@ class FileUtils implements FileUtilsInterface
 
     private bool $reviewWholeMerge = false;
 
-    private bool $mergeNoticeShown = false;
+    private bool $mergedFilesLeftOut = false;
 
     /** @var array<string, ?string> main branch => commit; finding it may fetch from the remote */
     private array $branchBases = [];
@@ -46,6 +46,14 @@ class FileUtils implements FileUtilsInterface
     }
 
     /**
+     * @inheritDoc
+     */
+    public function hasLeftMergedFilesOut(): bool
+    {
+        return $this->mergedFilesLeftOut;
+    }
+
+    /**
      * @param string[] $files what differs from HEAD
      * @param string $scope see {@see MergeFilter::ownFiles()}
      * @return string[]
@@ -58,8 +66,9 @@ class FileUtils implements FileUtilsInterface
         }
 
         $excluded = count(array_diff($files, $own));
-        if ($excluded > 0 && !$this->mergeNoticeShown) {
-            $this->mergeNoticeShown = true;
+        // Once per run: more than one list may leave the same files out.
+        if ($excluded > 0 && !$this->mergedFilesLeftOut) {
+            $this->mergedFilesLeftOut = true;
             $this->emitNotice(
                 "ℹ Merge in progress: $excluded of " . count($files) . ' changed files come as they are from the branch'
                 . " being merged and are not reviewed ('merge-files' => 'all' reviews them)"

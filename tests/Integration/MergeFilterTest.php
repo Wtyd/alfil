@@ -35,6 +35,8 @@ class MergeFilterTest extends TestCase
     {
         parent::setUp();
         $this->setUpGitSandbox();
+        // Whoever runs this may sign their commits or have hooks of their own.
+        exec('git config commit.gpgsign false && git config core.hooksPath .git/own-hooks');
         $this->fileUtils = $this->fileUtils();
     }
 
@@ -85,6 +87,33 @@ class MergeFilterTest extends TestCase
         $this->assertFiles($all, $this->fileUtils->getModifiedFiles());
         $this->assertFiles($all, $this->fileUtils->getWorktreeDiffFiles());
         $this->assertSame([], $this->fileUtils->notices);
+        $this->assertFalse($this->fileUtils->hasLeftMergedFilesOut());
+    }
+
+    /**
+     * The list is empty in the four, and only without a merge does it mean that
+     * nothing changed.
+     *
+     * @test
+     * @dataProvider emptyLists
+     */
+    public function a_merge_that_brings_every_file_as_it_is_is_told_from_no_changes(string $list, string $options, bool $leftOut): void
+    {
+        $this->branches(['a' => ['a-new' => 'x']]);
+        $this->git("git merge --quiet --no-ff $options a");
+
+        $this->assertSame([], $this->fileUtils->$list());
+        $this->assertSame($leftOut, $this->fileUtils->hasLeftMergedFilesOut());
+    }
+
+    public function emptyLists(): array
+    {
+        return [
+            'in progress · the index'        => ['getModifiedFiles', '--no-commit', true],
+            'in progress · the working tree' => ['getWorktreeDiffFiles', '--no-commit', true],
+            'committed · the index'          => ['getModifiedFiles', '-m merge', false],
+            'committed · the working tree'   => ['getWorktreeDiffFiles', '-m merge', false],
+        ];
     }
 
     /** @test */
@@ -126,11 +155,7 @@ class MergeFilterTest extends TestCase
     public function the_hook_of_the_merge_commit_sees_the_same_files(string $stage, string $commit): void
     {
         $this->mergeWithConflicts();
-        $script = 'require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';'
-            . 'file_put_contents("seen", implode("\n", (new \Wtyd\Alfil\Utils\FileUtils())->getModifiedFiles()));';
-        @mkdir('.git/hooks');
-        file_put_contents('.git/hooks/pre-commit', "#!/bin/sh\n" . PHP_BINARY . ' -r ' . escapeshellarg($script) . "\n");
-        chmod('.git/hooks/pre-commit', 0755);
+        $this->hookThatWritesWhatItSees('pre-commit');
         $this->git("$stage && $commit");
 
         $this->assertFiles(self::OWN, explode("\n", (string) file_get_contents('seen')));
@@ -145,6 +170,25 @@ class MergeFilterTest extends TestCase
                 'git commit --quiet -a -m merge',
             ],
         ];
+    }
+
+    /**
+     * The merge is not recorded yet: nothing tells what comes as it is.
+     *
+     * @test
+     */
+    public function the_hook_of_a_merge_without_conflicts_sees_everything_it_brings(): void
+    {
+        $this->branches(['a' => ['a-new' => 'x', 'shared' => 'x']]);
+        $this->hookThatWritesWhatItSees('pre-merge-commit');
+        $this->git('git merge --quiet --no-ff -m merge a');
+
+        $this->assertFileDoesNotExist(
+            'merge-head',
+            'It is git that has changed, not Alfil: ' . trim((string) shell_exec('git --version')) . ' has written MERGE_HEAD'
+            . ' by the time it runs pre-merge-commit (2.39 writes it later), so that hook no longer reviews the whole merge.'
+        );
+        $this->assertFiles(['a-new', 'shared'], explode("\n", (string) file_get_contents('seen')));
     }
 
     /** @test */
@@ -165,6 +209,44 @@ class MergeFilterTest extends TestCase
         $this->git('git merge --quiet --squash a');
 
         $this->assertFiles(['a-new', 'shared'], $this->fileUtils->getModifiedFiles());
+    }
+
+    /**
+     * Git records them in files of their own, not in MERGE_HEAD.
+     *
+     * @test
+     * @dataProvider operationsThatAreNotAMerge
+     */
+    public function what_a_cherry_pick_or_a_rebase_brings_is_reviewed_whole(string $operation): void
+    {
+        $this->branches(['a' => ['a-new' => 'x', 'shared' => 'x']]);
+        $this->write('main', ['shared']);
+        $this->git("git add . && git commit --quiet -m main && ! ($operation) && echo mine > shared && git add shared");
+
+        $this->assertFiles(['a-new', 'shared'], $this->fileUtils->getModifiedFiles());
+        $this->assertSame([], $this->fileUtils->notices);
+    }
+
+    /** @return array<string, string[]> */
+    public function operationsThatAreNotAMerge(): array
+    {
+        return [
+            'git cherry-pick' => ['git cherry-pick a'],
+            'git rebase'      => ['git switch --quiet a && git rebase main'],
+        ];
+    }
+
+    /** The hook writes down the files it is given, in `seen`, and MERGE_HEAD if git has written it, in `merge-head`. */
+    private function hookThatWritesWhatItSees(string $event): void
+    {
+        $script = 'require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';'
+            . 'file_put_contents("seen", implode("\n", (new \Wtyd\Alfil\Utils\FileUtils())->getModifiedFiles()));';
+        mkdir('.git/own-hooks');
+        file_put_contents(
+            ".git/own-hooks/$event",
+            "#!/bin/sh\ncp .git/MERGE_HEAD merge-head 2>/dev/null\n" . PHP_BINARY . ' -r ' . escapeshellarg($script) . "\n"
+        );
+        chmod(".git/own-hooks/$event", 0755);
     }
 
     /** Rows A1 to A8, with the conflicts still open. */
@@ -210,7 +292,7 @@ class MergeFilterTest extends TestCase
 
     private function git(string $commands): void
     {
-        exec("($commands) 2>&1", $output, $exitCode);
+        exec("export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1; ($commands) 2>&1", $output, $exitCode);
         $this->assertSame(0, $exitCode, $commands . "\n" . implode("\n", $output));
     }
 

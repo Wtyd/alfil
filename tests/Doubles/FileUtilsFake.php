@@ -92,6 +92,19 @@ class FileUtilsFake extends FileUtils
         return $this->detectedMainBranch;
     }
 
+    protected bool $mergedFilesLeftOut = false;
+
+    /** A merge in progress brings files as they are, and the lists come without them. */
+    public function setMergedFilesLeftOut(): void
+    {
+        $this->mergedFilesLeftOut = true;
+    }
+
+    public function hasLeftMergedFilesOut(): bool
+    {
+        return $this->mergedFilesLeftOut;
+    }
+
     /** @var string[]|null  null=fallback (signal "not a git repo"), array=set */
     protected ?array $worktreeDiffFiles = null;
 

@@ -186,26 +186,18 @@ class ExecutionContext
      * Returns false for FULL (mode does not consume the staged/diff set) and
      * for FAST_BRANCH when the diff itself failed (`getBranchDiffFilesLazy()`
      * returns null, which is the fallback signal — distinct from "diff
-     * succeeded but empty").
+     * succeeded but empty"). Also when the set is empty because a merge in
+     * progress brings every file as it is: none is reviewed, but they did
+     * change, and the jobs that take no files have to run.
      */
     public function isEffectiveSetEmpty(string $mode): bool
     {
-        if ($mode === ExecutionMode::FAST) {
-            $this->ensureStagedLoaded();
-            return $this->stagedFiles === [];
+        $files = $this->getEffectiveSet($mode);
+        if ($files === null) {
+            return $mode === ExecutionMode::FAST_DIRTY;
         }
 
-        if ($mode === ExecutionMode::FAST_BRANCH) {
-            $branchFiles = $this->getBranchDiffFilesLazy();
-            return $branchFiles === [];
-        }
-
-        if ($mode === ExecutionMode::FAST_DIRTY) {
-            $dirtyFiles = $this->getWorktreeDiffFilesLazy();
-            return $dirtyFiles === null || $dirtyFiles === [];
-        }
-
-        return false;
+        return $files === [] && ($this->fileUtils === null || !$this->fileUtils->hasLeftMergedFilesOut());
     }
 
     /**

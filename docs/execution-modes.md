@@ -188,6 +188,8 @@ When a merge stops on a conflict, everything the other branch brings is staged n
 
 In a merge of several branches, a file is left out when it is the same as in any of them. The [`only-files` / `exclude-files` conditions of a hook](configuration/hooks.md#conditional-execution) look at the same set, and so does `fast-branch` for the staged files it adds to the diff. The run says on stderr how many files it leaves out.
 
+The jobs that take no files (`phpunit`, `script`…) run as with any other change, also when the merge brings every file as it is: there is nothing to review, but something did change.
+
 A file that comes as it is can still break against your branch: it may call something you removed. That is for the CI of the merge to catch. To review everything before committing, as up to 4.1:
 
 ```php
@@ -198,7 +200,7 @@ A file that comes as it is can still break against your branch: it may call some
 
 This only applies to a merge that stops before its commit (a conflict, or `git merge --no-commit`):
 
-- A merge without conflicts does not fire `pre-commit` but `pre-merge-commit`, and git has not yet recorded the merge when it runs that hook: there `fast` reviews everything the other branch brings.
+- A merge without conflicts does not fire `pre-commit` but `pre-merge-commit`, and git has not yet recorded the merge when it runs that hook: there `fast` reviews everything the other branch brings. If the hook stops the merge, `git commit` finds it in progress and reviews only what it changes itself; the jobs that take no files run again.
 - `git merge --squash` records no merge either: its commit is reviewed whole.
 
 ## Fast-dirty mode (`--fast-dirty`)

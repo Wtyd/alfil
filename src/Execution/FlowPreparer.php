@@ -523,7 +523,7 @@ class FlowPreparer
         }
 
         $effectiveSet = $context->getEffectiveSet($mode);
-        if (empty($effectiveSet)) {
+        if ($effectiveSet === null || $context->isEffectiveSetEmpty($mode)) {
             // Empty / unavailable set: BUG-15 already handles this with its
             // own skip reason later in filterJobForMode(). Defer to it.
             return null;

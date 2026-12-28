@@ -1375,6 +1375,15 @@ class FlowPreparerTest extends UnitTestCase
             $f->setWorktreeDiffFiles(null);
             return ExecutionContext::create($f, 'master');
         };
+        // The set of the three modes is empty: a merge in progress brings every file as it is.
+        $allMergedAsIs         = static function (): ExecutionContext {
+            $f = new FileUtilsFake();
+            $f->setModifiedfiles([]);
+            $f->setBranchDiffFiles([]);
+            $f->setWorktreeDiffFiles([]);
+            $f->setMergedFilesLeftOut();
+            return ExecutionContext::create($f, 'master');
+        };
 
         return [
             // Row 1 — FULL bypasses everything.
@@ -1508,6 +1517,34 @@ class FlowPreparerTest extends UnitTestCase
             ],
             '25 FAST_DIRTY + accel + paths + no match' => [
                 ExecutionMode::FAST_DIRTY, $accelerableWithPaths, $fastDirtyNoMatch,
+                true, 'no staged files match its paths', null,
+            ],
+
+            // Rows 26-31 — a merge in progress that brings every file as it is.
+            // There is no file to hand to a tool, but something did change: the
+            // jobs that take none run, as with any other change.
+            '26 FAST + accel + paths + all merged as it is' => [
+                ExecutionMode::FAST, $accelerableWithPaths, $allMergedAsIs,
+                true, 'no staged files match its paths', null,
+            ],
+            '27 FAST + non-accel + paths + all merged as it is ★' => [
+                ExecutionMode::FAST, $nonAccelerableWithPaths, $allMergedAsIs,
+                false, null, ['tests'],
+            ],
+            '28 FAST + non-accel + no paths + all merged as it is ★' => [
+                ExecutionMode::FAST, $nonAccelerableNoPaths, $allMergedAsIs,
+                false, null, [],
+            ],
+            '29 FAST_BRANCH + non-accel + no paths + all merged as it is ★' => [
+                ExecutionMode::FAST_BRANCH, $nonAccelerableNoPaths, $allMergedAsIs,
+                false, null, [],
+            ],
+            '30 FAST_DIRTY + non-accel + no paths + all merged as it is ★' => [
+                ExecutionMode::FAST_DIRTY, $nonAccelerableNoPaths, $allMergedAsIs,
+                false, null, [],
+            ],
+            '31 FAST_DIRTY + accel + paths + all merged as it is' => [
+                ExecutionMode::FAST_DIRTY, $accelerableWithPaths, $allMergedAsIs,
                 true, 'no staged files match its paths', null,
             ],
         ];

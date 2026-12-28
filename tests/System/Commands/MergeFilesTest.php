@@ -65,10 +65,44 @@ class MergeFilesTest extends TestCase
     public function invocations(): array
     {
         return [
-            'flow --fast'       => [['flow', 'qa', '--fast', '--format=json']],
-            'flow --fast-dirty' => [['flow', 'qa', '--fast-dirty', '--format=json']],
-            'flows --fast'      => [['flows', 'qa', '--fast', '--format=json']],
-            'job --fast'        => [['job', 'seen', '--fast', '--format=json']],
+            'flow --fast'         => [['flow', 'qa', '--fast', '--format=json']],
+            'flow --fast-dirty'   => [['flow', 'qa', '--fast-dirty', '--format=json']],
+            'flow --fast-branch'  => [['flow', 'qa', '--fast-branch', '--format=json']],
+            'flows --fast'        => [['flows', 'qa', '--fast', '--format=json']],
+            'flows --fast-branch' => [['flows', 'qa', '--fast-branch', '--format=json']],
+            'job --fast'          => [['job', 'seen', '--fast', '--format=json']],
+            'job --fast-branch'   => [['job', 'seen', '--fast-branch', '--format=json']],
+        ];
+    }
+
+    /**
+     * There is no file to review, but something did change.
+     *
+     * @test
+     * @dataProvider invocationsWithNoFile
+     */
+    public function a_merge_that_brings_every_file_as_it_is_runs_the_jobs_that_take_none(array $arguments, array $skipReasons): void
+    {
+        $alfil = getcwd() . '/alfil';
+        $this->mergeInProgress('', false);
+
+        $process = $this->alfil($alfil, array_merge($arguments, ['--format=json']));
+
+        $jobs = json_decode($process->getOutput(), true)['jobs'] ?? [];
+        $this->assertEquals($skipReasons, array_column($jobs, 'skipReason', 'name'), $process->getErrorOutput());
+    }
+
+    public function invocationsWithNoFile(): array
+    {
+        $both = ['seen' => 'no staged files match its paths', 'tests' => null];
+
+        return [
+            'flow --fast'         => [['flow', 'all', '--fast'], $both],
+            'flow --fast-dirty'   => [['flow', 'all', '--fast-dirty'], $both],
+            'flow --fast-branch'  => [['flow', 'all', '--fast-branch'], $both],
+            'flows --fast'        => [['flows', 'all', '--fast'], $both],
+            'job --fast'          => [['job', 'tests', '--fast'], ['tests' => null]],
+            'job --fast · takes files' => [['job', 'seen', '--fast'], ['seen' => 'no staged files match its paths']],
         ];
     }
 

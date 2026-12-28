@@ -17,6 +17,12 @@ interface FileUtilsInterface
     public function setReviewWholeMerge(bool $wholeMerge): void;
 
     /**
+     * Whether one of those two left out what a merge in progress brings as it is. An empty list
+     * then does not mean that nothing changed.
+     */
+    public function hasLeftMergedFilesOut(): bool;
+
+    /**
      * Check if two files are the same file. The problem comes when the configuration file file is preceded by the string
      * ROOT_PATH.
      *

@@ -32,6 +32,9 @@ unión con el diff de `fast-branch`) y `FileUtils::getWorktreeDiffFiles()` (`fas
 | B6 | `git commit -a` (índice temporal) | tabla A |
 | B7 | `git merge --squash` | el de siempre: no hay `MERGE_HEAD` |
 | B8 | commit siguiente a un merge con conflictos | el de siempre |
+| B9 | `git cherry-pick` parado en un conflicto | el de siempre: lo anota en `CHERRY_PICK_HEAD` |
+| B10 | `git rebase` parado en un conflicto | el de siempre: lo anota en `REBASE_HEAD` |
+| B11 | merge sin conflictos, en el hook `pre-merge-commit` | todo lo que trae: git aún no ha escrito `MERGE_HEAD` |
 
 ## C · `merge-files`
 
@@ -43,3 +46,34 @@ unión con el diff de `fast-branch`) y `FileUtils::getWorktreeDiffFiles()` (`fas
 | en las `options` de un flow | aviso; se ignora |
 
 Aviso por stderr: solo si se excluye algo, y una vez por ejecución.
+
+## D · Comando y modo (`MergeFilesTest::invocations`)
+
+| Modo | Qué mira | `flow` | `flows` | `job` |
+|---|---|---|---|---|
+| `fast` | el índice | sí | sí | sí |
+| `fast-dirty` | el árbol de trabajo y lo que no tiene seguimiento | sí | — | — |
+| `fast-branch` | el diff de la rama y el índice: lo del merge solo está en el índice | sí | sí | sí |
+
+Cada fila, con `merge-files` ausente y con `all`.
+
+## E · El merge no cambia nada propio
+
+La lista sale vacía, igual que sin cambios. `FileUtils::hasLeftMergedFilesOut()` distingue los dos
+casos y lo consume `ExecutionContext::isEffectiveSetEmpty()`.
+
+| # | Lista | ¿Se dejó algo fuera? | Job | Resultado |
+|---|---|---|---|---|
+| E1 | vacía | no | cualquiera | saltado: `no changes to validate` |
+| E2 | vacía | sí | no recibe ficheros | corre entero |
+| E3 | vacía | sí | recibe ficheros | saltado: `no staged files match its paths` |
+| E4 | vacía | sí | con `only-files` o `exclude-files` en el flow | saltado por su regla: mira la misma lista |
+| E5 | con ficheros | sí | no recibe ficheros | corre entero |
+
+Clase patógena: E2. `pre-merge-commit` corre antes de que git anote el merge y lo ve entero; si lo
+bloquea, el merge queda en curso sin nada propio, y sin E2 bastaba con repetir `git commit` para que
+entrase sin pasar los tests.
+
+E1-E3 por modo, en `FlowPreparerTest::modeFilteringDecisionTable` (filas 4-7, 12-14, 21-23 y 26-31);
+E4, en `FlowPreparerAdmissionTest`; con git, `MergeFilterTest`, `MergeFilesTest` y, desde el binario,
+`MergeFilesReleaseTest`.

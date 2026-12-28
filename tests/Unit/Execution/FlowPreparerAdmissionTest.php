@@ -129,6 +129,34 @@ class FlowPreparerAdmissionTest extends UnitTestCase
         $this->assertArrayHasKey('phpunit', $skipped);
     }
 
+    /**
+     * A merge in progress that brings every file as it is leaves the set empty, and
+     * something did change. The rules look at that set, as those of a hook do.
+     *
+     * @test
+     * @dataProvider rulesOverAMerge
+     */
+    public function the_files_a_merge_brings_as_they_are_admit_no_job(?array $onlyFiles, ?array $excludeFiles, array $skipReasons): void
+    {
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setMergedFilesLeftOut();
+        $context = ExecutionContext::forFastMode($fileUtils);
+
+        $plan = $this->prepareFlowWithRules('tests', $onlyFiles, $excludeFiles, ExecutionMode::FAST, $context, 'phpunit', []);
+
+        $this->assertSame($skipReasons, array_column($plan->getSkippedJobs(), 'reason'));
+        $this->assertCount(1 - count($skipReasons), $plan->getJobs());
+    }
+
+    public function rulesOverAMerge(): array
+    {
+        return [
+            'no rule'       => [null, null, []],
+            'only-files'    => [['src/**'], null, ['no files in the change set match its only-files rule']],
+            'exclude-files' => [null, ['docs/**'], ['every file in the change set is filtered by its exclude-files rule']],
+        ];
+    }
+
     /** @test */
     public function entry_without_admission_rules_runs_as_before(): void
     {
