@@ -72,13 +72,19 @@ class RunHistoryReader
 
     /**
      * The jobs of a run read straight from the file: a run executes without
-     * the container that the Storage facade needs.
+     * the container that the Storage facade needs. One that cannot be read has
+     * none; checking it first would not do, another Alfil may rotate it away
+     * in between.
      *
      * @return array<array<string, mixed>>
      */
     private function jobsOf(string $file): array
     {
-        $run = is_readable($file) ? json_decode((string) file_get_contents($file), true) : null;
+        try {
+            $run = json_decode((string) file_get_contents($file), true);
+        } catch (\Throwable $e) {
+            return [];
+        }
         $jobs = is_array($run) && is_array($run['jobs'] ?? null) ? $run['jobs'] : [];
         return array_filter($jobs, 'is_array');
     }

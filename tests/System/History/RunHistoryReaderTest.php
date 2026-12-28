@@ -183,6 +183,140 @@ class RunHistoryReaderTest extends SystemTestCase
         $this->assertNull($this->reader->extractMetric($run, RunHistoryReader::METRIC_PEAK_CORES, 'phpstan'));
     }
 
+    // ── What a job is expected to use (tests/Unit/History/factors.md) ──────
+
+    /**
+     * Read from the working directory and not through Storage, so for a moment
+     * the working directory is the one that holds the history of the test.
+     *
+     * @return array<string, int>
+     */
+    private function peakMemoryP95ByJob(): array
+    {
+        $cwd = (string) getcwd();
+        chdir(self::TESTS_PATH);
+        try {
+            return $this->reader->peakMemoryP95ByJob();
+        } finally {
+            chdir($cwd);
+        }
+    }
+
+    /**
+     * @test
+     * @dataProvider recordedPeaks
+     *
+     * @param array<array{string, string, array<int|float>}> $series location, flow and peak of the job in each run
+     */
+    public function the_memory_of_a_job_is_the_p95_of_its_peaks(array $series, int $expected): void
+    {
+        foreach ($series as $number => [$dir, $flow, $peaks]) {
+            foreach ($peaks as $run => $peak) {
+                $this->seedRun(sprintf('202601%02d-0000%02d', $number + 1, $run), $flow, [
+                    'jobs' => [['name' => 'phpstan', 'memoryPeak' => $peak]],
+                ], $dir);
+            }
+        }
+
+        $this->assertSame(['phpstan' => $expected], $this->peakMemoryP95ByJob());
+    }
+
+    /**
+     * @return array<string, array{array<array{string, string, array<int|float>}>, int}>
+     */
+    public function recordedPeaks(): array
+    {
+        $new = RunHistoryStore::HISTORY_DIR;
+        $legacy = RunHistoryStore::LEGACY_HISTORY_DIR;
+        $eighteen = array_fill(0, 18, 100);
+
+        return [
+            'one high peak in twenty: left out'       => [[[$new, 'qa', array_merge($eighteen, [100, 950])]], 100],
+            'two high peaks in twenty: reserved for'  => [[[$new, 'qa', array_merge($eighteen, [950, 950])]], 950],
+            'the runs of another flow count too'      => [[[$new, 'qa', $eighteen], [$new, 'tests', [950, 950]]], 950],
+            'and those of the legacy location'        => [[[$new, 'qa', $eighteen], [$legacy, 'qa', [950, 950]]], 950],
+            'a fraction of a megabyte: rounded up'    => [[[$new, 'qa', [100.2]]], 101],
+        ];
+    }
+
+    /**
+     * Beside a good run, whose two jobs keep their own peaks.
+     *
+     * @test
+     * @dataProvider contentsWithoutAPeak
+     */
+    public function what_is_not_a_peak_teaches_nothing(string $content): void
+    {
+        $this->seedRun('20260101-100000', 'qa', [
+            'jobs' => [['name' => 'phpstan', 'memoryPeak' => 120], ['name' => 'phpmd', 'memoryPeak' => 80]],
+        ]);
+        Storage::put(RunHistoryStore::HISTORY_DIR . '/20260102-100000-qa.json', $content);
+
+        $this->assertSame(['phpstan' => 120, 'phpmd' => 80], $this->peakMemoryP95ByJob());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function contentsWithoutAPeak(): array
+    {
+        return [
+            'a file cut short'             => ['{"jobs":[{"name":"phpstan","memoryPeak":999'],
+            'a scalar'                     => ['999'],
+            'jobs that are not a list'     => ['{"jobs":"phpstan"}'],
+            'a job without a name'         => ['{"jobs":[{"memoryPeak":999}]}'],
+            'a run without --stats'        => ['{"jobs":[{"name":"phpstan","memoryPeak":null},{"name":"phpcs"}]}'],
+            'a peak that is not a number'  => ['{"jobs":[{"name":"phpstan","memoryPeak":"999 MB"}]}'],
+        ];
+    }
+
+    /**
+     * The runs are read to reserve memory before the jobs start: an entry that
+     * cannot be read must not keep them from running.
+     *
+     * @test
+     * @dataProvider entriesThatCannotBeRead
+     */
+    public function an_entry_that_cannot_be_read_teaches_nothing(string $dir, string $kind): void
+    {
+        $this->seedRun('20260101-100000', 'qa', ['jobs' => [['name' => 'phpstan', 'memoryPeak' => 120]]]);
+        $entry = self::TESTS_PATH . "/$dir/20260102-100000-qa.json";
+        @mkdir(dirname($entry), 0777, true);
+        if ($kind === 'directory') {
+            mkdir($entry);
+        } elseif ($kind === 'fails when read') {
+            if (!is_readable('/proc/self/mem')) {
+                $this->markTestSkipped('It needs /proc (Linux)');
+            }
+            symlink('/proc/self/mem', $entry);
+        } else {
+            touch($entry);
+            chmod($entry, 0);
+        }
+
+        try {
+            $this->assertSame(['phpstan' => 120], $this->peakMemoryP95ByJob());
+        } finally {
+            // The cleanup of the suite follows the links.
+            is_link($entry) && unlink($entry);
+        }
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public function entriesThatCannotBeRead(): array
+    {
+        return [
+            'a directory'                              => [RunHistoryStore::HISTORY_DIR, 'directory'],
+            'a directory, in the legacy location'      => [RunHistoryStore::LEGACY_HISTORY_DIR, 'directory'],
+            'a file without permissions'               => [RunHistoryStore::HISTORY_DIR, 'file'],
+            // As one that another Alfil rotates away between the check and the read.
+            'a file that looks readable and is not'    => [RunHistoryStore::HISTORY_DIR, 'fails when read'],
+            'a file without permissions, in the legacy location' => [RunHistoryStore::LEGACY_HISTORY_DIR, 'file'],
+        ];
+    }
+
     /** @test */
     public function unknown_job_yields_null_and_hasJob_is_false(): void
     {

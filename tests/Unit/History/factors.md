@@ -45,3 +45,25 @@ CLASE PATÓGENA: la misma ejecución en las dos ubicaciones. Si la rotación bor
 Tests: `tests/System/History/RunHistoryStoreTest.php` (`the_window_counts_both_locations_and_drops_the_oldest`
 materializa la tabla de rotación) y `RunHistoryReaderTest.php` (`it_reads_the_runs_of_both_locations_as_one_series`).
 `RunHistoryRotationTest` cubre el orden de `staleFiles()`.
+
+---
+
+# La memoria que se aprende del historial (`RunHistoryReader::peakMemoryP95ByJob()`)
+
+INVARIANTE: un job reserva el p95 de sus picos, no el máximo: una ejecución suelta que se dispara no le
+cambia la reserva. Un fichero que no se entiende no aporta nada y no estorba a los demás.
+
+| Factor | Clases de equivalencia | AVL |
+|---|---|---|
+| picos altos entre los de un job | menos del 5 % · más | 1 y 2 de 20 |
+| dónde están las ejecuciones | `.alfil/history/` · `.githooks/history/` · repartidas | — |
+| de qué flow son | uno · varios (el job gasta lo mismo en todos) | — |
+| contenido | bueno · no es JSON · cortado · un escalar · `jobs` que no es lista · job sin nombre · pico ausente, `null` o texto | — |
+| la entrada `*.json` | un fichero · un directorio · un fichero sin permiso de lectura · uno que parece legible y falla al leerlo | — |
+
+CLASES PATÓGENAS: el directorio y el fichero que otro Alfil borra al rotar justo antes de leerlo. `is_readable()` los da por
+buenos y leerlos es un error, así que ni el flow ni el hook arrancan. No se comprueba antes: se lee y se admite que falle. La
+segunda se prueba con un enlace a `/proc/self/mem`, que pasa las comprobaciones y falla siempre.
+
+Tests: `tests/System/History/RunHistoryReaderTest.php` (`the_memory_of_a_job_is_the_p95_of_its_peaks`,
+`what_is_not_a_peak_teaches_nothing` y `an_entry_that_cannot_be_read_teaches_nothing`).

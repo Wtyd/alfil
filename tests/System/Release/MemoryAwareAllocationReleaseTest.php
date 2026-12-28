@@ -77,6 +77,15 @@ class MemoryAwareAllocationReleaseTest extends ReleaseTestCase
     }
 
     /** @test */
+    public function phar_runs_with_a_directory_among_the_runs_of_the_history(): void
+    {
+        mkdir("$this->project/.alfil/history/copy.json");
+
+        $this->assertTrue($this->alfil('flow qa --only-jobs=a --format=json')['success'] ?? null);
+        $this->assertSame(800, $this->alfil('system:info --format=json')['memory']['largestJobMb'] ?? null);
+    }
+
+    /** @test */
     public function phar_keeps_apart_the_jobs_whose_history_does_not_fit_together(): void
     {
         $payload = $this->alfil('flow qa --format=json');
