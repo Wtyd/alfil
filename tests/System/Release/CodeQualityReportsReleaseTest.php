@@ -53,6 +53,39 @@ class CodeQualityReportsReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * The name of a duplicated file in latin-1, as it is in many old projects. One
+     * byte emptied both reports. An executable prints it: not every disk admits
+     * such a file.
+     *
+     * @test
+     */
+    public function phar_keeps_the_issues_when_a_file_name_is_not_utf8(): void
+    {
+        $clones = self::TESTS_PATH . '/clones.txt';
+        file_put_contents($clones, "  - src/B.php:2-33 (31 lines)\n    src/Espa\xf1a.php:2-33\n");
+        $executable = self::TESTS_PATH . '/phpcpd';
+        file_put_contents($executable, "#!/bin/sh\ncat '" . realpath($clones) . "'\nexit 1\n");
+        chmod($executable, 0755);
+        $config = self::TESTS_PATH . '/alfil.php';
+        $this->configurationFileBuilder->enableV3Mode();
+        $this->configurationFileBuilder
+            ->setV3Hooks([])
+            ->setV3Flows(['qa' => ['jobs' => ['phpcpd_src']]])
+            ->setV3Jobs(['phpcpd_src' => [
+                'type' => 'phpcpd', 'executable-path' => realpath($executable), 'paths' => [self::TESTS_PATH . '/src'],
+            ],
+            ]);
+        file_put_contents($config, $this->configurationFileBuilder->buildV3Php());
+
+        $sarif = self::TESTS_PATH . '/qa.sarif';
+        $output = (string) shell_exec("$this->alfil flow qa --format=codeclimate --report-sarif=$sarif --config='$config' 2>/dev/null");
+
+        $this->assertCount(2, (array) json_decode($output, true), $output);
+        $report = (string) file_get_contents($sarif);
+        $this->assertCount(2, json_decode($report, true)['runs'][0]['results'] ?? [], $report);
+    }
+
+    /**
      * FEAT-47 · phpcpd-next installs the same `vendor/bin/phpcpd` but follows the
      * size of each clone with tags and a score. The parser read none of those
      * heads, so each clone lost its first position and most were dropped. The

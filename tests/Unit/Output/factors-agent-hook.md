@@ -57,13 +57,12 @@ Componentes: `ResolvesHookEventFlag::resolveHookEventFlag()` (validación, en `a
 Invariantes:
 
 - (a) sin `--hook-event` la salida es idéntica a la de 4.0;
-- (b) el payload emitido tiene siempre la forma del evento pedido, también en el sustituto de
-  «JSON encoding failed»;
+- (b) el payload emitido tiene siempre la forma del evento pedido, también con una salida que no es
+  UTF-8 (`factors-encoding.md`);
 - (c) una `--hook-event` que no se puede honrar nunca se ignora en silencio.
 
-Clases patógenas: (1) la opción leída en un comando y no en los otros dos; (2) el sustituto de
-codificación con la forma de Stop bajo `pre-tool-use` (alcanzable: `json_encode` rechaza UTF-8
-inválido en la salida de un job); (3) un evento válido con un formato que no es el de hook,
+Clases patógenas: (1) la opción leída en un comando y no en los otros dos; (2) una salida que
+`json_encode` rechaza, por no ser UTF-8, deja al agente sin el motivo; (3) un evento válido con un formato que no es el de hook,
 aceptado sin efecto.
 
 ## Factores
@@ -72,7 +71,7 @@ aceptado sin efecto.
 |---|---|---|
 | F1 — `--hook-event` | ausente, vacía, cada valor válido, casi-acierto | —, `''`, `stop`, `pre-tool-use`, `post-tool-use`, `PreToolUse`, `pre_tool_use`, `pretooluse`, `Stop`, `␠stop`, `stop,pre-tool-use`, `commit` |
 | F2 — formato | hook (2 grafías), ausente/vacío, texto, estructurado, desconocido | `agent-hook`, `claude-code`, —, `''`, `text`, `json`, `junit`, `csv`, `agent_hook` |
-| F3 — resultado | pasa, falla un job, falla solo por budget, salida no codificable | pass, KO, time-budget, byte `\xB1` |
+| F3 — resultado | pasa, falla un job, falla solo por budget, salida que no es UTF-8 | pass, KO, time-budget, byte `\xB1` |
 | F4 — comando | `flow`, `flows`, `job` | los tres |
 
 ## Decision table
@@ -82,7 +81,7 @@ aceptado sin efecto.
 | ausente / vacía / `stop` / `post-tool-use` | hook | KO | `{"decision":"block","reason":R}`, exit 0 |
 | `pre-tool-use` | hook | KO | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":R}}`, exit 0 |
 | cualquiera válido | hook | budget | la forma del evento, con el motivo del budget |
-| cualquiera válido | hook | no codificable | la forma del evento, con `alfil: JSON encoding failed` |
+| cualquiera válido | hook | no es UTF-8 | la forma del evento, con `U+FFFD` en lugar del byte |
 | cualquiera válido | hook | pass | vacío, exit 0 |
 | casi-acierto | cualquiera | — | exit 1, `--hook-event expects one of: stop, pre-tool-use, post-tool-use; got 'X'.`; no corre ningún job |
 | válido | no hook | — | exit 1, `--hook-event only applies to --format=agent-hook.`; no corre ningún job |
@@ -102,8 +101,8 @@ Casi-acierto con formato también erróneo: se informa del valor, no del formato
 | binario distribuido | `OutputFormatsReleaseTest::hook_event_shapes_the_agent_hook_payload` |
 
 Mutaciones comprobadas a mano al implementar (cada una pone ≥ 1 test en rojo): no propagar el
-evento en `flow`, en `flows` y en `job`; no validarlo en `job`; el renderer sin pasarlo; el
-sustituto de codificación con la forma de Stop; aceptar un formato no-hook.
+evento en `flow`, en `flows` y en `job`; no validarlo en `job`; el renderer sin pasarlo; aceptar un
+formato no-hook.
 
 ---
 
@@ -251,8 +250,8 @@ salvo `claude` está probada con el agente real**.
 Invariantes:
 
 - (a) sin `--agent`, o con `--agent=claude`, entrada y salida son byte a byte las de 4.1;
-- (b) la respuesta tiene siempre la forma que documenta el agente para el evento, también el
-  sustituto de «JSON encoding failed»;
+- (b) la respuesta tiene siempre la forma que documenta el agente para el evento, también
+  con una salida que no es UTF-8;
 - (c) un agente desconocido, o `--agent` sin el formato de hook, es un error de invocación (exit 1,
   sin ejecutar jobs), nunca una respuesta que el agente ignora.
 
@@ -272,7 +271,7 @@ Claude; (5) `toolArgs` de Copilot como cadena JSON.
 | gemini | `{"decision":"deny","reason":R}` | `{"decision":"deny","reason":R}` | `{"hookSpecificOutput":{"additionalContext":R}}` |
 | cursor | `{"followup_message":R}` | `{"permission":"deny","user_message":U,"agent_message":R}` | `{"additional_context":R}` |
 
-Las 15 celdas × {KO, budget, no codificable, pass}: `AgentHookPayloadTest` y
+Las 15 celdas × {KO, budget, no es UTF-8, pass}: `AgentHookPayloadTest` y
 `ClaudeCodeResultFormatterTest`. Pass → vacío en todas.
 
 ## B. Entrada (agente × campo)

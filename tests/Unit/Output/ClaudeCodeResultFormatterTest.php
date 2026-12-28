@@ -291,8 +291,7 @@ class ClaudeCodeResultFormatterTest extends UnitTestCase
         $reasons = [
             'job fails'        => '"## phpstan_src\\nboom"',
             'budget only'      => '"Flow time-budget exceeded: total job time 45.0s, limit 30s"',
-            // json_encode refuses invalid UTF-8: the stand-in has to keep the shape too.
-            'cannot be encoded' => '"alfil: JSON encoding failed"',
+            'job prints a byte that is not UTF-8' => "\"## phpstan_src\\nbad byte \u{FFFD} here\"",
         ];
         $envelopes = [
             'no event'      => [null, self::BLOCK],
@@ -323,7 +322,7 @@ class ClaudeCodeResultFormatterTest extends UnitTestCase
                 return new FlowResult('qa', [
                     new JobResult('phpstan_src', true, 'ok', '45s', false, null, 'phpstan', 0),
                 ], '45s', 0, 0, 'full', null, null, null, new TimeBudgetState(null, 30, 45.0, false, true));
-            case 'cannot be encoded':
+            case 'job prints a byte that is not UTF-8':
                 return new FlowResult('qa', [
                     new JobResult('phpstan_src', false, "bad byte \xB1 here", '1s', false, null, 'phpstan', 1),
                 ], '1s');

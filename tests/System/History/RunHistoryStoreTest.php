@@ -6,6 +6,7 @@ namespace Tests\System\History;
 
 use Tests\Utils\TestCase\SystemTestCase;
 use Wtyd\Alfil\Execution\FlowResult;
+use Wtyd\Alfil\Execution\JobResult;
 use Wtyd\Alfil\History\RunHistoryStore;
 use Wtyd\Alfil\Utils\Storage;
 
@@ -66,6 +67,16 @@ class RunHistoryStoreTest extends SystemTestCase
         $decoded = json_decode(Storage::get($path), true);
         $this->assertSame('qa', $decoded['flow']);
         $this->assertSame(2, $decoded['version']);
+    }
+
+    /** @test A run saved as an error message is a run that `profile` does not have. */
+    public function it_keeps_a_run_whose_tool_prints_bytes_that_are_not_utf8(): void
+    {
+        $result = new FlowResult('qa', [new JobResult('lint', false, "Espa\xf1a", '1s')], '1s');
+
+        $path = $this->store->persist($result, self::STARTED_AT, true, 5);
+
+        $this->assertSame(['lint'], array_column(json_decode(Storage::get($path), true)['jobs'] ?? [], 'name'));
     }
 
     /** @test */

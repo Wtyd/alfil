@@ -18,7 +18,7 @@ class JunitResultFormatter implements ResultFormatter
         $dom->appendChild($testsuites);
 
         $testsuite = $dom->createElement('testsuite');
-        $testsuite->setAttribute('name', $result->getFlowName());
+        $testsuite->setAttribute('name', $this->xmlText($result->getFlowName()));
         $testsuite->setAttribute('tests', (string) count($result->getJobResults()));
         $testsuite->setAttribute('failures', (string) $result->getFailedCount());
         $testsuite->setAttribute('time', $this->parseSeconds($result->getTotalTime()));
@@ -26,7 +26,7 @@ class JunitResultFormatter implements ResultFormatter
 
         foreach ($result->getJobResults() as $jobResult) {
             $testcase = $dom->createElement('testcase');
-            $testcase->setAttribute('name', $jobResult->getJobName());
+            $testcase->setAttribute('name', $this->xmlText($jobResult->getJobName()));
             $testcase->setAttribute('time', $this->parseSeconds($jobResult->getExecutionTime()));
             if ($jobResult->getType() !== '') {
                 $testcase->setAttribute('classname', $jobResult->getType());
@@ -36,7 +36,7 @@ class JunitResultFormatter implements ResultFormatter
                 $skipped = $dom->createElement('skipped');
                 $reason = $jobResult->getSkipReason();
                 if ($reason !== null) {
-                    $skipped->setAttribute('message', $reason);
+                    $skipped->setAttribute('message', $this->xmlText($reason));
                 }
                 $testcase->appendChild($skipped);
             } elseif (!$jobResult->isSuccess()) {
@@ -44,10 +44,10 @@ class JunitResultFormatter implements ResultFormatter
                 $killed = $jobResult->getKilledReason();
                 $failure->setAttribute(
                     'message',
-                    $jobResult->getJobName() . ($killed === null ? ' failed' : " killed: $killed")
+                    $this->xmlText($jobResult->getJobName() . ($killed === null ? ' failed' : " killed: $killed"))
                 );
                 $cleaned = $this->stripAnsi($jobResult->getOutput());
-                $failure->appendChild($dom->createTextNode($this->prettyJsonIfApplicable($cleaned)));
+                $failure->appendChild($dom->createTextNode($this->xmlText($this->prettyJsonIfApplicable($cleaned))));
                 $testcase->appendChild($failure);
             }
 
@@ -55,6 +55,22 @@ class JunitResultFormatter implements ResultFormatter
         }
 
         return $dom->saveXML() ?: '';
+    }
+
+    /**
+     * DOMDocument writes a byte that is not UTF-8, or a character XML 1.0 does
+     * not admit, without a word, and the document cannot be read back. A null
+     * byte loses what follows it.
+     */
+    private function xmlText(string $text): string
+    {
+        $utf8 = (string) json_decode((string) json_encode($text, JSON_INVALID_UTF8_SUBSTITUTE));
+
+        return (string) preg_replace(
+            '/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u',
+            "\u{FFFD}",
+            $utf8
+        );
     }
 
     private function stripAnsi(string $text): string

@@ -122,6 +122,8 @@ alfil flow qa --format=sarif      > reports/qa.sarif
 
 Pick the flag form when the surrounding tooling (pipeline DSL, script linter) prefers explicit arguments over shell glue; pick redirection when you are composing with `tee`, filters, or alternate stdout handling.
 
+JSON and XML do not admit every byte, and a tool can print any: a line of a file in latin-1, for instance. In every report, and in the answer to an AI agent, a character that the format does not admit comes out as `�`.
+
 ## JSON v2
 
 Machine-readable output for CI pipelines, scripts, and AI tools:

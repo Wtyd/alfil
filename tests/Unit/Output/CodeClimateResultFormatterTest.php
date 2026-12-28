@@ -68,6 +68,28 @@ class CodeClimateResultFormatterTest extends UnitTestCase
         $this->assertSame('PSR12.Rule', $data[1]['check_name']);
     }
 
+    /**
+     * JSON does not admit the bytes of a file name in latin-1. They cost the
+     * report that character, and not the issues of every tool.
+     *
+     * @test
+     */
+    function a_file_name_that_is_not_utf8_does_not_empty_the_report()
+    {
+        $phpstanStdout = json_encode(['files' => ['src/A.php' => ['messages' => [['message' => 'err', 'line' => 1]]]]]);
+        $phpcpdStdout = "Found 1 clones with 31 duplicated lines in 2 files:\n\n"
+            . "  - src/B.php:2-33 (31 lines)\n    src/Espa\xf1a.php:2-33\n";
+        $result = new FlowResult('qa', [
+            new JobResult('phpstan_src', false, '', '1s', false, null, 'phpstan', 1, [], false, null, $phpstanStdout),
+            new JobResult('phpcpd_src', false, '', '1s', false, null, 'phpcpd', 1, [], false, null, $phpcpdStdout),
+        ], '2s');
+
+        $data = json_decode((new CodeClimateResultFormatter())->format($result), true);
+
+        $paths = array_column(array_column($data, 'location'), 'path');
+        $this->assertSame(['src/A.php', 'src/B.php', "src/Espa\u{FFFD}a.php"], $paths);
+    }
+
     /** @test */
     function it_skips_unsupported_tools()
     {

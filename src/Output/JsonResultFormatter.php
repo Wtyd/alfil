@@ -104,7 +104,7 @@ class JsonResultFormatter implements ResultFormatter
 
         $data['jobs'] = $jobs;
 
-        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         return $json !== false ? $json : '{"error": "JSON encoding failed"}';
     }

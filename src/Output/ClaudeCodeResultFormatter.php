@@ -62,16 +62,10 @@ class ClaudeCodeResultFormatter implements ResultFormatter
             }
         }
 
-        $json = json_encode(
+        return (string) json_encode(
             $this->payload(implode("\n\n", $sections)),
-            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
         );
-
-        // json_encode refuses invalid UTF-8, which a tool's output can carry.
-        // The stand-in keeps the event's shape: the agent must still be stopped.
-        return $json !== false
-            ? $json
-            : (string) json_encode($this->payload('alfil: JSON encoding failed'));
     }
 
     /**

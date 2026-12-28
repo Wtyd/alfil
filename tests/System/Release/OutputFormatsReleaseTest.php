@@ -809,4 +809,33 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         $this->assertSame(0, $exitCode);
         $this->assertSame(['alfil'], array_column(array_column(array_column($decoded['runs'], 'tool'), 'driver'), 'name'));
     }
+
+    /**
+     * A linter shows the line that fails, and in many old projects it is in
+     * latin-1. One byte left the whole run without its report, and the agent
+     * blocked with no reason.
+     *
+     * @test
+     */
+    public function phar_reports_the_run_when_a_tool_prints_bytes_that_are_not_utf8(): void
+    {
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['latin1', 'other']]])
+            ->setV3Jobs([
+                'latin1' => ['type' => 'custom', 'script' => "printf 'Espa\\361a'; exit 1"],
+                'other'  => ['type' => 'custom', 'script' => 'echo boom; exit 1'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $junit = self::TESTS_PATH . '/junit.xml';
+
+        $json = (string) shell_exec("$this->alfil flow qa --format=json --report-junit=$junit --config=$this->configPath 2>/dev/null");
+        $agent = (string) shell_exec("$this->alfil flow qa --format=agent-hook --config=$this->configPath 2>/dev/null");
+
+        $said = ["Espa\u{FFFD}a", 'boom'];
+        $this->assertSame($said, array_map('trim', array_column(json_decode($json, true)['jobs'] ?? [], 'output')), $json);
+        $xml = @simplexml_load_string((string) file_get_contents($junit));
+        $this->assertNotFalse($xml, 'The JUnit report cannot be read');
+        $this->assertSame($said, array_map('trim', array_map('strval', $xml->xpath('//failure'))));
+        $this->assertSame("## latin1\n$said[0]\n\n## other\n$said[1]", json_decode($agent, true)['reason'], $agent);
+    }
 }

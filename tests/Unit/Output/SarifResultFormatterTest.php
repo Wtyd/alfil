@@ -76,6 +76,33 @@ class SarifResultFormatterTest extends UnitTestCase
         $this->assertSame('phpcs', $data['runs'][1]['tool']['driver']['name']);
     }
 
+    /**
+     * JSON does not admit the bytes of a file name in latin-1. They cost the
+     * report that character, and not the issues of every tool.
+     *
+     * @test
+     */
+    function a_file_name_that_is_not_utf8_does_not_break_the_report()
+    {
+        $phpstanStdout = json_encode(['files' => ['src/A.php' => ['messages' => [['message' => 'err', 'line' => 1]]]]]);
+        $phpcpdStdout = "Found 1 clones with 31 duplicated lines in 2 files:\n\n"
+            . "  - src/B.php:2-33 (31 lines)\n    src/Espa\xf1a.php:2-33\n";
+        $result = new FlowResult('qa', [
+            new JobResult('phpstan_src', false, '', '1s', false, null, 'phpstan', 1, [], false, null, $phpstanStdout),
+            new JobResult('phpcpd_src', false, '', '1s', false, null, 'phpcpd', 1, [], false, null, $phpcpdStdout),
+        ], '2s');
+
+        $data = json_decode((new SarifResultFormatter())->format($result), true);
+
+        $this->assertSame('2.1.0', $data['version'] ?? null);
+        $paths = array_map(static function (array $run): array {
+            return array_map(static function (array $issue): string {
+                return $issue['locations'][0]['physicalLocation']['artifactLocation']['uri'];
+            }, $run['results']);
+        }, $data['runs']);
+        $this->assertSame([['src/A.php'], ['src/B.php', "src/Espa\u{FFFD}a.php"]], $paths);
+    }
+
     /** @test */
     function it_deduplicates_rules_within_a_run()
     {

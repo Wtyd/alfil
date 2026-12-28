@@ -54,7 +54,7 @@ class CodeClimateResultFormatter implements ResultFormatter
             }
         }
 
-        $json = json_encode($codeClimateIssues, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $json = json_encode($codeClimateIssues, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 
         return $json !== false ? $json : '[]';
     }
