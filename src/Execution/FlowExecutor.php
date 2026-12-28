@@ -59,6 +59,13 @@ class FlowExecutor
 
     private bool $structuredFormat = false;
 
+    /**
+     * The jobs that write JSON for the reports instead of their own listing.
+     *
+     * @var array<string, true>
+     */
+    private array $jobsWritingJson = [];
+
     private bool $thresholdsDisabled = false;
 
     private bool $memoryBudgetDisabled = false;
@@ -149,9 +156,12 @@ class FlowExecutor
 
         $this->captureStagedBaseline($jobs, $dryRun);
 
+        $this->jobsWritingJson = [];
         if ($this->structuredFormat) {
             foreach ($jobs as $job) {
-                $job->applyStructuredOutputFormat();
+                if ($job->applyStructuredOutputFormat()) {
+                    $this->jobsWritingJson[$job->getName()] = true;
+                }
             }
         }
 
@@ -1145,13 +1155,9 @@ class FlowExecutor
         $process = Process::fromShellCommandLine($command, null, $job->getEnvironment());
         $process->setTimeout(null);
 
-        $displayName = $job->getDisplayName();
-        $handler = $this->outputHandler;
-        $dashboard = $handler instanceof DashboardOutputHandler ? $handler : null;
+        $dashboard = $this->outputHandler instanceof DashboardOutputHandler ? $this->outputHandler : null;
 
-        $process->start(function (string $type, string $buffer) use ($displayName, $handler): void {
-            $handler->onJobOutput($displayName, $buffer, $type === Process::ERR);
-        });
+        $process->start($this->showAsItComes($job));
 
         // Poll while the job runs so the dashboard spinner/timer animate in
         // place at the same 0.2s cadence as the parallel pool. Without a
@@ -1176,6 +1182,23 @@ class FlowExecutor
         $process->wait();
 
         return $this->buildResult($job, $process, $start, $this->signals()->received() !== null ? $this->interruptReason() : null);
+    }
+
+    /**
+     * The callback that shows what a job writes. The JSON for the reports is
+     * withheld: buildResult() shows its issues.
+     */
+    private function showAsItComes(JobAbstract $job): callable
+    {
+        $displayName = $job->getDisplayName();
+        $handler = $this->outputHandler;
+        $writesJson = isset($this->jobsWritingJson[$job->getName()]);
+
+        return static function (string $type, string $buffer) use ($displayName, $handler, $writesJson): void {
+            if ($type === Process::ERR || !$writesJson) {
+                $handler->onJobOutput($displayName, $buffer, $type === Process::ERR);
+            }
+        };
     }
 
     /**
@@ -1329,20 +1352,22 @@ class FlowExecutor
 
         $skipReason = null;
         $displayName = $job->getDisplayName();
+        // BUG-18: when structuredFormat is on the tools emit JSON for the
+        // SARIF/CodeClimate file formatters; humanise it before passing to
+        // the display layer, but keep the raw $output in the JobResult so
+        // file-based formatters keep getting the JSON they parse. Only stdout:
+        // what the tool says on stderr is not part of the JSON.
+        $listing = $this->structuredFormat ? $this->humanFormatter->format($job->getType(), $stdout) : null;
 
         if ($emptyInputTolerated) {
             $skipReason = 'tool reported no input files after applying internal exclusions';
             $this->outputHandler->onJobSkipped($displayName, $skipReason);
         } elseif ($success) {
+            $this->showWithheldStdout($job, $listing ?? '');
             $this->outputHandler->onJobSuccess($displayName, $time);
         } else {
-            // BUG-18: when structuredFormat is on the tools emit JSON for the
-            // SARIF/CodeClimate file formatters; humanise it before passing to
-            // the display layer, but keep the raw $output in the JobResult so
-            // file-based formatters keep getting the JSON they parse.
-            $displayOutput = $this->structuredFormat
-                ? $this->humanFormatter->format($job->getType(), $output)
-                : $output;
+            $this->showWithheldStdout($job, $listing ?? $stdout);
+            $displayOutput = $listing ?? $output;
             if ($killed) {
                 // The handlers that stream show the first call, the ones that
                 // wait for the end the second (see emitJobResult()).
@@ -1380,6 +1405,14 @@ class FlowExecutor
         );
 
         return $killedReason !== null ? $result->withKilled($killedReason) : $result;
+    }
+
+    /** Print, for the handlers that stream, what showAsItComes() withheld from them. */
+    private function showWithheldStdout(JobAbstract $job, string $text): void
+    {
+        if (isset($this->jobsWritingJson[$job->getName()])) {
+            $this->outputHandler->onJobOutput($job->getDisplayName(), $text, false);
+        }
     }
 
     /**

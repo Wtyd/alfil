@@ -9,9 +9,9 @@ use Wtyd\Alfil\Output\ToolOutputParser\ToolOutputParserRegistry;
 
 /**
  * Renders a tool's raw JSON output as a human-readable text block consumable
- * by a CI section reader. Falls back to the raw output for jobs without a
- * registered parser, broken JSON, or any case where no issues are parsed —
- * the operator must always see at least the original tool output when KO.
+ * by a CI section reader. Null for jobs without a registered parser, broken
+ * JSON, or any case where no issues are parsed: the caller must then show the
+ * original tool output, for the operator always has to see why a job is KO.
  *
  * Drives BUG-18: structured formats (codeclimate, sarif) reconfigure the
  * tools to emit JSON for the file-based formatters, and that JSON used to
@@ -28,22 +28,12 @@ final class HumanIssueFormatter
         $this->registry = $registry;
     }
 
-    public function format(string $jobType, string $rawOutput): string
+    public function format(string $jobType, string $stdout): ?string
     {
-        if (trim($rawOutput) === '') {
-            return '';
-        }
         $parser = $this->registry->getParser($jobType);
-        if ($parser === null) {
-            return $rawOutput;
-        }
+        $issues = $parser === null ? [] : $parser->parse($stdout, $jobType);
 
-        $issues = $parser->parse($rawOutput, $jobType);
-        if (count($issues) === 0) {
-            return $rawOutput;
-        }
-
-        return $this->renderIssues($issues);
+        return count($issues) === 0 ? null : $this->renderIssues($issues);
     }
 
     /**
@@ -70,7 +60,8 @@ final class HumanIssueFormatter
                 if ($column !== null) {
                     $location .= ':' . $column;
                 }
-                $lines[] = '  ' . $location . '  ' . $issue->getMessage() . '  [' . $issue->getRuleId() . ']';
+                $message = str_replace("\n", "\n    ", $issue->getMessage());
+                $lines[] = '  ' . $location . '  ' . $message . '  [' . $issue->getRuleId() . ']';
             }
             $lines[] = '';
         }

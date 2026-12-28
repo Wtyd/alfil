@@ -211,6 +211,41 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * 4.2 — A run for an agent writes no report file, but one declared in the
+     * config made the tools write its JSON all the same, and that is what the
+     * agent received instead of what the tool says.
+     *
+     * @test
+     * @dataProvider commandsOfAStopHook
+     */
+    public function agent_reads_what_the_tool_says_although_the_config_declares_a_report(string $command): void
+    {
+        $executable = self::TESTS_PATH . '/php-cs-fixer';
+        file_put_contents($executable, "#!/bin/sh\ncase \" \$* \" in *' --format='*) echo '[{\"check_name\":\"x\"}]';;"
+            . " *) echo '1) src/A.php (array_syntax)';; esac\nexit 8\n");
+        chmod($executable, 0755);
+        $report = self::TESTS_PATH . '/qa.sarif';
+        $this->configurationFileBuilder
+            ->setV3Flows(['options' => ['reports' => ['sarif' => $report]], 'qa' => ['jobs' => ['fixer_src']]])
+            ->setV3Jobs(['fixer_src' => [
+                'type' => 'php-cs-fixer', 'executable-path' => realpath($executable), 'dry-run' => true, 'paths' => [self::TESTS_PATH . '/src'],
+            ],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        exec("$this->alfil $command --format=agent-hook --config=$this->configPath 2>/dev/null", $stdout);
+
+        $this->assertSame('{"decision":"block","reason":"## fixer_src\n1) src/A.php (array_syntax)"}', implode("\n", $stdout));
+        $this->assertFileDoesNotExist($report);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public function commandsOfAStopHook(): array
+    {
+        return ['flow' => ['flow qa'], 'job' => ['job fixer_src']];
+    }
+
+    /**
      * 4.1 — `--hook-event=pre-tool-use` answers a PreToolUse hook in its own
      * shape. A .phar that declared the option without carrying it to the
      * payload would print the Stop shape and still exit 0, so only the exact

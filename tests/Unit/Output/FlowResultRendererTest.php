@@ -45,7 +45,8 @@ use Tests\Utils\TestCase\UnitTestCase;
  * | text                                  | >1        | ≤1   | StreamingText    | sí      |
  * | text                                  | >1        | >1   | Dashboard        | sí      |
  *
- * Flag tool-JSON (needsToolJsonOutput → setStructuredFormat): codeclimate/sarif → true; resto → false.
+ * Flag tool-JSON (needsToolJsonOutput → setStructuredFormat): codeclimate/sarif → true, lo pida `--format`,
+ * `--report-*` o `reports` (este, salvo con `--no-reports`); resto → false.
  * Wrap CI: CIEnvironment GITHUB→GitHubActionsDecorator, GITLAB→GitLabCIDecorator, NONE/noCI→sin wrap.
  */
 class FlowResultRendererTest extends UnitTestCase
@@ -85,10 +86,19 @@ class FlowResultRendererTest extends UnitTestCase
      * Run applyFormat against a mocked executor/plan and return the handler the
      * renderer installed, plus whether structured (tool-JSON) mode was forced.
      *
+     * @param array<string,string> $configReports
+     * @param array<string,string> $cliReports
      * @return array{handler: mixed, structured: bool|null}
      */
-    private function applyFormat(string $format, int $processes, int $jobCount, bool $noCI = true): array
-    {
+    private function applyFormat(
+        string $format,
+        int $processes,
+        int $jobCount,
+        bool $noCI = true,
+        array $configReports = [],
+        bool $noReports = false,
+        array $cliReports = []
+    ): array {
         $captured = null;
         $structured = null;
 
@@ -100,16 +110,12 @@ class FlowResultRendererTest extends UnitTestCase
             $structured = $b;
         });
 
-        $planOptions = $this->createMock(OptionsConfiguration::class);
-        $planOptions->method('getProcesses')->willReturn($processes);
-        $planOptions->method('getReports')->willReturn([]);
-
         $plan = $this->createMock(FlowPlan::class);
-        $plan->method('getOptions')->willReturn($planOptions);
+        $plan->method('getOptions')->willReturn(new OptionsConfiguration(false, $processes, null, 'full', '', $configReports));
         $plan->method('getJobs')->willReturn(array_fill(0, $jobCount, 'job'));
 
         $output = new BufferedOutput();
-        $options = new RenderOptions($format, null, true, $noCI, false, []);
+        $options = new RenderOptions($format, null, $noReports, $noCI, false, $cliReports);
 
         (new FlowResultRenderer(new Container()))->applyFormat($executor, $plan, $options, $output);
 
@@ -265,17 +271,25 @@ class FlowResultRendererTest extends UnitTestCase
     /**
      * @test
      * @dataProvider structuredFlagCases
+     *
+     * @param array<string,string> $configReports
+     * @param array<string,string> $cliReports
      */
-    public function it_forces_tool_json_output_only_for_codeclimate_and_sarif(string $format, bool $expected): void
-    {
-        $structured = $this->applyFormat($format, 8, 8)['structured'];
+    public function it_forces_tool_json_output_only_for_codeclimate_and_sarif(
+        string $format,
+        bool $expected,
+        array $configReports = [],
+        bool $noReports = false,
+        array $cliReports = []
+    ): void {
+        $structured = $this->applyFormat($format, 8, 8, true, $configReports, $noReports, $cliReports)['structured'];
 
         // The renderer only calls setStructuredFormat(true) when tool-JSON is needed.
         $this->assertSame($expected, (bool) $structured);
     }
 
     /**
-     * @return array<string, array{0:string,1:bool}>
+     * @return array<string, array{0:string,1:bool,2?:array<string,string>,3?:bool,4?:array<string,string>}>
      */
     public function structuredFlagCases(): array
     {
@@ -284,6 +298,17 @@ class FlowResultRendererTest extends UnitTestCase
             'sarif → tool JSON on'       => ['sarif', true],
             'json → off'                 => ['json', false],
             'text → off'                 => ['text', false],
+            // A report file needs it whatever goes to stdout.
+            'text · reports.codeclimate → on'                 => ['text', true, ['codeclimate' => 'r.json']],
+            'text · reports.sarif → on'                       => ['text', true, ['sarif' => 'r.sarif']],
+            'text · reports.junit → off'                      => ['text', false, ['junit' => 'r.xml']],
+            'text · reports.codeclimate, --no-reports → off'  => ['text', false, ['codeclimate' => 'r.json'], true],
+            'text · --report-codeclimate → on'                => ['text', true, [], false, ['codeclimate' => 'r.json']],
+            'text · --report-sarif, --no-reports → on'        => ['text', true, [], true, ['sarif' => 'r.sarif']],
+            'json · reports.codeclimate → on'                 => ['json', true, ['codeclimate' => 'r.json']],
+            // The agent reads what each job says, and its run writes no report.
+            'agent-hook · reports.sarif → off'                => ['agent-hook', false, ['sarif' => 'r.sarif']],
+            'claude-code · --report-codeclimate → off'        => ['claude-code', false, [], false, ['codeclimate' => 'r.json']],
         ];
     }
 
@@ -724,6 +749,9 @@ class FlowResultRendererTest extends UnitTestCase
             '--no-reports drops config'            => [['json' => 'c.json'], true, [], []],
             'null plan options, no cli'            => [null, false, [], []],
             'cli overrides config same format'     => [['json' => 'c.json'], false, ['json' => 'cli.json'], ['json' => 'cli.json']],
+            'cli overrides config only in its own' => [
+                ['junit' => 'c.xml', 'sarif' => 'c.sarif'], false, ['sarif' => 'cli.sarif'], ['junit' => 'c.xml', 'sarif' => 'cli.sarif'],
+            ],
             'cli adds when config empty'           => [[], false, ['sarif' => 's.sarif'], ['sarif' => 's.sarif']],
             'empty cli value is skipped'           => [[], false, ['json' => ''], []],
             // `json` precedes `sarif` in OutputFormats::STRUCTURED, so a lone

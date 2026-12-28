@@ -11,6 +11,8 @@ use Wtyd\Alfil\Configuration\OptionsConfiguration;
 use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPlan;
 use Wtyd\Alfil\Jobs\CustomJob;
+use Wtyd\Alfil\Jobs\JobAbstract;
+use Wtyd\Alfil\Jobs\PhpCsFixerJob;
 use Wtyd\Alfil\Jobs\PhpstanJob;
 
 /**
@@ -29,6 +31,11 @@ use Wtyd\Alfil\Jobs\PhpstanJob;
  *   - The OutputHandler sees the humanised version ONLY when both
  *     structuredFormat = true AND a parser is registered for the job type;
  *     otherwise it sees the raw output (unchanged from pre-BUG-18 behaviour).
+ *
+ * That was the handler that waits for the end. The one that prints on the way
+ * (one process, `alfil job`) has its own table in consoleCases(), with three
+ * factors more: what the tool leaves on stdout, whether it says something on
+ * stderr, and how the job ends.
  *
  * Not on Windows: its jobs are POSIX shell scripts.
  *
@@ -146,6 +153,100 @@ class FlowExecutorHumanizeOutputTest extends UnitTestCase
             $spy->errorJobs[0]['output']
         );
         $this->assertStringContainsString('plain failure message', $spy->errorJobs[0]['output']);
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function consoleCases(): array
+    {
+        $json = '{"files":{"src/Foo.php":{"messages":[{"message":"Class Foo not found.","line":42,"identifier":"class.notFound"}]}}}';
+        $listing = "src/Foo.php\n  line 42  Class Foo not found.  [class.notFound]\n\nTotals: 1 file, 1 issue\n";
+        $cutShort = '{"files":{"src/Foo.php":';
+        $fixer = '[{"check_name":"PHP-CS-Fixer.array_syntax","description":"Short arrays.","location":{"path":"src/Foo.php","lines":{"begin":3,"end":3}}}]';
+        $fixerListing = "src/Foo.php\n  line 3  Short arrays.  [array_syntax]\n\nTotals: 1 file, 1 issue\n";
+
+        // job config, stdout, stderr, exit code, printed from stdout, body of the error (null: the job is OK)
+        return [
+            'JSON with issues'                             => [['type' => 'phpstan'], $json, '', 1, $listing, $listing],
+            'JSON with issues, and something on stderr'    => [['type' => 'phpstan'], $json, "Note\n", 1, $listing, $listing],
+            'a parser that admits nothing but the JSON'    => [['type' => 'php-cs-fixer', 'dry-run' => true], $fixer, "Note\n", 8, $fixerListing, $fixerListing],
+            'JSON cut short, the reason on stderr'         => [['type' => 'phpstan'], $cutShort, "Fatal\n", 255, $cutShort, "{$cutShort}Fatal\n"],
+            'blank stdout, the reason on stderr'           => [['type' => 'phpstan'], "\n", "Fatal\n", 255, "\n", "\nFatal\n"],
+            'JSON without issues'                          => [['type' => 'phpstan'], '{"files":[]}', "Note\n", 0, '', null],
+            'JSON with issues that do not fail the job'    => [['type' => 'phpstan', 'ignore-errors-on-exit' => true], $json, '', 1, $listing, null],
+            'a job without JSON keeps its text'            => [['type' => 'local-script'], "boom\n", "Note\n", 1, "boom\n", "boom\nNote\n"],
+            'a job without JSON that ends well'            => [['type' => 'local-script'], "done\n", '', 0, "done\n", null],
+            'a fixer that applies its fixes keeps its text' => [['type' => 'php-cs-fixer'], "1) src/Foo.php\n", '', 0, "1) src/Foo.php\n", null],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider consoleCases
+     *
+     * @param array<string, mixed> $jobConfig
+     */
+    public function the_console_shows_the_issues_and_not_the_json_of_the_reports(
+        array $jobConfig,
+        string $stdout,
+        string $stderr,
+        int $exitCode,
+        string $printed,
+        ?string $errorBody
+    ): void {
+        $script = sprintf(
+            "sh -c 'echo %s | base64 -d; echo %s | base64 -d >&2; exit %d'",
+            base64_encode($stdout),
+            base64_encode($stderr),
+            $exitCode
+        );
+        $spy = new OutputHandlerSpy();
+        $executor = new FlowExecutor($spy);
+        $executor->setStructuredFormat(true);
+
+        $result = $executor->execute(new FlowPlan('test', [$this->jobRunning($script, $jobConfig)], new OptionsConfiguration(false, 1)));
+
+        $this->assertSame([$printed, $stderr], [$this->printedOn(false, $spy), $this->printedOn(true, $spy)]);
+        $this->assertSame($errorBody === null ? [] : [$errorBody], array_column($spy->errorJobs, 'output'));
+        $this->assertSame($stdout . $stderr, $result->getJobResults()[0]->getOutput());
+    }
+
+    private function printedOn(bool $stderr, OutputHandlerSpy $spy): string
+    {
+        return implode('', array_column(array_filter($spy->outputs, static function (array $entry) use ($stderr): bool {
+            return $entry['isStderr'] === $stderr;
+        }), 'chunk'));
+    }
+
+    /**
+     * A job of the given type that runs $script instead of its tool.
+     *
+     * @param array<string, mixed> $config
+     */
+    private function jobRunning(string $script, array $config): JobAbstract
+    {
+        $jobConfig = new JobConfiguration('job', $config['type'], $config + ['paths' => ['src'], 'script' => $script]);
+        if ($config['type'] === 'local-script') {
+            return new CustomJob($jobConfig);
+        }
+        if ($config['type'] === 'php-cs-fixer') {
+            $job = new class ($jobConfig) extends PhpCsFixerJob {
+                public string $script = '';
+                public function buildCommand(): string
+                {
+                    return $this->script;
+                }
+            };
+        } else {
+            $job = new class ($jobConfig) extends PhpstanJob {
+                public string $script = '';
+                public function buildCommand(): string
+                {
+                    return $this->script;
+                }
+            };
+        }
+        $job->script = $script;
+        return $job;
     }
 
     /**

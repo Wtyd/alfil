@@ -21,6 +21,8 @@ use Wtyd\Alfil\Jobs\PhpstanJob;
 use Wtyd\Alfil\Output\CI\GitLabCIDecorator;
 use Wtyd\Alfil\Output\DashboardOutputHandler;
 use Wtyd\Alfil\Output\OutputHandler;
+use Wtyd\Alfil\Output\StreamingTextOutputHandler;
+use Wtyd\Alfil\Utils\Printer;
 
 /**
  * The decorator buffers each job's body and emits the collapsible section
@@ -363,10 +365,11 @@ class GitLabCIDecoratorTest extends UnitTestCase
      * future refactor that bypasses the humanisation step would fail here.
      *
      * @test
+     * @dataProvider handlersUnderTheDecorator
      * Not on Windows: its job is a POSIX shell script.
      * @requires OS Linux|Darwin
      */
-    public function ko_section_with_structured_format_does_not_leak_raw_json(): void
+    public function ko_section_with_structured_format_does_not_leak_raw_json(OutputHandler $handler): void
     {
         $rawJson = '{"totals":{"errors":1,"file_errors":1},"files":{"src/Foo.php":'
             . '{"errors":1,"messages":[{"message":"Class Foo not found.","line":42,'
@@ -382,8 +385,7 @@ class GitLabCIDecoratorTest extends UnitTestCase
         };
         $job->payload = $payload;
 
-        $decorator = new GitLabCIDecorator(new DashboardOutputHandler(false));
-        $executor = new FlowExecutor($decorator);
+        $executor = new FlowExecutor(new GitLabCIDecorator($handler));
         $executor->setStructuredFormat(true);
 
         $body = $this->captureStdout(function () use ($executor, $job) {
@@ -400,6 +402,15 @@ class GitLabCIDecoratorTest extends UnitTestCase
         $this->assertStringContainsString('[class.notFound]', $body, 'Humanised rule id must be present');
         $this->assertStringContainsString('section_start:', $body);
         $this->assertStringContainsString('[collapsed=false]', $body);
+    }
+
+    /** @return array<string, array{0: OutputHandler}> */
+    public function handlersUnderTheDecorator(): array
+    {
+        return [
+            'several processes' => [new DashboardOutputHandler(false)],
+            'one process'       => [new StreamingTextOutputHandler(new Printer())],
+        ];
     }
 
     /**

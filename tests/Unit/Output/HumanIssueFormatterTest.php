@@ -18,9 +18,8 @@ use Wtyd\Alfil\Output\ToolOutputParser\ToolOutputParserRegistry;
  *   - issues distributed: 1 file / >1 file
  *   - column field present / absent (covers `line N` vs `line N:C`)
  *
- * Fallback policy under test:
- *   - parser missing OR parser returns []  → return raw
- *   - trim(raw) === ''                     → return ''
+ * Policy under test:
+ *   - parser missing OR parser returns []  → null: the caller shows what the tool wrote
  *   - parser returns >=1 issue             → render human text
  */
 class HumanIssueFormatterTest extends UnitTestCase
@@ -43,21 +42,38 @@ class HumanIssueFormatterTest extends UnitTestCase
         string $jobType,
         string $rawOutput,
         array $expectedContains,
-        array $expectedNotContains,
-        ?string $expectedExact = null
+        array $expectedNotContains
     ): void {
-        $actual = $this->formatter->format($jobType, $rawOutput);
+        $actual = (string) $this->formatter->format($jobType, $rawOutput);
 
-        if ($expectedExact !== null) {
-            $this->assertSame($expectedExact, $actual);
-            return;
-        }
         foreach ($expectedContains as $sub) {
             $this->assertStringContainsString($sub, $actual);
         }
         foreach ($expectedNotContains as $sub) {
             $this->assertStringNotContainsString($sub, $actual);
         }
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public function outputsWithoutIssues(): array
+    {
+        return [
+            'psalm, valid JSON with 0 issues'    => ['psalm', '[]'],
+            'phpstan, broken JSON'               => ['phpstan', '{"totals":{"errors":1},"files":{"src/Foo.php":'],
+            'a job type that has no parser'      => ['local-script', "error: some custom failure\n"],
+            'phpstan, empty output'              => ['phpstan', ''],
+            'phpstan, nothing but blanks'        => ['phpstan', "   \n  "],
+            'phpstan, the text of a crash'       => ['phpstan', "PHP Fatal error: out of memory\n"],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider outputsWithoutIssues
+     */
+    public function an_output_without_issues_is_not_translated(string $jobType, string $stdout): void
+    {
+        $this->assertNull($this->formatter->format($jobType, $stdout));
     }
 
     public function formatScenarios(): array
@@ -118,10 +134,7 @@ class HumanIssueFormatterTest extends UnitTestCase
             ],
         ], JSON_PRETTY_PRINT);
 
-        // Row 4 — psalm, valid JSON but 0 issues → fallback to raw.
-        $psalmEmpty = '[]';
-
-        // Row 5 — parallel-lint, >1 issue across 2 files.
+        // Row 4 — parallel-lint, >1 issue across 2 files.
         $parallelLint = json_encode([
             'results' => [
                 'errors' => [
@@ -131,10 +144,7 @@ class HumanIssueFormatterTest extends UnitTestCase
             ],
         ]);
 
-        // Row 6 — phpstan broken/truncated JSON → fallback to raw.
-        $phpstanBroken = '{"totals":{"errors":1},"files":{"src/Foo.php":';
-
-        // Row 7 — phpstan with human preamble before the JSON payload (PHPStan 2.x).
+        // Row 5 — phpstan with human preamble before the JSON payload (PHPStan 2.x).
         $phpstanWithPreamble = "Note: PHPStan running with 4 workers\n" . json_encode([
             'totals' => ['errors' => 1],
             'files'  => [
@@ -147,13 +157,6 @@ class HumanIssueFormatterTest extends UnitTestCase
             ],
         ]);
 
-        // Row 8 — unknown jobType (no parser registered) → fallback to raw.
-        $localScript = "error: some custom failure\n";
-
-        // Row 9 — phpstan with empty / whitespace-only raw → returns "".
-        $phpstanEmpty = '';
-        $phpstanWhitespace = "   \n  ";
-
         return [
             // 1: phpstan, valid, 1 file, 1 issue
             'phpstan valid: 1 file, 1 issue → human block + totals' => [
@@ -161,7 +164,6 @@ class HumanIssueFormatterTest extends UnitTestCase
                 $phpstanOne,
                 ['src/Foo.php', 'line 42', 'Class Foo not found.', '[class.notFound]', 'Totals: 1 file, 1 issue'],
                 ['"totals":', '"messages":'],
-                null,
             ],
 
             // 2: phpcs, valid, 2 files, 3 issues (with/without column)
@@ -175,7 +177,6 @@ class HumanIssueFormatterTest extends UnitTestCase
                     'Totals: 2 files, 3 issues',
                 ],
                 ['"totals":', '"messages":', 'line 30:'],
-                null,
             ],
 
             // 3: phpmd, valid pretty, 1 file, 1 violation
@@ -184,19 +185,9 @@ class HumanIssueFormatterTest extends UnitTestCase
                 $phpmdOne,
                 ['src/Foo.php', 'line 67', 'NPath complexity too high', '[NPathComplexity]', 'Totals: 1 file, 1 issue'],
                 ['"violations":', '"description":'],
-                null,
             ],
 
-            // 4: psalm `[]` → raw fallback
-            'psalm valid empty array: 0 issues → fallback to raw' => [
-                'psalm',
-                $psalmEmpty,
-                [],
-                [],
-                $psalmEmpty,
-            ],
-
-            // 5: parallel-lint, >1 issue
+            // 4: parallel-lint, >1 issue
             'parallel-lint valid: 2 files, 2 errors → listing + totals' => [
                 'parallel-lint',
                 $parallelLint,
@@ -206,52 +197,14 @@ class HumanIssueFormatterTest extends UnitTestCase
                     'Totals: 2 files, 2 issues',
                 ],
                 ['"results":', '"errors":'],
-                null,
             ],
 
-            // 6: phpstan broken JSON → raw fallback
-            'phpstan broken JSON: parser returns 0 issues → fallback to raw' => [
-                'phpstan',
-                $phpstanBroken,
-                [],
-                [],
-                $phpstanBroken,
-            ],
-
-            // 7: phpstan with preamble — ExtractsJsonDocument slices it; issue parsed
+            // 5: phpstan with preamble — ExtractsJsonDocument slices it; issue parsed
             'phpstan with human preamble → issue parsed, preamble dropped' => [
                 'phpstan',
                 $phpstanWithPreamble,
                 ['src/Bar.php', 'line 5', 'Bad type', '[bad.rule]', 'Totals: 1 file, 1 issue'],
                 ['Note: PHPStan running', '"totals":', '"messages":'],
-                null,
-            ],
-
-            // 8: unknown jobType → raw fallback
-            'unknown jobType (local-script) → fallback to raw, untouched' => [
-                'local-script',
-                $localScript,
-                [],
-                [],
-                $localScript,
-            ],
-
-            // 9a: phpstan empty
-            'phpstan empty raw → empty string' => [
-                'phpstan',
-                $phpstanEmpty,
-                [],
-                [],
-                '',
-            ],
-
-            // 9b: phpstan whitespace only
-            'phpstan whitespace-only raw → empty string' => [
-                'phpstan',
-                $phpstanWhitespace,
-                [],
-                [],
-                '',
             ],
         ];
     }
@@ -285,6 +238,23 @@ class HumanIssueFormatterTest extends UnitTestCase
         // separator belongs after the totals, not before the first line.
         $this->assertStringEndsWith("\n", $out);
         $this->assertStringStartsWith('src/Foo.php', $out);
+    }
+
+    /**
+     * An internal error of phpstan brings its instructions in the message. Against
+     * the margin, they would read as the name of a file.
+     *
+     * @test
+     */
+    public function a_message_of_several_lines_stays_under_its_row(): void
+    {
+        $issue = ['message' => "Internal error.\nRun it with -v:\nhttps://example.com", 'line' => 1, 'identifier' => 'phpstan.internal'];
+        $raw = (string) json_encode(['files' => ['src/Foo.php' => ['messages' => [$issue]]]]);
+
+        $this->assertSame(
+            "src/Foo.php\n  line 1  Internal error.\n    Run it with -v:\n    https://example.com  [phpstan.internal]\n\nTotals: 1 file, 1 issue\n",
+            $this->formatter->format('phpstan', $raw)
+        );
     }
 
     /**

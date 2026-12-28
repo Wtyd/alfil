@@ -153,10 +153,14 @@ class FlowResultRenderer
      * psalm `--output-format=json`) must be requested at runtime. Codeclimate
      * and SARIF formatters parse each tool's stdout to extract issues, so the
      * flag must be on whenever a codeclimate or sarif payload will be
-     * generated, regardless of how it was requested.
+     * generated, regardless of how it was requested. Never for an AI agent: it
+     * reads what each job says, and its run writes no report file.
      */
     private function needsToolJsonOutput(string $format, ?FlowPlan $plan, RenderOptions $options): bool
     {
+        if (OutputFormats::isAgentHook($format)) {
+            return false;
+        }
         if ($format === 'codeclimate' || $format === 'sarif') {
             return true;
         }
