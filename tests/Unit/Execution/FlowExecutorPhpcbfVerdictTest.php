@@ -21,9 +21,11 @@ use Wtyd\Alfil\Output\NullOutputHandler;
  *
  * Factors: major version (3, 4) × outcome (nothing to fix, all fixed, fixed
  * with non-fixable left, only non-fixable, fixer failed, fixed part and failed
- * the rest, process error).
+ * the rest, process error); and, when phpcbf did not run, who ended with its
+ * exit codes 1 and 2 × whether it said something.
  * Invariants: the verdict is the same in both versions for the same outcome;
- * what was fixed is re-staged whatever the exit code.
+ * what was fixed is re-staged whatever the exit code; what printed anything but
+ * the report was not phpcbf, and is KO.
  *
  * @requires OS Linux|Darwin
  */
@@ -63,10 +65,41 @@ class FlowExecutorPhpcbfVerdictTest extends UnitTestCase
     ): void {
         $fixture = dirname(__DIR__) . "/Jobs/fixtures/phpcbf/$major-$case.txt";
         $this->assertFileExists($fixture);
+
+        $this->assertVerdict('cat ' . escapeshellarg($fixture), $exitCode, $expectedSuccess, $expectedFix);
+    }
+
+    public function withoutReportProvider(): array
+    {
+        // [output, exit code, OK, fix applied (re-staged)]
+        return [
+            'make found no phpcbf'       => ["make: vendor/bin/phpcbf: No such file or directory\nmake: *** [Makefile:2: cbf] Error 127\n", 2, false, false],
+            'the shell could not read it' => ["sh: 1: Syntax error: Unterminated quoted string\n", 2, false, false],
+            'the container is stopped'   => ["Error response from daemon: container 4f1c is not running\n", 1, false, false],
+            'silent, 1: fixed in PHPCS 3'  => ['', 1, true, true],
+            'silent, 2: failed in PHPCS 3' => ['', 2, false, false],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider withoutReportProvider
+     */
+    public function only_the_report_makes_a_success_of_an_exit_code_that_is_not_zero(
+        string $output,
+        int $exitCode,
+        bool $expectedSuccess,
+        bool $expectedFix
+    ): void {
+        $this->assertVerdict('printf %s ' . escapeshellarg($output), $exitCode, $expectedSuccess, $expectedFix);
+    }
+
+    private function assertVerdict(string $prints, int $exitCode, bool $expectedSuccess, bool $expectedFix): void
+    {
         $stager = new GitStagerFake();
         $job = new PhpcbfJob(new JobConfiguration('phpcbf_src', 'phpcbf', [
             // What follows the executable in the command is never reached.
-            'executable-path' => sprintf('cat %s; exit %d;', escapeshellarg($fixture), $exitCode),
+            'executable-path' => sprintf('%s; exit %d;', $prints, $exitCode),
             'paths' => ['src'],
         ]));
 
@@ -75,7 +108,7 @@ class FlowExecutorPhpcbfVerdictTest extends UnitTestCase
 
         $jobResult = $result->getJobResult('phpcbf_src');
         $this->assertNotNull($jobResult);
-        $this->assertSame($exitCode, $jobResult->getExitCode(), 'The fixture replays the measured exit code');
+        $this->assertSame($exitCode, $jobResult->getExitCode(), 'The job ends with the exit code of the row');
         $this->assertSame($expectedSuccess, $jobResult->isSuccess(), 'Verdict');
         $this->assertSame($expectedFix, $jobResult->isFixApplied(), 'fixApplied');
         $this->assertSame($expectedFix, $stager->wasCalled(), 'Re-stage');

@@ -139,4 +139,37 @@ PHP;
         $this->assertSame(0, $code);
         $this->assertStringContainsString('// after', (string) shell_exec('git show :Fixable.php'), 'The fix reached the index');
     }
+
+    /** @return array<string, array{0: string, 1: int}> */
+    public function runsWithoutPhpcbf(): array
+    {
+        return [
+            'make found no phpcbf'     => ['make: *** [Makefile:2: cbf] Error 127', 2],
+            'the container is stopped' => ['Error response from daemon: container 4f1c is not running', 1],
+        ];
+    }
+
+    /**
+     * Factor table: tests/Unit/Execution/FlowExecutorPhpcbfVerdictTest.php.
+     *
+     * @test
+     * @dataProvider runsWithoutPhpcbf
+     */
+    public function phpcbf_that_did_not_run_fails_its_job(string $says, int $exitCode): void
+    {
+        file_put_contents('fake-phpcbf', "#!/bin/sh\necho '$says' >&2\nexit $exitCode\n");
+        chmod('fake-phpcbf', 0755);
+        file_put_contents('githooks.php', "<?php\nreturn " . var_export([
+            'flows' => ['fix' => ['jobs' => ['phpcbf_src']]],
+            'jobs'  => ['phpcbf_src' => ['type' => 'phpcbf', 'executable-path' => './fake-phpcbf', 'paths' => ['.']]],
+        ], true) . ";\n");
+
+        exec("$this->binary flow fix --format=json --config=githooks.php 2>/dev/null", $output, $code);
+        $job = json_decode(implode("\n", $output), true)['jobs'][0];
+
+        $this->assertSame(
+            [1, false, false, $exitCode, "$says\n"],
+            [$code, $job['success'], $job['fixApplied'], $job['exitCode'], $job['output']]
+        );
+    }
 }

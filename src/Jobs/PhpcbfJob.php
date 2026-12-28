@@ -39,19 +39,32 @@ class PhpcbfJob extends PhpcsJob
      * and "only what it cannot fix is left" in the second. The report tells
      * them apart: the fixer did its job unless a file is FAILED TO FIX. What
      * it cannot fix is phpcs's to report, as it always was with PHPCS 3.
+     *
+     * Both codes also come from what had to launch it: `make` ends with 2 when
+     * there is no phpcbf, `docker exec` with 1 when the container is stopped.
+     * Output without a report means that phpcbf did not run. With no output at
+     * all, there is only the exit code, read as in PHPCS 3.
      */
     public function isSuccessfulExit(int $exitCode, string $output): bool
     {
-        return $exitCode === 0
-            || (in_array($exitCode, [1, 2], true) && strpos($output, self::FAILED_TO_FIX) === false);
+        if ($exitCode === 0 || $output === '') {
+            return in_array($exitCode, [0, 1], true);
+        }
+
+        return in_array($exitCode, [1, 2], true)
+            && preg_match('/PHPCBF RESULT SUMMARY|No fixable errors were found/', $output) === 1
+            && strpos($output, self::FAILED_TO_FIX) === false;
     }
 
     /**
      * Both versions sum up what they fixed (`A TOTAL OF 4 ERRORS WERE FIXED IN
-     * 1 FILE`), whatever the exit code; exit 1 is "fixed" in PHPCS 3 alone.
+     * 1 FILE`), whatever the exit code. Without output, exit 1 is "fixed", as in
+     * PHPCS 3.
      */
     public function isFixApplied(int $exitCode, string $output = ''): bool
     {
-        return $exitCode === 1 || preg_match('/A TOTAL OF [1-9]\d* ERRORS? WERE FIXED/', $output) === 1;
+        return $output === ''
+            ? $exitCode === 1
+            : preg_match('/A TOTAL OF [1-9]\d* ERRORS? WERE FIXED/', $output) === 1;
     }
 }
