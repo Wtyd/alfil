@@ -28,7 +28,7 @@ jobs:
 
 Alfil auto-detects CI environments and emits native annotations:
 
-- **GitHub Actions** (`GITHUB_ACTIONS=true`): wraps each job in `::group::JOB::…::endgroup::`, and parses tool output for `file.php:LINE` patterns to emit `::error file=…,line=…::MESSAGE` annotations that appear inline in the PR diff.
+- **GitHub Actions** (`GITHUB_ACTIONS=true`): wraps each job in `::group::JOB::…::endgroup::`, and parses tool output for `file.php:LINE` patterns to emit `::error file=…,line=…::MESSAGE` annotations that appear inline in the PR diff. When the run also writes a Code Climate or SARIF report, the annotations of a failing job are its issues in that report.
 - **GitLab CI** (`GITLAB_CI` env var set): wraps each job in a collapsible `section_start:` / `section_end:` block (see "GitLab CI sections" below for the per-job collapse rules and the dedicated Summary section).
 
 No configuration needed — annotations are on by default in CI. Opt out with `--no-ci`:

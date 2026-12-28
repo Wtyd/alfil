@@ -148,6 +148,71 @@ class CIIntegrationReleaseTest extends ReleaseTestCase
         );
     }
 
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: string, 3: string, 4: string, 5: string}> */
+    public function toolsThatWriteTheJsonOfTheReports(): iterable
+    {
+        $samples = 'tests/fixtures/tool-outputs';
+        $phpstan = '{"files":{"src/A.php":{"messages":[{"message":"Bad type.","line":3,"identifier":"return.type"}]}}}';
+        $psalm = '[{"file_name":"src/A.php","line_from":3,"message":"Bad type.","type":"InvalidReturn","severity":"error"}]';
+        $tools = [
+            'php-cs-fixer' => [['dry-run' => true], '--format=gitlab', (string) file_get_contents("$samples/php-cs-fixer/D_gitlab_diff.stdout"), 'src/E.php,line=2', 'class_definition'],
+            'rector'       => [['dry-run' => true], '--output-format=json', (string) file_get_contents("$samples/rector/D_json_changes_and_error.stdout"), 'src/F.php,line=7', 'LongArrayToShortArrayRector'],
+            'phpstan'      => [[], '--error-format=json', $phpstan, 'src/A.php,line=3', 'return.type'],
+            'psalm'        => [[], '--output-format=json', $psalm, 'src/A.php,line=3', 'InvalidReturn'],
+        ];
+        foreach ($tools as $type => $tool) {
+            foreach (['flow qa --processes=1', 'flow qa --processes=2', 'job tool'] as $command) {
+                yield "$type, $command" => array_merge([$type], $tool, [$command]);
+            }
+        }
+    }
+
+    /**
+     * 4.2 — A report makes the tool write JSON, and that JSON reached the console:
+     * with one process as it came, and with several if the tool also said
+     * something on stderr. Neither gave GitHub the annotations of the PR. The
+     * executable writes the JSON only when it is asked for it, as the tools do.
+     *
+     * @test
+     * @dataProvider toolsThatWriteTheJsonOfTheReports
+     *
+     * @param array<string, mixed> $options
+     */
+    public function phar_shows_and_annotates_the_issues_of_a_job_that_writes_json_for_a_report(
+        string $type,
+        array $options,
+        string $jsonOption,
+        string $json,
+        string $firstIssueAt,
+        string $itsRule,
+        string $command
+    ): void {
+        $executable = self::TESTS_PATH . '/tool';
+        file_put_contents("$executable.json", str_replace('__CWD__', (string) getcwd(), $json));
+        file_put_contents($executable, "#!/bin/sh\necho 'Loaded config default.' >&2\n"
+            . "case \" \$* \" in *' $jsonOption '*) cat '" . realpath("$executable.json") . "';; *) echo 'its own text';; esac\nexit 2\n");
+        chmod($executable, 0755);
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['tool', 'other']]])
+            ->setV3Jobs([
+                'tool'  => $options + ['type' => $type, 'executable-path' => realpath($executable), 'paths' => [self::TESTS_PATH . '/src']],
+                'other' => ['type' => 'custom', 'script' => 'true'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $report = self::TESTS_PATH . '/qa.sarif';
+
+        exec("GITHUB_ACTIONS=true $this->alfil $command --report-sarif=$report --config=$this->configPath 2>/dev/null", $lines, $exitCode);
+
+        $output = (string) preg_replace('/\x1b\[[0-9;]*m/', '', implode("\n", $lines));
+        $this->assertSame(1, $exitCode, $output);
+        $this->assertDoesNotMatchRegularExpression('/^\s*(?:│ )?[\[{]/mu', $output, 'The JSON of the report is on the console');
+        $this->assertMatchesRegularExpression('/^\s*(?:│ )?  line \d+(?::\d+)?  .+  \[' . preg_quote($itsRule, '/') . '\]$/mu', $output);
+        $annotations = array_values(preg_grep('/^::error /', $lines) ?: []);
+        $this->assertStringStartsWith("::error file=$firstIssueAt::", $annotations[0] ?? '', $output);
+        $this->assertStringEndsWith("  [$itsRule]", $annotations[0] ?? '');
+        $results = json_decode((string) file_get_contents($report), true)['runs'][0]['results'] ?? [];
+        $this->assertCount(count($results), $annotations, 'One annotation for each issue of the report');
+    }
 
     /**
      * 4.0 — GitLab CI collapsible sections are named after alfil

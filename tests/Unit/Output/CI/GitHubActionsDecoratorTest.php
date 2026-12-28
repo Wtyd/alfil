@@ -7,7 +7,9 @@ namespace Tests\Unit\Output\CI;
 use Tests\Utils\TestCase\UnitTestCase;
 use Tests\Concerns\CapturesStdout;
 use Wtyd\Alfil\Output\CI\GitHubActionsDecorator;
+use Wtyd\Alfil\Output\HumanIssueFormatter;
 use Wtyd\Alfil\Output\OutputHandler;
+use Wtyd\Alfil\Output\ToolOutputParser\ToolOutputParserRegistry;
 
 class GitHubActionsDecoratorTest extends UnitTestCase
 {
@@ -142,6 +144,49 @@ class GitHubActionsDecoratorTest extends UnitTestCase
         });
 
         $this->assertStringContainsString('::error file=src/Deep/Nested/Module/Service.php,line=123::', $output);
+    }
+
+    /**
+     * @test
+     *
+     * With a report asked for, the body of the error is not what the tool wrote
+     * but the listing Alfil makes of its JSON, which has the file in one line and
+     * its issues below. The listing comes from the formatter, not from a copy of it.
+     */
+    public function every_issue_of_the_translated_listing_gives_an_annotation()
+    {
+        $issue = static function (int $line, string $message, string $rule, ?int $column = null): array {
+            return ['line' => $line, 'message' => $message, 'source' => $rule] + ($column === null ? [] : ['column' => $column]);
+        };
+        $ofA = [$issue(3, 'With a column.', 'Rule.One', 5), $issue(7, 'As src/Other.php:12 says.', 'Rule.Two')];
+        $ofTheView = [$issue(5, "In two\nlines.", 'Rule.Three'), $issue(9, 'The next one.', 'Rule.Four')];
+        $report = ['files' => ['src/A.php' => ['messages' => $ofA], 'src/view.phtml' => ['messages' => $ofTheView]]];
+        $listing = (new HumanIssueFormatter(new ToolOutputParserRegistry()))->format('phpcs', (string) json_encode($report));
+        $decorator = new GitHubActionsDecorator($this->createMock(OutputHandler::class));
+
+        $output = $this->captureStdoutRaw(function () use ($decorator, $listing) {
+            $decorator->onJobError('phpcs_src', '1s', (string) $listing);
+        });
+
+        $this->assertSame([
+            '::error file=src/A.php,line=3::With a column.  [Rule.One]',
+            '::error file=src/A.php,line=7::As src/Other.php:12 says.  [Rule.Two]',
+            '::error file=src/view.phtml,line=5::In two',
+            '::error file=src/view.phtml,line=9::The next one.  [Rule.Four]',
+            '::endgroup::',
+        ], explode("\n", trim($output)));
+    }
+
+    /** @test */
+    public function a_row_like_those_of_the_listing_needs_its_file_above()
+    {
+        $decorator = new GitHubActionsDecorator($this->createMock(OutputHandler::class));
+
+        $output = $this->captureStdoutRaw(function () use ($decorator) {
+            $decorator->onJobError('script', '1s', "\n  line 3  of a script that has nothing to do with it\n");
+        });
+
+        $this->assertSame("::endgroup::\n", $output);
     }
 
     /** @test */

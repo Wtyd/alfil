@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Wtyd\Alfil\Output\CI;
 
+use Wtyd\Alfil\Output\HumanIssueFormatter;
+
 /**
  * GitHub Actions CI decorator.
  *
@@ -34,26 +36,29 @@ class GitHubActionsDecorator extends CIOutputDecorator
 
     /**
      * Parse tool output for file:line patterns and emit GitHub Actions error annotations.
+     * In the listing of HumanIssueFormatter the file goes above the rows of its issues.
      *
      * @SuppressWarnings(PHPMD.UndefinedVariable) preg_match assigns $matches by reference
      */
     private function emitErrorAnnotations(string $output): void
     {
         $lines = explode("\n", $output);
+        $listedFile = '';
 
         foreach ($lines as $line) {
             $matches = [];
+            if ($listedFile !== '' && preg_match(HumanIssueFormatter::ISSUE_ROW, $line, $matches)) {
+                echo "::error file=$listedFile,line=$matches[1]::$matches[2]\n";
+                continue;
+            }
+            if (preg_match('/^\S/', $line)) {
+                $listedFile = $line;
+            }
             // Match patterns like "file.php:42" or "file.php on line 42"
-            if (preg_match('/(?:^|\s)([^\s:]+\.php)(?::(\d+)|\ on\ line\ (\d+))/', $line, $matches)) {
-                $file = $matches[1];
-                $lineNum = isset($matches[2]) && $matches[2] !== '' ? $matches[2] : (isset($matches[3]) ? $matches[3] : '');
+            if (preg_match('/(?:^|\s)([^\s:]+\.php)(?::|\ on\ line\ )(\d+)/', $line, $matches)) {
                 $message = trim($line);
 
-                if ($lineNum !== '') {
-                    echo "::error file=$file,line=$lineNum::$message\n";
-                } else {
-                    echo "::error file=$file::$message\n";
-                }
+                echo "::error file=$matches[1],line=$matches[2]::$message\n";
             }
         }
     }

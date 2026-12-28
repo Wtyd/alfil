@@ -21,6 +21,9 @@ final class HumanIssueFormatter
 {
     use RelativizesFilePath;
 
+    /** A row of the listing: the line and the message. Its file is the last line against the margin. */
+    public const ISSUE_ROW = '/^  line (\d+)(?::\d+)?  (.+)$/';
+
     private ToolOutputParserRegistry $registry;
 
     public function __construct(ToolOutputParserRegistry $registry)
