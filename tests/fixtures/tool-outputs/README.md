@@ -17,6 +17,12 @@ con estas salidas reales — sin necesitar la tool real instalada en el runner.
   {scenario}.stderr    ← stderr capturado
 ```
 
+## Capturar una muestra
+
+Hay que lanzar la tool **dentro y fuera de un agente de IA**: algunas, como pint, cambian su salida cuando las lanza un
+agente, y lo que ejecuta Claude siempre está dentro. Fuera: `env -i HOME="$HOME" PATH="$PATH" vendor/bin/<tool> …`.
+Si salen distintas, se guardan las dos. El porqué, en el paso 7 de `.claude/skills/add-tool/SKILL.md`.
+
 ## Escenarios
 
 - `A_valid_php`             — fichero PHP válido (control: la tool procesa normalmente).

@@ -21,6 +21,8 @@ Un Job declara un `ARGUMENT_MAP` tipado y genera el comando shell via `buildComm
 3. Dev-dependency           → composer.json + PreBuildCommand::DEV_DEPENDENCIES
 4. Tests                    → tests/Unit/Jobs/JobBuildCommandTest.php
 5. Config de QA             → qa/alfil.php + qa/alfil.dist.php
+6. conf:check               → nada que tocar: valida contra el ARGUMENT_MAP
+7. Code Climate y SARIF     → solo si la tool señala problemas en líneas de código
 ```
 
 ## Paso 1: Crear la clase Job
@@ -255,6 +257,36 @@ tool de verdad: entonces va en `tools:` del job `test_rc` de `release.yml` (ver 
 `conf:check` valida automaticamente los argumentos contra el `ARGUMENT_MAP` del job.
 Claves no reconocidas generan warning. No hace falta tocar `conf:check`.
 
+## Paso 7 (si procede): Alimentar Code Climate y SARIF
+
+Solo si la tool señala problemas en líneas de código. Sin este paso el job funciona, pero no aporta nada a esos informes.
+
+1. **Job**: `supportsStructuredOutput()` devuelve `true` y `applyStructuredOutputFormat()` pone en `$this->args` el formato
+   que Alfil sabe leer. Un fixer solo lo pide cuando comprueba sin cambiar nada (ver `RectorJob`).
+2. **Parser**: `src/Output/ToolOutputParser/MyToolOutputParser.php`, dado de alta en `ToolOutputParserRegistry::PARSER_MAP`.
+3. **Muestras reales** en `tests/fixtures/tool-outputs/mytool/`, capturadas **dos veces: dentro y fuera de un agente de IA**.
+4. **Docs**: la tabla «Which jobs feed the report» de `docs/how-to/output-formats.md`.
+
+### Por qué dos capturas
+
+Algunas tools detectan que las lanza un agente y cambian su salida. Pint da entonces un JSON propio, aunque se le pida otro.
+Su parser se escribió con una muestra capturada por Claude, así que en una terminal y en CI los informes salían vacíos con el
+job en rojo, y los tests pasaban.
+
+Lo que ejecuta Claude está siempre dentro de un agente. Para capturar fuera hay que vaciar el entorno: quitar solo
+`CLAUDECODE` no basta, porque cada tool mira variables distintas (`AI_AGENT`, `CODEX_SANDBOX`…).
+
+```bash
+# Dentro del agente
+vendor/bin/mytool --format=json src/E.php
+# Fuera
+env -i HOME="$HOME" PATH="$PATH" vendor/bin/mytool --format=json src/E.php
+```
+
+- **Salen iguales** → basta con guardar la de fuera, y anotarlo en el README de las muestras.
+- **Salen distintas** → se guardan las dos, y el test del parser exige los mismos avisos con cada una
+  (ver `PintOutputParserTest::reports()`).
+
 ## Checklist
 
 ### Ficheros creados
@@ -269,6 +301,14 @@ Claves no reconocidas generan warning. No hace falta tocar `conf:check`.
 - [ ] `tests/Unit/Configuration/JobConfigurationTest.php` — verificar que el tipo nuevo pasa validacion con `fromArray()`
 - [ ] `qa/alfil.php` — job añadido al flow qa
 - [ ] `qa/alfil.dist.php` — ejemplo documentado
+
+### Si alimenta Code Climate y SARIF (paso 7)
+- [ ] `supportsStructuredOutput()` y `applyStructuredOutputFormat()` en el Job
+- [ ] Parser dado de alta en `ToolOutputParserRegistry::PARSER_MAP`
+- [ ] Salida capturada dentro y fuera de un agente de IA (`env -i`), y comparada
+- [ ] Test del parser con las muestras reales; con las dos, si son distintas
+- [ ] Test de release en `CodeQualityReportsReleaseTest`
+- [ ] Tabla de `docs/how-to/output-formats.md`
 
 ### Verificacion
 - [ ] `buildCommand()` genera el comando esperado
