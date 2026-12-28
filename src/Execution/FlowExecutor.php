@@ -1004,8 +1004,12 @@ class FlowExecutor
     private function collectFinished(ProcessPool $pool): array
     {
         $results = [];
-        foreach ($pool->pollCompleted() as $entry) {
-            $results[] = $this->collectResult($entry);
+        $completed = $pool->pollCompleted();
+        // Read after polling: the signal of the run may have reached the jobs too
+        // since the loop looked for it.
+        $reason = $this->signals()->received() !== null ? $this->interruptReason() : null;
+        foreach ($completed as $entry) {
+            $results[] = $this->collectResult($entry, $reason);
         }
 
         $overdue = [];
@@ -1179,8 +1183,9 @@ class FlowExecutor
             $this->beat([['process' => $process, 'job' => $job, 'start' => $start]]);
             usleep(10000);
         }
-        $process->wait();
 
+        // No wait(): it throws when a signal ended the job, and that is a KO like
+        // any other or, if Alfil got it too, a job interrupted with the run.
         return $this->buildResult($job, $process, $start, $this->signals()->received() !== null ? $this->interruptReason() : null);
     }
 

@@ -14,6 +14,8 @@ y formato. El informe se emite igual, con lo interrumpido marcado como tal.
 | Factor | Clases de equivalencia |
 |---|---|
 | Señal | SIGHUP (1), SIGINT (2), SIGTERM (15) |
+| Quién la recibe | solo Alfil · Alfil y los jobs a la vez (Ctrl-C, un runner que cancela) · solo un job (el sistema, sin memoria) |
+| Momento | con los jobs corriendo · entre la consulta de la bandera y la recogida de los que han acabado |
 | Bucle | secuencial (`runJob()`), pool (`executeParallel()`), pool forzado por el muestreo de memoria |
 | Comando | `flow`, `flows`, `job`, `hook:run` con otra ref detrás, `flow --repeat` |
 | Formato | texto, `json`, `agent-hook` (su exit es siempre 0 salvo este caso) |
@@ -26,9 +28,14 @@ Con más de tres factores, la tabla es un pairwise: `InterruptedRunTest::interru
 
 ## Clases patógenas
 
-- **Ctrl-C en una terminal**: la señal llega a todo el grupo, también a los jobs. Un job que muere
-  por ella no ha fallado. La bandera se consulta antes de recoger los jobs terminados, y en el bucle
-  secuencial también después de que el proceso acabe.
+- **Ctrl-C en una terminal, o un runner que cancela**: la señal llega a todo el grupo, también a los
+  jobs. Un job que muere por ella no ha fallado. La bandera se consulta antes de recoger los jobs
+  terminados y otra vez después de recogerlos, por si llega en medio
+  (`FlowExecutorTest::a_job_that_dies_of_the_signal_of_the_run_before_it_is_seen_was_interrupted`); en el
+  bucle secuencial, después de que el proceso acabe. Allí no puede haber un
+  `Process::wait()`: lanza una excepción si el job murió por una señal, y se lleva el informe y el exit.
+- **Solo muere un job**: no hay interrupción. Es un KO más, con `128 + señal`, y la cola sigue
+  (`FlowExecutorTest::signalsFromOutside`).
 - **Segunda señal durante la limpieza**: el manejador solo anota la primera. Si hiciera el trabajo,
   la segunda lo dejaría a medias.
 - **`agent-hook`**: `exitCodeFor()` devuelve 0 pase lo que pase; el exit de una interrupción se

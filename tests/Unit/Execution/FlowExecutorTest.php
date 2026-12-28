@@ -18,6 +18,7 @@ use Wtyd\Alfil\Execution\ExecutionMode;
 use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPlan;
 use Wtyd\Alfil\Execution\JobResult;
+use Wtyd\Alfil\Execution\Process\SignalTrap;
 use Wtyd\Alfil\Execution\ThreadCapability;
 use Wtyd\Alfil\Jobs\CustomJob;
 use Wtyd\Alfil\Jobs\ParallelLintJob;
@@ -347,6 +348,84 @@ class FlowExecutorTest extends UnitTestCase
         $names = array_map(fn($r) => $r->getJobName(), $result->getJobResults());
         $this->assertContains('fail', $names);
         $this->assertContains('ok', $names);
+    }
+
+    /**
+     * @test
+     * @dataProvider signalsFromOutside
+     * Not on Windows: there are no signals.
+     * @requires OS Linux|Darwin
+     */
+    public function a_job_that_a_signal_kills_is_one_more_that_fails(int $processes, int $signal)
+    {
+        $jobs = [
+            new CustomJob(new JobConfiguration('dies', 'custom', ['script' => "echo half; kill -$signal \$\$"])),
+            new CustomJob(new JobConfiguration('next', 'custom', ['script' => 'echo ran'])),
+        ];
+
+        $plan = new FlowPlan('test', $jobs, new OptionsConfiguration(false, $processes));
+        $result = (new FlowExecutor(new NullOutputHandler()))->execute($plan);
+
+        $dies = $result->getJobResult('dies');
+        $this->assertSame(
+            [false, 128 + $signal, "half\n", null],
+            [$dies->isSuccess(), $dies->getExitCode(), $dies->getOutput(), $dies->getKilledReason()]
+        );
+        $this->assertSame("ran\n", $result->getJobResult('next')->getOutput());
+    }
+
+    /**
+     * The signal reaches Alfil and its jobs at once, just after Alfil has looked
+     * for one: the job is found dead before the signal is.
+     *
+     * @test
+     * @requires OS Linux|Darwin
+     */
+    public function a_job_that_dies_of_the_signal_of_the_run_before_it_is_seen_was_interrupted(): void
+    {
+        $executor = new class (new NullOutputHandler()) extends FlowExecutor {
+            protected function createSignalTrap(): SignalTrap
+            {
+                return new class extends SignalTrap {
+                    private int $asked = 0;
+
+                    public function received(): ?int
+                    {
+                        // Asked once before the first poll: to stop the jobs.
+                        if (++$this->asked === 1) {
+                            usleep(200000);
+                        }
+                        return $this->asked > 1 ? 15 : null;
+                    }
+                };
+            }
+
+            protected function emitStderr(string $message): void
+            {
+            }
+        };
+        $jobs = [
+            new CustomJob(new JobConfiguration('dead', 'custom', ['script' => 'kill -15 $$'])),
+            new CustomJob(new JobConfiguration('alive', 'custom', ['script' => 'exec sleep 30'])),
+        ];
+
+        $result = $executor->execute(new FlowPlan('test', $jobs, new OptionsConfiguration(false, 2)));
+
+        $this->assertSame(
+            ['interrupted by SIGTERM', 'interrupted by SIGTERM'],
+            [$result->getJobResult('dead')->getKilledReason(), $result->getJobResult('alive')->getKilledReason()]
+        );
+    }
+
+    /** @return array<string, array{0: int, 1: int}> */
+    public function signalsFromOutside(): array
+    {
+        return [
+            'one after another · SIGKILL, out of memory' => [1, 9],
+            'one after another · SIGTERM'                => [1, 15],
+            'in parallel · SIGKILL, out of memory'       => [2, 9],
+            'in parallel · SIGTERM'                      => [2, 15],
+        ];
     }
 
     /** @test */

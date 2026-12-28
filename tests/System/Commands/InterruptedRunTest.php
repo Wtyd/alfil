@@ -62,9 +62,14 @@ class InterruptedRunTest extends TestCase
      * @test
      * @dataProvider interruptedRuns
      */
-    public function the_jobs_die_with_the_run(array $arguments, array $running, array $signals, int $exitCode): void
-    {
-        $process = $this->interrupt($this->alfil($arguments), $running, $signals);
+    public function the_jobs_die_with_the_run(
+        array $arguments,
+        array $running,
+        array $signals,
+        int $exitCode,
+        bool $jobsToo = false
+    ): void {
+        $process = $this->interrupt($this->alfil($arguments), $running, $signals, $jobsToo);
 
         $this->assertNoSleeperLeft(...$running);
         $this->assertSame($exitCode, $process->getExitCode(), $process->getErrorOutput());
@@ -84,29 +89,52 @@ class InterruptedRunTest extends TestCase
             'job · SIGINT'                         => [['job', 'a'], ['a'], [2], 130],
             'hook:run, a second flow waits · SIGTERM' => [['hook:run', 'pre-push'], ['a'], [15], 143],
             'flow --repeat · SIGTERM'              => [['flow', 'tests', '--repeat=3'], ['a'], [15], 143],
+            // As with Ctrl-C or a cancelled pipeline: the jobs are signalled at the same time.
+            'flow, one after another · SIGTERM to the jobs too' => [['flow', 'serial'], ['a'], [15], 143, true],
+            'flow, in parallel · SIGHUP to the jobs too'        => [['flow', 'two'], ['a', 'b'], [1], 129, true],
+            'job · SIGTERM to the jobs too'                     => [['job', 'a'], ['a'], [15], 143, true],
             // Its cleanup lasts the whole grace period, so the rest arrive halfway.
             'a job that ignores SIGTERM, more signals meanwhile' => [['flow', 'stubborn'], ['deaf'], [2, 2, 15], 130],
         ];
     }
 
-    /** @test */
-    public function the_report_says_what_was_interrupted_and_what_never_ran(): void
+    /**
+     * @test
+     * @dataProvider reportedRuns
+     * @param string[] $running
+     */
+    public function the_report_says_what_was_interrupted_and_what_never_ran(string $flow, array $running, bool $jobsToo): void
     {
-        $process = $this->interrupt($this->alfil(['flow', 'two', '--format=json']), ['a', 'b'], [15]);
+        $process = $this->interrupt($this->alfil(['flow', $flow, '--format=json']), $running, [15], $jobsToo);
 
         $report = json_decode($process->getOutput(), true);
-        $this->assertIsArray($report, $process->getOutput());
+        $this->assertIsArray($report, $process->getOutput() . $process->getErrorOutput());
         $this->assertFalse($report['success']);
         $jobs = [];
         foreach ($report['jobs'] as $job) {
             $jobs[$job['name']] = [$job['success'], $job['skipped'], $job['killedReason'], $job['skipReason']];
         }
         ksort($jobs);
-        $this->assertSame([
-            'a'      => [false, false, 'interrupted by SIGTERM', null],
-            'b'      => [false, false, 'interrupted by SIGTERM', null],
+        $this->assertSame(array_fill_keys($running, [false, false, 'interrupted by SIGTERM', null]) + [
             'queued' => [true, true, null, 'interrupted by SIGTERM'],
         ], $jobs);
-        $this->assertStringContainsString('Interrupted by SIGTERM — terminating jobs in flight', $process->getErrorOutput());
+    }
+
+    public function reportedRuns(): array
+    {
+        return [
+            'in parallel · only Alfil gets it'       => ['two', ['a', 'b'], false],
+            'in parallel · the jobs too'             => ['two', ['a', 'b'], true],
+            'one after another · only Alfil gets it' => ['serial', ['a'], false],
+            'one after another · the jobs too'       => ['serial', ['a'], true],
+        ];
+    }
+
+    /** @test */
+    public function it_says_that_it_is_stopping_the_jobs_in_flight(): void
+    {
+        $process = $this->interrupt($this->alfil(['flow', 'two', '--format=json']), ['a', 'b'], [15]);
+
+        $this->assertSame('✗ Interrupted by SIGTERM — terminating jobs in flight', trim($process->getErrorOutput()));
     }
 }

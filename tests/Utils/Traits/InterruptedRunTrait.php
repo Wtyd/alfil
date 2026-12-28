@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Utils\Traits;
 
 use Symfony\Component\Process\Process;
+use Wtyd\Alfil\Execution\Process\ProcessTreeFactory;
 
 /**
  * Runs the real binary as a process and signals it while its jobs are running.
@@ -45,8 +46,9 @@ trait InterruptedRunTrait
      * @param string[] $command
      * @param string[] $running jobs that have to be running before the signal
      * @param int[] $signals sent one after the other, 100 ms apart
+     * @param bool $jobsToo the jobs get them at the same time
      */
-    protected function interrupt(array $command, array $running, array $signals): Process
+    protected function interrupt(array $command, array $running, array $signals, bool $jobsToo = false): Process
     {
         $process = new Process($command, $this->project);
         $process->setTimeout(30);
@@ -62,13 +64,28 @@ trait InterruptedRunTrait
             // Never signal a PID that is gone: 0 would be this very test run.
             $pid = $process->getPid();
             if ($process->isRunning() && $pid !== null) {
-                posix_kill($pid, $signal);
+                $jobsToo ? $this->signalWithItsJobs($pid, $signal) : posix_kill($pid, $signal);
             }
             usleep(100000);
         }
         $process->wait();
 
         return $process;
+    }
+
+    /**
+     * What a terminal does on Ctrl-C and a CI runner when it cancels: they signal
+     * the whole group. Alfil is held meanwhile, so it always finds its jobs dead.
+     */
+    private function signalWithItsJobs(int $alfil, int $signal): void
+    {
+        $jobs = (new ProcessTreeFactory())->create()->descendants($alfil);
+        posix_kill($alfil, SIGSTOP);
+        foreach (array_merge([$alfil], $jobs) as $pid) {
+            posix_kill($pid, $signal);
+        }
+        usleep(100000);
+        posix_kill($alfil, SIGCONT);
     }
 
     protected function assertNoSleeperLeft(string ...$names): void

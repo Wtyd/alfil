@@ -131,6 +131,30 @@ class FlowReleaseTest extends ReleaseTestCase
         $this->assertStringContainsString('skipped by fail-fast', $this->getActualOutput());
     }
 
+    /**
+     * As the system does when it runs out of memory. Up to 4.1 the run ended
+     * there: the next jobs did not run and there was no report.
+     *
+     * @test
+     */
+    public function it_goes_on_with_the_next_job_when_a_signal_kills_one()
+    {
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['killed', 'next']]])
+            ->setV3Jobs([
+                'killed' => ['type' => 'custom', 'script' => 'kill -9 $$'],
+                'next'   => ['type' => 'custom', 'script' => 'true'],
+            ]);
+
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        passthru("$this->alfil flow qa --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $jobs = json_decode($this->getActualOutput(), true)['jobs'] ?? [];
+        $this->assertSame(['killed' => 137, 'next' => 0], array_column($jobs, 'exitCode', 'name'));
+    }
+
     /** @test */
     public function it_applies_only_jobs_filter()
     {

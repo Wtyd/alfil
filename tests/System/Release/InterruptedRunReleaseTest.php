@@ -26,7 +26,10 @@ class InterruptedRunReleaseTest extends ReleaseTestCase
         }
         parent::setUp();
         $this->makeProject([
-            'flows' => ['options' => ['processes' => 2], 'qa' => ['jobs' => ['a', 'b']]],
+            'flows' => [
+                'parallel' => ['options' => ['processes' => 2], 'jobs' => ['a', 'b']],
+                'serial'   => ['options' => ['processes' => 1], 'jobs' => ['a', 'b']],
+            ],
             'jobs'  => ['a' => $this->sleeper('a'), 'b' => $this->sleeper('b')],
         ]);
     }
@@ -37,19 +40,32 @@ class InterruptedRunReleaseTest extends ReleaseTestCase
         parent::tearDown();
     }
 
-    /** @test */
-    public function phar_takes_its_jobs_with_it_when_a_signal_stops_it(): void
+    /**
+     * @test
+     * @dataProvider stoppedRuns
+     * @param string[] $running
+     */
+    public function phar_takes_its_jobs_with_it_when_a_signal_stops_it(string $flow, array $running, bool $jobsToo): void
     {
         $process = $this->interrupt(
-            [(string) realpath($this->alfil), 'flow', 'qa', '--format=json'],
-            ['a', 'b'],
-            [15]
+            [(string) realpath($this->alfil), 'flow', $flow, '--format=json'],
+            $running,
+            [15],
+            $jobsToo
         );
 
-        $this->assertNoSleeperLeft('a', 'b');
+        $this->assertNoSleeperLeft(...$running);
         $this->assertSame(143, $process->getExitCode());
         $report = json_decode($process->getOutput(), true);
         $this->assertIsArray($report, $process->getOutput());
         $this->assertSame('interrupted by SIGTERM', $report['jobs'][0]['killedReason']);
+    }
+
+    public function stoppedRuns(): array
+    {
+        return [
+            'in parallel · only Alfil gets it' => ['parallel', ['a', 'b'], false],
+            'one after another · the jobs too' => ['serial', ['a'], true],
+        ];
     }
 }
