@@ -170,6 +170,7 @@ callaba en cada edición. Clases: ruta directa, por symlink, con `..` hacia dent
 | Evento de stdin frente a `--hook-event` | `ResolvesHookEventFlagTest` (`hookInputCases`) |
 | Los tres comandos de extremo a extremo; el log de argumentos del job dice qué recibió y si corrió | `HookInputOptionTest` |
 | Fichero fuera de `paths`, directorio hermano con el mismo prefijo, fichero inexistente | `HookInputOptionTest::a_file_no_job_checks_ends_the_run_in_silence` |
+| Junto al job que recibe el fichero, uno que no es `accelerable`: revisa sus `paths`, con el fichero editado dentro o fuera de ellos (3 comandos × 2) | `HookInputOptionTest::a_job_that_is_not_accelerable_checks_its_paths_whatever_was_edited` |
 | Coma en el nombre | `HookInputOptionTest::a_comma_in_the_file_name_is_not_a_separator`, `ResolvesHookInputTest::the_file_of_the_event_becomes_the_input_set` |
 | Ruta por symlink o con `..` | `HookInputOptionTest::a_file_named_through_a_symlink_or_dot_dot_is_still_the_file_it_is`, `…a_dot_dot_route_that_leaves_the_paths_is_outside_them`, `ResolvesHookInputTest::the_file_enters_the_input_set_under_its_canonical_path`, `OutputFormatsReleaseTest::hook_input_checks_a_file_named_by_a_roundabout_path` |
 | Tubería real contra el binario | `OutputFormatsReleaseTest::hook_input_reads_the_agent_event_from_a_real_pipe` |
@@ -272,7 +273,8 @@ Claude; (5) `toolArgs` de Copilot como cadena JSON.
 | cursor | `{"followup_message":R}` | `{"permission":"deny","user_message":U,"agent_message":R}` | `{"additional_context":R}` |
 
 Las 15 celdas × {KO, budget, no es UTF-8, pass}: `AgentHookPayloadTest` y
-`ClaudeCodeResultFormatterTest`. Pass → vacío en todas.
+`ClaudeCodeResultFormatterTest`. Pass → vacío en todas. Las 12 que no son de `claude`, en KO y por los
+tres comandos: `AgentOptionTest::each_agent_gets_the_answer_its_protocol_reads`.
 
 ## B. Entrada (agente × campo)
 

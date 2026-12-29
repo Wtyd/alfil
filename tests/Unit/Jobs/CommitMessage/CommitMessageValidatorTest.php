@@ -134,17 +134,55 @@ class CommitMessageValidatorTest extends UnitTestCase
         $this->assertSame('pattern', $outcome->getFailedRule());
     }
 
-    /** @test */
-    public function evaluation_order_reports_first_failing_rule(): void
+    /**
+     * @test
+     * @dataProvider subjectsThatBreakSeveralRules
+     *
+     * The committer is told one reason at a time, and always the same one: the
+     * first in the fixed order (REQ-015).
+     */
+    public function evaluation_order_reports_first_failing_rule(string $subject, string $expectedRule): void
     {
-        // Subject violates BOTH min-length (too short) and pattern. min-length
-        // is evaluated first (REQ-015), so it must be the reported failure.
-        $outcome = $this->validator->validate('xx', [
-            'min-length' => 10,
-            'pattern'    => '/^feat: /',
-        ]);
+        $outcome = $this->validator->validate($subject, CommitMessagePresets::resolve('conventional-commits', []));
 
-        $this->assertSame('min-length', $outcome->getFailedRule());
+        $this->assertSame($expectedRule, $outcome->getFailedRule());
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function subjectsThatBreakSeveralRules(): array
+    {
+        return [
+            'empty, too short, without a type'                  => ['', 'forbid-empty'],
+            'too short, without a type, a period, capitals'     => ['Add it.', 'min-length'],
+            'too long, without a type, a period, capitals'      => [str_repeat('Add it all ', 10) . '.', 'max-length'],
+            'without a type, a period, capitals'                => ['Add stuff here.', 'pattern'],
+            'a period, capitals'                                => ['feat: Add stuff.', 'forbid-trailing-period'],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider conventionalSubjects
+     */
+    public function the_preset_accepts_every_type_with_and_without_scope_and_breaking_mark(string $subject): void
+    {
+        $outcome = $this->validator->validate($subject, CommitMessagePresets::resolve('conventional-commits', []));
+
+        $this->assertTrue($outcome->isPassed(), (string) $outcome->getReason());
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function conventionalSubjects(): array
+    {
+        $types = ['feat', 'fix', 'test', 'docs', 'refactor', 'chore', 'ci', 'build', 'perf', 'style', 'revert'];
+        $cases = [];
+        foreach ($types as $type) {
+            foreach (['', '(user-api)', '!', '(user-api)!'] as $rest) {
+                $cases["$type$rest"] = ["$type$rest: add a thing"];
+            }
+        }
+
+        return $cases;
     }
 
     /** @test */

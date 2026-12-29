@@ -20,6 +20,7 @@ use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPreparer;
 use Wtyd\Alfil\Execution\FlowResult;
 use Wtyd\Alfil\Execution\FlowPlan;
+use Wtyd\Alfil\Execution\JobResult;
 use Wtyd\Alfil\Hooks\HookRunner;
 use Wtyd\Alfil\Jobs\JobRegistry;
 
@@ -600,6 +601,64 @@ class HookRunnerTest extends UnitTestCase
         $results = $this->runner->run('pre-commit', $config);
 
         $this->assertCount(1, $results);
+    }
+
+    /**
+     * @test
+     * @dataProvider severalRefs
+     *
+     * A ref that fails does not stop the ones after it, and it is not
+     * forgotten when they pass.
+     *
+     * @param array<string, bool|null> $refs target => whether it passes; null, its conditions do not hold
+     * @param string[] $expectedRun
+     */
+    public function run_event_runs_every_ref_in_order_and_fails_when_any_of_them_does(
+        array $refs,
+        array $expectedRun,
+        int $expectedExitCode
+    ): void {
+        $this->fileUtils->setCurrentBranch('develop');
+        $hookRefs = [];
+        foreach ($refs as $target => $passes) {
+            $hookRefs[] = new HookRef($target, $passes === null ? ['main'] : []);
+        }
+        $config = new ConfigurationResult(
+            'githooks.php',
+            new OptionsConfiguration(),
+            ['lint' => new JobConfiguration('lint', 'phpcs', [])],
+            ['style' => new FlowConfiguration('style', ['lint']), 'tests' => new FlowConfiguration('tests', ['lint'])],
+            new HookConfiguration(['pre-commit' => $hookRefs]),
+            new ValidationResult()
+        );
+        $run = [];
+        $this->executor->method('execute')
+            ->willReturnCallback(function (FlowPlan $plan) use ($refs, &$run) {
+                $run[] = $name = $plan->getFlowName();
+                return new FlowResult($name, [new JobResult('lint', $refs[$name], '', '0ms')], '0.00s');
+            });
+        $this->preparer = new FlowPreparer(new JobRegistry());
+
+        $exitCode = $this->runnerParsing($config)->runEvent('pre-commit', 'githooks.php', new BufferedOutput());
+
+        $this->assertSame([$expectedRun, $expectedExitCode], [$run, $exitCode]);
+    }
+
+    /**
+     * `style` and `tests` are flows; `lint` is a job.
+     *
+     * @return array<string, array{0: array<string, bool|null>, 1: string[], 2: int}>
+     */
+    public function severalRefs(): array
+    {
+        return [
+            'all pass'                         => [['style' => true, 'lint' => true, 'tests' => true], ['style', 'lint', 'tests'], 0],
+            'the first fails'                  => [['style' => false, 'lint' => true], ['style', 'lint'], 1],
+            'the one in the middle fails'      => [['style' => true, 'lint' => false, 'tests' => true], ['style', 'lint', 'tests'], 1],
+            'the last fails'                   => [['lint' => true, 'tests' => false], ['lint', 'tests'], 1],
+            'one is skipped, a later one fails' => [['style' => null, 'lint' => false], ['lint'], 1],
+            'one fails, a later one is skipped' => [['lint' => false, 'tests' => null], ['lint'], 1],
+        ];
     }
 
     /** @test */

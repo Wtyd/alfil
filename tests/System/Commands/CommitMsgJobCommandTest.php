@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands;
 
+use Symfony\Component\Process\Process;
 use Tests\Utils\TestCase\SystemTestCase;
 use Wtyd\Alfil\Jobs\CommitMessage\MessageFileResolver;
 
@@ -32,6 +33,19 @@ class CommitMsgJobCommandTest extends SystemTestCase
     {
         putenv(MessageFileResolver::ENV_MESSAGE_FILE);
         parent::tearDown();
+    }
+
+    /** In a process of its own: what goes to the real STDERR ({@see EmitsStderr}) never reaches the test buffer. */
+    private function jobInSubprocess(string ...$arguments): Process
+    {
+        $process = new Process(array_merge(
+            [PHP_BINARY, getcwd() . '/alfil', 'job'],
+            $arguments,
+            ['--format=json', "--config=$this->configPath"]
+        ));
+        $process->run();
+
+        return $process;
     }
 
     /** @test AC-001 */
@@ -73,23 +87,39 @@ class CommitMsgJobCommandTest extends SystemTestCase
             ->containsStringInOutput('feat(api): add user endpoint');
     }
 
-    /**
-     * @test AC-015
-     *
-     * The mutual-exclusion guard rejects the run with exit 1 before anything
-     * executes. The explanatory message goes to the real STDERR stream
-     * ({@see EmitsStderr}), which the test buffer drops by design, so only the
-     * exit code is asserted here.
-     */
+    /** @test AC-015. Both messages are valid: only the guard can reject the run, and stdout is left empty. */
     public function message_and_message_file_are_mutually_exclusive(): void
     {
-        $this->artisan('job', [
-            'name'           => 'commit-format',
-            '--message'      => 'feat: x',
-            '--message-file' => '/tmp/whatever.txt',
-            '--config'       => $this->configPath,
-        ])
-            ->assertExitCode(1);
+        $messageFile = getcwd() . '/' . self::TESTS_PATH . '/message.txt';
+        file_put_contents($messageFile, "feat(core): wire commit-msg job\n");
+
+        $process = $this->jobInSubprocess(
+            'commit-format',
+            '--message=feat(api): add user endpoint',
+            "--message-file=$messageFile"
+        );
+
+        $this->assertSame(
+            [1, '', '--message and --message-file are mutually exclusive.'],
+            [$process->getExitCode(), $process->getOutput(), trim($process->getErrorOutput())]
+        );
+    }
+
+    /** @test The flags mean nothing to any other job: it runs all the same, and the warning stays out of the JSON. */
+    public function a_message_for_a_job_of_another_type_is_ignored_with_a_warning(): void
+    {
+        $marker = getcwd() . '/' . self::TESTS_PATH . '/lint-ran';
+        $this->configurationFileBuilder->addV3Job('lint', 'custom', ['script' => "touch $marker"])->buildInFileSystem();
+
+        $process = $this->jobInSubprocess('lint', '--message=Add stuff.');
+        $payload = json_decode($process->getOutput(), true);
+
+        $this->assertSame([0, true], [$process->getExitCode(), $payload['success'] ?? $process->getOutput()]);
+        $this->assertFileExists($marker);
+        $this->assertStringContainsString(
+            "flag --message-file/--message ignored: target job 'lint' is not commit-msg.",
+            $process->getErrorOutput()
+        );
     }
 
     /** @test */
@@ -146,10 +176,11 @@ class CommitMsgJobCommandTest extends SystemTestCase
         unlink($messageFile);
     }
 
-    /** @test */
+    /** @test A job with a complaint in its row would not change the exit code. */
     public function conf_check_accepts_commit_msg_job(): void
     {
         $this->artisan('conf:check', ['--config' => $this->configPath])
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->containsStringInOutput('| commit-format |         | ✔      |');
     }
 }

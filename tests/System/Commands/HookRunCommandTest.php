@@ -21,17 +21,21 @@ class HookRunCommandTest extends SystemTestCase
     /** @test */
     public function it_runs_flows_for_configured_event()
     {
+        $log = getcwd() . '/' . self::TESTS_PATH . '/ran.log';
         $this->configurationFileBuilder
             ->enableV3Mode()
-            ->setV3Hooks(['pre-push' => ['qa']])
+            ->setV3Hooks(['pre-commit' => ['lint'], 'pre-push' => ['qa']])
             ->setV3Jobs([
-                'phpcs_src' => ['type' => 'custom', 'script' => 'echo ok1'],
-                'phpstan_src' => ['type' => 'custom', 'script' => 'echo ok2'],
+                'lint' => ['type' => 'custom', 'script' => "echo lint >> $log"],
+                'phpcs_src' => ['type' => 'custom', 'script' => "echo phpcs >> $log"],
+                'phpstan_src' => ['type' => 'custom', 'script' => "echo phpstan >> $log"],
             ])
             ->buildInFileSystem();
 
         $this->artisan("hook:run pre-push --config=$this->configPath")
             ->assertExitCode(0);
+
+        $this->assertSame("phpcs\nphpstan\n", file_get_contents($log));
     }
 
     /** @test */
@@ -65,18 +69,37 @@ class HookRunCommandTest extends SystemTestCase
             ->containsStringInOutput("No 'hooks' section found");
     }
 
-    /** @test */
+    /** @test The refs after it run too, and that they pass does not hide it. */
     public function it_returns_exit_1_when_a_job_fails()
     {
+        $log = getcwd() . '/' . self::TESTS_PATH . '/ran.log';
         $this->configurationFileBuilder
             ->enableV3Mode()
-            ->setV3Hooks(['pre-push' => ['qa']])
-            ->setV3Flows(['qa' => ['jobs' => ['fail_job']]])
-            ->setV3Jobs(['fail_job' => ['type' => 'custom', 'script' => 'echo fail && exit 1']])
+            ->setV3Hooks([
+                'pre-push' => [
+                    ['flow' => 'elsewhere', 'only-on' => ['nonexistent-branch']],
+                    'style',
+                    'lint',
+                    'tests',
+                ],
+            ])
+            ->setV3Flows([
+                'elsewhere' => ['jobs' => ['deploy']],
+                'style'     => ['jobs' => ['phpcs']],
+                'tests'     => ['jobs' => ['phpunit']],
+            ])
+            ->setV3Jobs([
+                'deploy'  => ['type' => 'custom', 'script' => "echo deploy >> $log"],
+                'phpcs'   => ['type' => 'custom', 'script' => "echo phpcs >> $log"],
+                'lint'    => ['type' => 'custom', 'script' => "echo lint >> $log && exit 1"],
+                'phpunit' => ['type' => 'custom', 'script' => "echo phpunit >> $log"],
+            ])
             ->buildInFileSystem();
 
         $this->artisan("hook:run pre-push --config=$this->configPath")
             ->assertExitCode(1);
+
+        $this->assertSame("phpcs\nlint\nphpunit\n", file_get_contents($log));
     }
 
     /** @test */
@@ -92,7 +115,9 @@ class HookRunCommandTest extends SystemTestCase
             ->buildInFileSystem();
 
         $this->artisan("hook:run pre-commit --config=$this->configPath")
-            ->assertExitCode(1);
+            ->assertExitCode(1)
+            ->containsStringInOutput("'executable-prefix' must be a string.")
+            ->notContainsStringInOutput('phpcs_src');
     }
 
     /** @test A .yml is rejected on its extension, before anything is read. */
@@ -119,6 +144,7 @@ class HookRunCommandTest extends SystemTestCase
             ->buildInFileSystem();
 
         $this->artisan("hook:run pre-commit --config=$this->configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->containsStringInOutput("All hook refs for event 'pre-commit' were skipped by execution conditions");
     }
 }

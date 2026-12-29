@@ -28,10 +28,16 @@ use Wtyd\Alfil\Utils\GitStager;
  * | yes    | no                 | no                        | 0    | no         |
  * | yes    | yes                | yes                       | 0    | yes, whole |
  * | yes    | yes                | —                         | ≠0   | no         |
+ * | yes    | yes                | —                         | ≠0, ignored | no  |
+ * | yes    | yes                | —                         | 0, killed   | no  |
+ * | no     | yes                | —                         | 0    | no         |
+ * | removed | yes               | —                         | 0    | no         |
  *
  * Row 2 is the one that matters: the job did not touch that file, so edits the
  * author deliberately left out of the index must stay out of it. Row 4 is the
- * inherent limit of `git add`, which cannot stage part of a file.
+ * inherent limit of `git add`, which cannot stage part of a file. Rows 6 and 7
+ * are the two that pass for a job that went well: one by its verdict, the other
+ * by its exit code. Each runs one job at a time and in the pool.
  *
  * Runs against a sandboxed git repo in /tmp (GitSandboxTrait) — the project's
  * real working tree is never touched.
@@ -104,12 +110,19 @@ class CustomRestageTest extends SystemTestCase
         return 'printf \'<?php\n\nclass CustomFixable\n{\n}\n\' > ' . escapeshellarg($this->filePath);
     }
 
-    /** @param array<string, mixed> $config */
-    private function runCustomJob(array $config)
+    /**
+     * With two processes there is another job: one alone never runs in the pool.
+     *
+     * @param array<string, mixed> $config
+     */
+    private function runCustomJob(array $config, int $processes = 1)
     {
         $executor = new FlowExecutor(new NullOutputHandler(), new GitStager());
-        $job = new CustomJob(new JobConfiguration('formateo', 'custom', $config));
-        $plan = new FlowPlan('test', [$job], new OptionsConfiguration());
+        $jobs = [new CustomJob(new JobConfiguration('formateo', 'custom', $config))];
+        if ($processes > 1) {
+            $jobs[] = new CustomJob(new JobConfiguration('otro', 'custom', ['script' => 'true']));
+        }
+        $plan = new FlowPlan('test', $jobs, new OptionsConfiguration(false, $processes));
 
         return $executor->execute($plan);
     }
@@ -169,6 +182,52 @@ class CustomRestageTest extends SystemTestCase
         $this->assertStringContainsString('Bystander.php', $this->unstagedFiles());
     }
 
+    /** @test Row 4 — the edit the author had not staged goes along with the fix */
+    public function it_restages_whole_a_file_with_unstaged_edits_of_its_own()
+    {
+        $this->stageFile();
+        file_put_contents($this->filePath, "// not staged\n", FILE_APPEND);
+
+        $result = $this->runCustomJob([
+            'script'   => "echo '// fixed' >> " . escapeshellarg($this->filePath),
+            're-stage' => true,
+        ]);
+
+        $this->assertTrue($result->getJobResults()[0]->isFixApplied());
+        $this->assertSame(
+            "<?php\nclass CustomFixable { public function a(){} }\n// not staged\n// fixed\n",
+            shell_exec('git show :' . self::TESTS_PATH . '/gitTests/CustomFixable.php')
+        );
+    }
+
+    /** @test Row 8 — a job may go over more files than the commit has */
+    public function it_does_not_stage_a_file_that_was_not_staged()
+    {
+        $this->stageFile();
+        shell_exec('git commit --quiet -m base');
+
+        $result = $this->runCustomJob(['script' => $this->fixScript(), 're-stage' => true]);
+
+        $this->assertTrue($result->getJobResults()[0]->isFixApplied());
+        $this->assertSame(self::TESTS_PATH . '/gitTests/CustomFixable.php', $this->unstagedFiles());
+        $this->assertSame('', (string) shell_exec('git diff --cached --name-status'));
+    }
+
+    /** @test Row 9 — `git add` would put back a file that the commit removes */
+    public function it_keeps_the_staged_removal_of_a_file_the_job_rewrites()
+    {
+        $this->stageFile();
+        shell_exec('git commit --quiet -m base && git rm --quiet --cached ' . escapeshellarg($this->filePath));
+
+        $result = $this->runCustomJob(['script' => $this->fixScript(), 're-stage' => true]);
+
+        $this->assertTrue($result->getJobResults()[0]->isFixApplied());
+        $this->assertSame(
+            "D\t" . self::TESTS_PATH . "/gitTests/CustomFixable.php\n",
+            shell_exec('git diff --cached --name-status')
+        );
+    }
+
     /** @test */
     public function it_does_not_restage_without_re_stage()
     {
@@ -191,5 +250,40 @@ class CustomRestageTest extends SystemTestCase
         $this->assertFalse($result->isSuccess(), 'non-zero exit is a failure');
         $this->assertFalse($result->getJobResults()[0]->isFixApplied(), 're-stage must not mask a failure');
         $this->assertNotEmpty($this->unstagedFiles(), 'A failed script must not re-stage');
+    }
+
+    /** @return array<string, array{array<string, mixed>, int, bool}> */
+    public function jobsThatPassForOnesThatWentWell(): array
+    {
+        $ignored = ['script' => '%s; exit 1', 'ignore-errors-on-exit' => true];
+        $killed = ['script' => "trap 'exit 0' TERM; %s; sleep 5 & wait", 'timeout' => 1];
+
+        return [
+            'errors ignored, one at a time'        => [$ignored, 1, true],
+            'errors ignored, in the pool'          => [$ignored, 2, true],
+            'killed by its timeout, one at a time' => [$killed, 1, false],
+            'killed by its timeout, in the pool'   => [$killed, 2, false],
+        ];
+    }
+
+    /**
+     * Rows 6 and 7.
+     *
+     * @test
+     * @group slow
+     * @dataProvider jobsThatPassForOnesThatWentWell
+     *
+     * @param array<string, mixed> $config
+     */
+    public function it_does_not_restage_after_an_ignored_error_or_a_timeout(array $config, int $processes, bool $success)
+    {
+        $this->stageFile();
+        $config['script'] = sprintf($config['script'], $this->fixScript());
+
+        $result = $this->runCustomJob($config + ['re-stage' => true], $processes);
+
+        $job = $result->getJobResult('formateo');
+        $this->assertSame([$success, false], [$job->isSuccess(), $job->isFixApplied()]);
+        $this->assertSame(self::TESTS_PATH . '/gitTests/CustomFixable.php', $this->unstagedFiles());
     }
 }

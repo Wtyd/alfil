@@ -93,6 +93,120 @@ PHP;
         );
     }
 
+    /**
+     * The usual pair: a checker that needs the fixer. The fixer that exits 1
+     * because it has fixed something, or 2 because it leaves what it cannot fix,
+     * has not failed: the checker runs, and it judges what the commit takes.
+     *
+     * @test
+     * @dataProvider fixersWithAChecker
+     *
+     * @param string $case report of phpcbf (tests/Unit/Jobs/fixtures/phpcbf) and the exit code it was measured with
+     */
+    public function the_checker_that_needs_the_fixer_judges_what_the_commit_takes(
+        string $case,
+        int $fixerExitCode,
+        string $leftByTheFixer,
+        bool $commits
+    ): void {
+        $report = dirname(__DIR__, 2) . "/Unit/Jobs/fixtures/phpcbf/$case.txt";
+        $this->assertFileExists($report);
+        file_put_contents('Fixable.php', "<?php\n// before\n");
+        file_put_contents('fixed.php', $leftByTheFixer);
+        file_put_contents('fixer', "#!/bin/sh\ncp fixed.php Fixable.php\ncat '$report'\nexit $fixerExitCode\n");
+        file_put_contents('checker', "#!/bin/sh\ncp Fixable.php checked.php\n! grep -q unfixable Fixable.php\n");
+        chmod('fixer', 0755);
+        chmod('checker', 0755);
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['command' => $this->binary, 'pre-commit' => ['qa']])
+            ->setV3GlobalOptions(['processes' => 2])
+            ->addV3Flow('qa', ['phpcbf_src', ['job' => 'phpcs_src', 'needs' => ['phpcbf_src']]])
+            ->addV3Job('phpcbf_src', 'phpcbf', ['executable-path' => './fixer', 'paths' => ['Fixable.php']])
+            ->addV3Job('phpcs_src', 'phpcs', ['executable-path' => './checker', 'paths' => ['Fixable.php']]);
+        file_put_contents('alfil.php', $this->configurationFileBuilder->buildV3Php());
+
+        exec("'$this->binary' hook 2>&1 && git add Fixable.php && git commit -m change 2>&1", $output);
+
+        $this->assertSame(
+            [$leftByTheFixer, $leftByTheFixer, $commits ? 'change' : 'initial'],
+            [
+                @file_get_contents('checked.php'),
+                shell_exec('git show :Fixable.php'),
+                trim((string) shell_exec('git log -1 --format=%s')),
+            ],
+            implode("\n", $output)
+        );
+    }
+
+    /**
+     * factors-flow-entries.md §4
+     *
+     * @return array<string, array{0: string, 1: int, 2: string, 3: bool}>
+     */
+    public function fixersWithAChecker(): array
+    {
+        $clean = "<?php\n// after\n";
+        $notClean = "<?php\n// after\n// unfixable\n";
+
+        return [
+            'PHPCS 3, everything fixed'        => ['3-fixed', 1, $clean, true],
+            'PHPCS 4, everything fixed'        => ['4-fixed', 0, $clean, true],
+            'PHPCS 3, non-fixable errors left' => ['3-fixed_nonfix', 1, $notClean, false],
+            'PHPCS 4, non-fixable errors left' => ['4-fixed_nonfix', 2, $notClean, false],
+        ];
+    }
+
+    /**
+     * Git gives the hook a temporary index: the fix has to be staged there.
+     *
+     * @test
+     * @dataProvider commitsWithATemporaryIndex
+     */
+    public function the_fix_gets_into_a_commit_that_brings_its_own_index(string $changes, string $commit): void
+    {
+        // Whoever runs this may sign their commits or have hooks of their own.
+        $isolated = 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1; git config commit.gpgsign false; ';
+        file_put_contents('fix.sh', "for f in \"\$@\"; do sed 's/before/after/' \"\$f\" > fixed.tmp && cat fixed.tmp > \"\$f\"; done\n");
+        file_put_contents('A.php', "<?php\n");
+        file_put_contents('B.php', "<?php\n");
+        file_put_contents('.gitignore', ".alfil/\nfixed.tmp\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['command' => $this->binary, 'pre-commit' => [['flow' => 'fix', 'execution' => 'fast']]])
+            ->addV3Flow('fix', ['formatter'])
+            ->addV3Job('formatter', 'custom', [
+                'script'      => 'sh fix.sh',
+                'paths'       => ['A.php', 'B.php'],
+                'accelerable' => true,
+                're-stage'    => true,
+            ]);
+        file_put_contents('alfil.php', $this->configurationFileBuilder->buildV3Php());
+
+        exec(
+            "$isolated '$this->binary' hook 2>&1 && git add . && git commit --quiet --no-verify -m base && $changes && $commit 2>&1",
+            $output,
+            $exitCode
+        );
+
+        $this->assertSame(0, $exitCode, implode("\n", $output));
+        $this->assertSame(
+            ["<?php\n// after\n", "<?php\n// after\n", ''],
+            [shell_exec('git show HEAD:A.php'), shell_exec('git show HEAD:B.php'), (string) shell_exec('git status --porcelain')]
+        );
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public function commitsWithATemporaryIndex(): array
+    {
+        $edited = 'echo "// before" >> A.php && echo "// before" >> B.php';
+
+        return [
+            'git commit -a'        => [$edited, 'git commit --quiet -a -m change'],
+            'git commit -i <file>' => ["$edited && git add A.php", 'git commit --quiet -m change -i B.php'],
+        ];
+    }
+
     /** @return array<string, array{0: int}> */
     public function phpcs4ExitCodes(): array
     {

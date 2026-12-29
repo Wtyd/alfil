@@ -126,13 +126,12 @@ class AgentOptionTest extends SystemTestCase
         ];
 
         $cases = [];
-        foreach ($shapes as $agent => $events) {
-            foreach ($events as $event => $expected) {
-                $cases["flow · $agent · $event"] = ['flow qa', $agent, $event, $expected];
+        foreach ($this->commands() as $label => [$command]) {
+            foreach ($shapes as $agent => $events) {
+                foreach ($events as $event => $expected) {
+                    $cases["$label · $agent · $event"] = [$command, $agent, $event, $expected];
+                }
             }
-        }
-        foreach (['flows' => 'flows qa', 'job' => 'job lint_src'] as $label => $command) {
-            $cases["$label · cursor · stop"] = [$command, 'cursor', 'stop', $shapes['cursor']['stop']];
         }
 
         return $cases;

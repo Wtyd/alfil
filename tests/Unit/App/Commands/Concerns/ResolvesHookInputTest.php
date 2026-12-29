@@ -46,8 +46,10 @@ class ResolvesHookInputTest extends UnitTestCase
 
     protected function tearDown(): void
     {
-        @unlink($this->existingFile);
-        @rmdir($this->dir);
+        foreach (array_diff((array) scandir($this->dir), ['.', '..']) as $file) {
+            unlink("$this->dir/$file");
+        }
+        rmdir($this->dir);
 
         parent::tearDown();
     }

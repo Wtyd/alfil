@@ -7,6 +7,7 @@ namespace Tests\Unit\Hooks;
 use Tests\Utils\TestCase\UnitTestCase;
 use Tests\Doubles\FileUtilsFake;
 use Wtyd\Alfil\Configuration\ConfigurationResult;
+use Wtyd\Alfil\Configuration\FlowConfiguration;
 use Wtyd\Alfil\Configuration\HookConfiguration;
 use Wtyd\Alfil\Configuration\HookRef;
 use Wtyd\Alfil\Configuration\JobConfiguration;
@@ -16,6 +17,8 @@ use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPreparer;
 use Wtyd\Alfil\Execution\FlowResult;
 use Wtyd\Alfil\Hooks\HookRunner;
+use Wtyd\Alfil\Jobs\JobRegistry;
+use Wtyd\Alfil\Output\NullOutputHandler;
 
 /**
  * Tests targeting escaped mutants in HookRunner's pattern matching logic:
@@ -334,6 +337,69 @@ class HookRunnerPatternMatchTest extends UnitTestCase
         $this->executor->expects($this->never())->method('execute');
         $results = $this->runner->run('pre-commit', $config);
         $this->assertEmpty($results);
+    }
+
+    /**
+     * @test
+     * @dataProvider filesForTheRefAndForItsEntries
+     *
+     * The rule of the ref decides whether its flow runs; then the rule of each
+     * entry decides whether its job does, and what needs that job follows it.
+     *
+     * @param array<string, string|null> $expected job => why it does not run
+     */
+    public function the_files_are_checked_for_the_ref_and_then_for_each_entry_of_its_flow(
+        string $stagedFile,
+        array $expected
+    ) {
+        $jobs = [];
+        foreach (['api', 'api_docs', 'lint'] as $name) {
+            $jobs[$name] = new JobConfiguration($name, 'custom', ['script' => 'true']);
+        }
+        $validation = new ValidationResult();
+        $flow = FlowConfiguration::fromArray('qa', ['jobs' => [
+            ['job' => 'api', 'only-files' => ['src/Api/**']],
+            ['job' => 'api_docs', 'needs' => ['api']],
+            'lint',
+        ]
+        ], array_keys($jobs), $validation);
+        $config = new ConfigurationResult(
+            'alfil.php',
+            new OptionsConfiguration(),
+            $jobs,
+            ['qa' => $flow],
+            new HookConfiguration(['pre-commit' => [new HookRef('qa', [], ['src/**'], [], [], 'fast')]]),
+            $validation
+        );
+        $this->fileUtils->setModifiedfiles([$stagedFile]);
+        $runner = new HookRunner(
+            new FlowPreparer(new JobRegistry()),
+            new FlowExecutor(new NullOutputHandler()),
+            $this->fileUtils
+        );
+
+        $reasons = [];
+        foreach ($runner->run('pre-commit', $config) as $result) {
+            foreach ($result->getJobResults() as $job) {
+                $reasons[$job->getJobName()] = $job->getSkipReason();
+            }
+        }
+
+        $this->assertSame($expected, $reasons);
+    }
+
+    public function filesForTheRefAndForItsEntries(): array
+    {
+        return [
+            'outside both'                 => ['docs/index.md', []],
+            'in the ref, not in the entry' => ['src/User.php', [
+                'api'      => 'no files in the change set match its only-files rule',
+                'api_docs' => 'needs api was skipped',
+                'lint'     => null,
+            ]
+            ],
+            'in both'                      => ['src/Api/User.php', ['api' => null, 'api_docs' => null, 'lint' => null]],
+        ];
     }
 
     /** @test */

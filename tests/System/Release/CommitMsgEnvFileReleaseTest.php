@@ -72,6 +72,7 @@ class CommitMsgEnvFileReleaseTest extends ReleaseTestCase
         [$exitCode, $stdout] = $this->runWithEnvFile("hook:run commit-msg $goodFile");
 
         $this->assertSame(0, $exitCode, $stdout);
+        $this->assertStringContainsString('commit-format - OK', $stdout);
     }
 
 

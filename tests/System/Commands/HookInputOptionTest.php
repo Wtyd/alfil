@@ -210,6 +210,52 @@ class HookInputOptionTest extends SystemTestCase
 
     /**
      * @test
+     * @dataProvider commandsAndEditedFiles
+     *
+     * A job that is not accelerable cannot be handed a file: beside one that
+     * looks at the edited file alone, it checks its own paths as always.
+     */
+    public function a_job_that_is_not_accelerable_checks_its_paths_whatever_was_edited(
+        string $command,
+        string $file,
+        bool $lintRunsOnIt
+    ): void {
+        $this->configurationFileBuilder
+            ->addV3Job('audit', 'custom', [
+                'script' => 'sh ' . self::TESTS_PATH . '/lint.sh audit',
+                'paths'  => [self::TESTS_PATH . '/src'],
+            ])
+            ->addV3Flow('qa', ['lint_src', 'audit'])
+            ->buildInFileSystem();
+        $this->pipe(['hook_event_name' => 'PostToolUse', 'tool_input' => ['file_path' => $this->path($file)]]);
+
+        $this->artisan("$command --format=agent-hook --hook-input --config=$this->configPath")
+            ->assertExitCode(0)
+            ->containsStringInOutput('## audit\nboom"}');
+
+        $this->assertSame(
+            array_merge($lintRunsOnIt ? [$this->path($file)] : [], ['audit', self::TESTS_PATH . '/src']),
+            $this->jobArguments()
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: bool}>
+     */
+    public function commandsAndEditedFiles(): array
+    {
+        return [
+            'flow · a file inside the paths'   => ['flow qa', 'src/Ok.php', true],
+            'flow · a file outside the paths'  => ['flow qa', 'docs/readme.md', false],
+            'flows · a file inside the paths'  => ['flows qa', 'src/Ok.php', true],
+            'flows · a file outside the paths' => ['flows qa', 'docs/readme.md', false],
+            'job · a file inside the paths'    => ['job audit', 'src/Ok.php', false],
+            'job · a file outside the paths'   => ['job audit', 'docs/readme.md', false],
+        ];
+    }
+
+    /**
+     * @test
      * @dataProvider commands
      *
      * `--files` is a comma-separated list; the path of the event is one path.

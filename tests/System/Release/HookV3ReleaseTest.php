@@ -345,6 +345,7 @@ class HookV3ReleaseTest extends ReleaseTestCase
         passthru("$this->alfil hook:run commit-msg $mergeFile --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
+        $this->assertStringContainsString('commit-format (merge or fixup commit)', $this->getActualOutput());
 
         @unlink($mergeFile);
     }
