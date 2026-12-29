@@ -599,6 +599,72 @@ class JobAbstractTest extends UnitTestCase
     }
 
     /**
+     * Table 1 of factors-tools.md. No tool uses these codes for a result: they
+     * are the shell's when it cannot run the tool (126) or find it (127), and
+     * what is left of one that was killed (137) or ended in a PHP fatal error
+     * (255). phpcbf reads its output for the verdict, so what the job printed
+     * is a factor too.
+     *
+     * @test
+     * @dataProvider typesThatLaunchATool
+     */
+    public function a_tool_that_did_not_run_or_died_is_never_a_success(string $type): void
+    {
+        $job = (new JobRegistry())->create(new JobConfiguration('j', $type, ['executable-path' => 'tool', 'paths' => ['src']]));
+        $outputs = [
+            'nothing'  => '',
+            'an error' => "sh: 1: tool: not found\n",
+            'a report' => (string) file_get_contents(__DIR__ . '/fixtures/phpcbf/3-fixed.txt'),
+        ];
+
+        $successes = [];
+        foreach ([126, 127, 137, 255] as $exitCode) {
+            foreach ($outputs as $printed => $output) {
+                if ($job->isSuccessfulExit($exitCode, $output)) {
+                    $successes[] = "$exitCode, having printed $printed";
+                }
+            }
+        }
+
+        $this->assertSame([], $successes);
+    }
+
+    /** @return array<string, array{string}> */
+    public function typesThatLaunchATool(): array
+    {
+        $rows = [];
+        // From the registry: a new type has its row. `commit-msg` launches nothing.
+        foreach (array_diff((new JobRegistry())->supportedTypes(), ['commit-msg']) as $type) {
+            $rows[$type] = [$type];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Each fixer has its own exit code to say so.
+     *
+     * @test
+     * @dataProvider fixersWithSomethingToFix
+     */
+    public function a_fixer_that_only_checks_fails_when_there_is_something_to_fix(string $type, string $checkKey, int $exitCode): void
+    {
+        $job = (new JobRegistry())->create(new JobConfiguration('j', $type, [$checkKey => true, 'paths' => ['src']]));
+
+        $this->assertFalse($job->isSuccessfulExit($exitCode, ''));
+    }
+
+    /** @return array<string, array{string, string, int}> */
+    public function fixersWithSomethingToFix(): array
+    {
+        return [
+            'php-cs-fixer' => ['php-cs-fixer', 'dry-run', 8],
+            'rector'       => ['rector', 'dry-run', 2],
+            'pint'         => ['pint', 'test', 1],
+        ];
+    }
+
+    /**
      * Table C of tests/Unit/Flaky/factors.md: which junit file `flow --repeat`
      * reads for a job.
      *

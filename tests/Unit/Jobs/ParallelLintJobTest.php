@@ -67,14 +67,14 @@ class ParallelLintJobTest extends UnitTestCase
         $this->assertSame(2, $job->getThreadCapability()->getDefaultThreads());
     }
 
-    /** @test */
+    /** @test Also in a job that has it off, which is for the console: the reports could not read it. */
     public function structured_output_switches_the_json_flag_on()
     {
-        $job = $this->job(['paths' => ['src']]);
+        $job = $this->job(['executable-path' => 'tools/parallel-lint', 'paths' => ['src'], 'json' => false]);
 
         $this->assertTrue($job->supportsStructuredOutput());
         $this->assertTrue($job->applyStructuredOutputFormat());
-        $this->assertStringContainsString('--json', $job->buildCommand());
+        $this->assertSame('tools/parallel-lint --json src', $job->buildCommand());
     }
 
     /** @test */

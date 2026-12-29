@@ -52,7 +52,7 @@ class PintJobTest extends UnitTestCase
     }
 
     /** @test */
-    public function pint_uses_default_executable_when_executable_path_is_empty()
+    public function pint_uses_default_executable_when_executable_path_is_not_declared()
     {
         $job = new PintJob(new JobConfiguration('pint_app', 'pint', [
             'paths' => ['app'],

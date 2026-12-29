@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Jobs;
 
+use Tests\Unit\Windows\WindowsSandbox;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\JobConfiguration;
 use Wtyd\Alfil\Jobs\CustomJob;
@@ -24,6 +25,8 @@ use Wtyd\Alfil\Jobs\ScriptJob;
 
 class JobBuildCommandTest extends UnitTestCase
 {
+    use WindowsSandbox;
+
     /** @test */
     public function phpstan_builds_correct_command()
     {
@@ -59,6 +62,44 @@ class JobBuildCommandTest extends UnitTestCase
 
         // Auto-detection: uses vendor/bin/phpstan if it exists, otherwise phpstan
         $this->assertMatchesRegularExpression('/^(vendor\/bin\/)?phpstan analyse/', $command);
+    }
+
+    /**
+     * @test
+     * @dataProvider whereTheToolIs
+     *
+     * @param array<string, mixed> $config
+     */
+    public function the_executable_is_the_declared_one_then_vendor_bin_then_the_path(
+        array $config,
+        bool $inVendorBin,
+        string $executable
+    ) {
+        $cwd = (string) getcwd();
+        chdir($this->makeSandbox('executable'));
+        if ($inVendorBin) {
+            $this->write('vendor/bin/phpcs', '');
+        }
+
+        try {
+            $job = new PhpcsJob(new JobConfiguration('style', 'phpcs', $config + ['paths' => ['src']]));
+        } finally {
+            chdir($cwd);
+            $this->removeSandbox();
+        }
+
+        $this->assertSame("$executable src", $job->buildCommand());
+    }
+
+    /** @return array<string, array{array<string, mixed>, bool, string}> */
+    public function whereTheToolIs(): array
+    {
+        return [
+            'declared, and in vendor/bin'     => [['executable-path' => 'php tools/phpcs'], true, 'php tools/phpcs'],
+            'not declared, and in vendor/bin' => [[], true, 'vendor/bin/phpcs'],
+            'null, which declares nothing'    => [['executable-path' => null], true, 'vendor/bin/phpcs'],
+            'not declared, not in vendor/bin' => [[], false, 'phpcs'],
+        ];
     }
 
     /** @test */
@@ -294,6 +335,35 @@ class JobBuildCommandTest extends UnitTestCase
         $this->assertEquals('eslint src/Foo.php src/Bar.php --fix', $job->buildCommand());
     }
 
+    /**
+     * Table 2 of factors-tools.md: with both keys, it is `paths` that decides.
+     *
+     * @test
+     * @dataProvider customJobsWithAScript
+     *
+     * @param array<string, mixed> $config
+     */
+    public function custom_job_launches_the_executable_with_paths_and_the_script_without_them(array $config, string $command)
+    {
+        $job = new CustomJob(new JobConfiguration('lint', 'custom', $config + ['script' => 'sh lint.sh']));
+
+        $this->assertSame($command, $job->buildCommand());
+
+        $job->applyExecutablePrefix('docker exec app');
+
+        $this->assertSame("docker exec app $command", $job->buildCommand());
+    }
+
+    /** @return array<string, array{array<string, mixed>, string}> */
+    public function customJobsWithAScript(): array
+    {
+        return [
+            'executable and paths'    => [['executable-path' => 'eslint', 'paths' => ['src']], 'eslint src'],
+            'executable, no paths'    => [['executable-path' => 'eslint'], 'sh lint.sh'],
+            'paths and no executable' => [['paths' => ['src']], 'sh lint.sh src'],
+        ];
+    }
+
     /** @test */
     public function custom_job_without_paths_uses_script_verbatim()
     {
@@ -380,6 +450,8 @@ class JobBuildCommandTest extends UnitTestCase
         $this->assertTrue($registry->isAccelerable('rector'));
 
         $this->assertFalse($registry->isAccelerable('phpunit'));
+        $this->assertFalse($registry->isAccelerable('paratest'));
+        $this->assertFalse($registry->isAccelerable('pest'));
         $this->assertFalse($registry->isAccelerable('phpcpd'));
         $this->assertFalse($registry->isAccelerable('script'));
         $this->assertFalse($registry->isAccelerable('custom'));
@@ -429,6 +501,104 @@ class JobBuildCommandTest extends UnitTestCase
         $this->assertEquals(['src'], $original->getPaths());
         $this->assertEquals(['src/Foo.php', 'src/Bar.php'], $modified->getPaths());
         $this->assertNotSame($original, $modified);
+    }
+
+    /**
+     * @test
+     * @dataProvider theCommandOfEveryType
+     *
+     * The prefix, the executable and the `other-arguments`. A type that builds
+     * its command by itself can leave any of them out.
+     *
+     * @param string[] $paths
+     */
+    public function every_type_puts_the_common_keys_in_its_command(string $type, array $paths, string $command)
+    {
+        $job = (new JobRegistry())->create(new JobConfiguration('test', $type, [
+            'executable-path' => 'bin/tool',
+            'other-arguments' => '--verbose',
+            'paths'           => $paths,
+        ]));
+        $job->applyExecutablePrefix('docker exec app');
+
+        $this->assertSame("docker exec app bin/tool $command", $job->buildCommand());
+    }
+
+    /** @return array<string, array{string, string[], string}> */
+    public function theCommandOfEveryType(): array
+    {
+        $commands = [
+            'phpstan'       => [['src'], 'analyse --verbose src'],
+            'phpmd'         => [['src'], 'src ansi cleancode,codesize,design,naming,unusedcode --verbose'],
+            'phpcs'         => [['src'], '--verbose src'],
+            'phpcbf'        => [['src'], '--verbose src'],
+            'phpunit'       => [[], '--verbose'],
+            'paratest'      => [[], '--verbose'],
+            'pest'          => [['tests'], '--verbose tests'],
+            'psalm'         => [['src'], '--verbose src'],
+            'parallel-lint' => [['src'], '--verbose src'],
+            'phpcpd'        => [['src'], '--verbose src'],
+            'php-cs-fixer'  => [['src'], 'fix --verbose src'],
+            'pint'          => [['src'], '--verbose src'],
+            'rector'        => [['src'], 'process --verbose src'],
+            'script'        => [[], '--verbose'],
+            'custom'        => [['src'], 'src --verbose'],
+        ];
+        $rows = [];
+        // From the registry: a new type is a row that fails until it is in the table.
+        foreach (array_diff((new JobRegistry())->supportedTypes(), ['commit-msg']) as $type) {
+            $rows[$type] = array_merge([$type], $commands[$type] ?? [[], 'not in the table']);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * That the flag exists in the tool is for ToolFlagsExistTest.
+     *
+     * @test
+     * @dataProvider keysOfATool
+     *
+     * @param array<string, mixed> $keys
+     */
+    public function each_key_reaches_the_tool_with_its_flag(string $type, array $keys, string $arguments)
+    {
+        $job = (new JobRegistry())->create(new JobConfiguration('test', $type, [
+            'executable-path' => 'bin/tool',
+            'paths'           => ['src'],
+        ] + $keys));
+
+        $this->assertSame("bin/tool $arguments", $job->buildCommand());
+    }
+
+    /**
+     * The keys that are in no other test of the commands.
+     *
+     * @return array<string, array{string, array<string, mixed>, string}>
+     */
+    public function keysOfATool(): array
+    {
+        return [
+            'phpcs, warning-severity' => ['phpcs', ['warning-severity' => 5], '--warning-severity=5 src'],
+            'phpcs, cache'            => ['phpcs', ['cache' => true], '--cache src'],
+            'phpcs, no-cache'         => ['phpcs', ['no-cache' => true], '--no-cache src'],
+            'phpmd, baseline-file'    => ['phpmd', ['rules' => 'design', 'baseline-file' => 'base.xml'], 'src ansi design --baseline-file=base.xml'],
+            'phpmd, cache-strategy'   => ['phpmd', ['rules' => 'design', 'cache-strategy' => 'content'], 'src ansi design --cache-strategy=content'],
+            'phpunit, filter'         => ['phpunit', ['filter' => 'testA'], '--filter testA'],
+            'phpunit, configuration'  => ['phpunit', ['configuration' => 'phpunit.xml'], '-c phpunit.xml'],
+            'paratest, group'         => ['paratest', ['group' => 'unit'], '--group unit'],
+            'paratest, exclude-group' => ['paratest', ['exclude-group' => 'slow'], '--exclude-group slow'],
+            'paratest, config'        => ['paratest', ['config' => 'phpunit.xml'], '-c phpunit.xml'],
+            'paratest, log-junit'     => ['paratest', ['log-junit' => 'junit.xml'], '--log-junit junit.xml'],
+            'pest, configuration'     => ['pest', ['configuration' => 'phpunit.xml'], '-c phpunit.xml src'],
+            'pest, group'             => ['pest', ['group' => 'unit'], '--group unit src'],
+            'pest, exclude-group'     => ['pest', ['exclude-group' => 'slow'], '--exclude-group slow src'],
+            'psalm, output-format'    => ['psalm', ['output-format' => 'compact'], '--output-format=compact src'],
+            'psalm, plugin'           => ['psalm', ['plugin' => 'plugin.php'], '--plugin=plugin.php src'],
+            'psalm, use-baseline'     => ['psalm', ['use-baseline' => 'base.xml'], '--use-baseline=base.xml src'],
+            'psalm, report'           => ['psalm', ['report' => 'psalm.sarif'], '--report=psalm.sarif src'],
+            'pint, preset'            => ['pint', ['preset' => 'psr12'], '--preset=psr12 src'],
+        ];
     }
 
     /** @test */
@@ -647,6 +817,41 @@ class JobBuildCommandTest extends UnitTestCase
 
         $this->assertStringContainsString('--filter=testFoo', $command);
         $this->assertStringContainsString('--testdox', $command);
+    }
+
+    /**
+     * One row per type in the registry: one that builds its command by itself,
+     * now or later, must not leave the arguments behind.
+     *
+     * @test
+     * @dataProvider typesThatLaunchATool
+     */
+    public function every_type_of_job_passes_on_the_cli_extra_arguments(string $type)
+    {
+        $job = (new JobRegistry())->create(new JobConfiguration('job', $type, [
+            'executable-path' => 'tool',
+            'paths'           => ['src'],
+        ]));
+        $without = $job->buildCommand();
+        $job->applyCliExtraArguments("'--filter=A|B' plain");
+
+        $parts = explode(" '--filter=A|B' plain", $job->buildCommand());
+
+        $this->assertCount(2, $parts, 'once, and together');
+        $this->assertSame($without, implode('', $parts));
+    }
+
+    /** @return array<string, array{0: string}> */
+    public function typesThatLaunchATool(): array
+    {
+        $cases = [];
+        foreach ((new JobRegistry())->supportedTypes() as $type) {
+            // `commit-msg` validates in this process: there is no command.
+            if ($type !== 'commit-msg') {
+                $cases[$type] = [$type];
+            }
+        }
+        return $cases;
     }
 
     /** @test */

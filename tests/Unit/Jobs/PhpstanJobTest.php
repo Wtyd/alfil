@@ -252,12 +252,14 @@ class PhpstanJobTest extends UnitTestCase
      *
      * The structured-output adapter mutates internal args (introspectable
      * via Reflection) and signals success with a literal `true`. Both
-     * facets are observable contracts.
+     * facets are observable contracts. The format declared in the job is for
+     * the console: the reports could not read it.
      */
     public function apply_structured_output_format_mutates_args_and_signals_success(): void
     {
         $job = new PhpstanJob(new JobConfiguration('phpstan_src', 'phpstan', [
-            'paths' => ['src'],
+            'paths'        => ['src'],
+            'error-format' => 'table',
         ]));
 
         $result = $job->applyStructuredOutputFormat();

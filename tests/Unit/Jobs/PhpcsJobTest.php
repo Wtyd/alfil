@@ -297,12 +297,13 @@ XML);
         $this->assertTrue($job->supportsStructuredOutput());
     }
 
-    /** @test */
+    /** @test Also over the one declared in the job, which is for the console: the reports could not read it. */
     public function apply_structured_output_format_sets_report_to_json()
     {
         $job = new PhpcsJob(new JobConfiguration('phpcs_src', 'phpcs', [
             'executable-path' => 'vendor/bin/phpcs',
             'paths'          => ['src'],
+            'report'         => 'summary',
         ]));
 
         $applied = $job->applyStructuredOutputFormat();

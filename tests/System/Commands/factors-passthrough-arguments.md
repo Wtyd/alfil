@@ -20,7 +20,7 @@ se consumieron allí; unido con espacios y añadido tal cual, `sh` lo lee otra v
 | F1 — contenido del argumento | plano, tubería, separadores (`;` `&`), sustitución (`$(…)`, `` ` ``), variable, glob, redirección, paréntesis, espacio, comilla simple, comilla doble, comilla + sustitución, barra invertida, vacío, todo junto | ver `JobPassthroughArgumentsTest::argumentLists` |
 | F2 — número de argumentos | sin `--`, `--` sin nada detrás, uno, varios | `[]`, `['--']`, uno, tres |
 | F3 — argumentos que parecen de Alfil | un segundo `--`, una opción conocida (`--config=…`, `--dry-run`) | pasan a la herramienta sin interpretarse |
-| F4 — tipo de job | genérico (phpcs), custom sin `paths`, custom con `paths`, script, phpmd | los cinco |
+| F4 — tipo de job | genérico (phpcs), custom sin `paths`, custom con `paths`, script, phpmd | los cinco; los demás tipos heredan el genérico |
 
 ## Decision table
 
@@ -48,5 +48,6 @@ cadena (`-- "--filter=Foo --stop-on-failure"`) son un único argumento. Anotado 
 | F2 sin argumentos | `…::nothing_is_appended_when_there_are_no_arguments` |
 | F3 | filas «a second separator» y «looks like an option of alfil» |
 | F4 | `…::every_kind_of_job_gets_the_arguments_quoted` |
+| Que ningún tipo del registro se los deje | `JobBuildCommandTest::every_type_of_job_passes_on_the_cli_extra_arguments` |
 | El entrecomillado en sí | `ShellArgumentTest` (formas exactas y viaje por `sh` real) |
 | Binario distribuido | `ExtraArgsReleaseTest::job_hands_each_extra_argument_to_the_tool_as_it_was_typed` |

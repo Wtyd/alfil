@@ -1,0 +1,38 @@
+{
+    "version": "@package_version@",
+    "package": "phpmd",
+    "timestamp": "2026-12-27T00:00:00+00:00",
+    "files": [
+        {
+            "file": "__CWD__\/src\/E.php",
+            "violations": [
+                {
+                    "beginLine": 5,
+                    "endLine": 15,
+                    "package": "App",
+                    "function": null,
+                    "class": "E",
+                    "method": null,
+                    "description": "Avoid classes with short names like E. Configured minimum length is 3.",
+                    "rule": "ShortClassName",
+                    "ruleSet": "Naming Rules",
+                    "externalInfoUrl": "https:\/\/phpmd.org\/rules\/naming.html#shortclassname",
+                    "priority": 3
+                },
+                {
+                    "beginLine": 13,
+                    "endLine": 13,
+                    "package": null,
+                    "function": null,
+                    "class": null,
+                    "method": null,
+                    "description": "Avoid using undefined variables such as \u0027$total\u0027 which will lead to PHP notices.",
+                    "rule": "UndefinedVariable",
+                    "ruleSet": "Clean Code Rules",
+                    "externalInfoUrl": "https:\/\/phpmd.org\/rules\/cleancode.html#undefinedvariable",
+                    "priority": 3
+                }
+            ]
+        }
+    ]
+}

@@ -156,6 +156,19 @@ XML);
         $this->assertSame(['.psalm/cache/'], $job->getCachePaths());
     }
 
+    /** @test Also over the one declared in the job, which is for the console: the reports could not read it. */
+    public function apply_structured_output_format_sets_output_format_to_json()
+    {
+        $job = new PsalmJob(new JobConfiguration('psalm_src', 'psalm', [
+            'executable-path' => 'tools/psalm',
+            'paths'           => ['src'],
+            'output-format'   => 'github',
+        ]));
+
+        $this->assertTrue($job->applyStructuredOutputFormat());
+        $this->assertSame('tools/psalm --output-format=json src', $job->buildCommand());
+    }
+
     private function mkSandbox(): string
     {
         $dir = sys_get_temp_dir() . '/psalm-job-' . uniqid('', true);

@@ -1,0 +1,1 @@
+{"totals":{"errors":0,"file_errors":2},"files":{"__CWD__/src/E.php":{"errors":2,"messages":[{"message":"Method App\\E::total() should return int but returns string.","line":10,"ignorable":true,"identifier":"return.type"},{"message":"Undefined variable: $total","line":13,"ignorable":true,"identifier":"variable.undefined"}]}},"errors":[]}

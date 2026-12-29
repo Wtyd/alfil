@@ -97,7 +97,9 @@ class ShellArgumentTest extends UnitTestCase
 
         try {
             $command = 'set -- ' . ShellArgument::quote($name) . '; printf \'%s|%s\' "$#" "$1" > ' . $out;
-            exec('cd ' . escapeshellarg($dir) . ' && sh -c ' . escapeshellarg($command) . ' 2>&1', $ignored, $exitCode);
+            // Not escapeshellarg(): under a locale that is not UTF-8 it drops the letters outside ASCII.
+            $script = "'" . str_replace("'", "'\\''", $command) . "'";
+            exec('cd ' . escapeshellarg($dir) . " && sh -c $script 2>&1", $ignored, $exitCode);
 
             $this->assertSame(0, $exitCode);
             $this->assertSame('1|' . $name, file_get_contents($out));
