@@ -115,10 +115,10 @@ class HeartbeatTest extends UnitTestCase
     public function it_beats_while_the_jobs_of_a_run_are_in_flight(int $processes, array $expected): void
     {
         $executor = new FlowExecutor(new NullOutputHandler());
-        $executor->setHeartbeat(new Heartbeat($this->stream, 0.2, new FakeMemorySampler()));
+        $executor->setHeartbeat(new Heartbeat($this->stream, 0.02, new FakeMemorySampler()));
         $jobs = [];
         foreach (['one', 'two'] as $name) {
-            $jobs[] = new CustomJob(new JobConfiguration($name, 'custom', ['script' => 'sleep 0.7']));
+            $jobs[] = new CustomJob(new JobConfiguration($name, 'custom', ['script' => 'sleep 0.1']));
         }
 
         $executor->execute(new FlowPlan('qa', $jobs, new OptionsConfiguration(false, $processes)));

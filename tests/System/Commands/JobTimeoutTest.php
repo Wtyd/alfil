@@ -10,7 +10,8 @@ use Tests\Utils\Traits\InterruptedRunTrait;
 
 /**
  * A job that runs past its `timeout` dies with everything it started, and every
- * format says that it was killed and why.
+ * format says that it was killed and why. The second goes by at once when the job
+ * is up.
  *
  * Factor table: tests/Unit/Execution/factors-timeout.md.
  */
@@ -26,8 +27,9 @@ class JobTimeoutTest extends TestCase
         $this->makeProject([
             'flows' => ['qa' => ['jobs' => ['stuck', 'fine']]],
             'jobs'  => [
-                'stuck' => $this->sleeper('stuck') + ['timeout' => 1],
-                'fine'  => ['type' => 'custom', 'script' => 'sleep 1.5'],
+                'stuck' => $this->sleeper('stuck', 'trap "echo yes > stopped; exit" TERM;') + ['timeout' => 1],
+                // In parallel, still running when the other one is killed.
+                'fine'  => ['type' => 'custom', 'script' => 'while [ ! -e stopped ]; do sleep 0.01; done'],
             ],
         ]);
     }
@@ -44,8 +46,9 @@ class JobTimeoutTest extends TestCase
     public function the_report_says_that_the_job_was_killed(string $format, int $processes, int $exitCode, string $expected): void
     {
         $process = new Process(
-            [PHP_BINARY, getcwd() . '/alfil', 'flow', 'qa', "--format=$format", "--processes=$processes"],
-            $this->project
+            $this->clockedAlfil(['flow', 'qa', "--format=$format", "--processes=$processes"]),
+            $this->project,
+            ['ALFIL_LEAP_FILE' => 'stuck.pid']
         );
         $process->setTimeout(20);
         $process->run();

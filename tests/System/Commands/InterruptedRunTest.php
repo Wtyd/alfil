@@ -40,11 +40,12 @@ class InterruptedRunTest extends TestCase
                 'b'      => $this->sleeper('b'),
                 // SIGTERM is ignored by the whole tree: only SIGKILL ends it.
                 'deaf'   => $this->sleeper('deaf', 'trap "" TERM;'),
-                // Out of time after a second, it needs half another one to end.
+                // Out of time once it is up, it does not end until the signal is sent.
                 'late'   => [
                     'type'    => 'custom',
                     'timeout' => 1,
-                    'script'  => "sh -c 'trap \"echo $$ > late.pid; sleep 0.5; exit\" TERM; sleep 30 & wait'",
+                    'script'  => "sh -c 'trap \"echo $$ > late.pid; while [ ! -e signalled ]; do sleep 0.01; done; exit\" TERM; "
+                        . "echo up > late-is-up; sleep 30 & wait'",
                 ],
                 'queued' => ['type' => 'custom', 'script' => 'touch queued-ran'],
                 'reports' => ['type' => 'custom', 'script' => 'true', 'junit' => 'junit.xml'],
@@ -82,9 +83,11 @@ class InterruptedRunTest extends TestCase
         array $running,
         array $signals,
         int $exitCode,
-        bool $jobsToo = false
+        bool $jobsToo = false,
+        ?string $leapFile = null
     ): void {
-        $process = $this->interrupt($this->alfil($arguments), $running, $signals, $jobsToo);
+        $command = $leapFile === null ? $this->alfil($arguments) : $this->clockedAlfil($arguments);
+        $process = $this->interrupt($command, $running, $signals, $jobsToo, $leapFile);
 
         $this->assertNoSleeperLeft(...$running);
         $this->assertSame($exitCode, $process->getExitCode(), $process->getErrorOutput());
@@ -108,8 +111,9 @@ class InterruptedRunTest extends TestCase
             'flow, one after another · SIGTERM to the jobs too' => [['flow', 'serial'], ['a'], [15], 143, true],
             'flow, in parallel · SIGHUP to the jobs too'        => [['flow', 'two'], ['a', 'b'], [1], 129, true],
             'job · SIGTERM to the jobs too'                     => [['job', 'a'], ['a'], [15], 143, true],
-            // Its cleanup lasts the whole grace period, so the rest arrive halfway.
-            'a job that ignores SIGTERM, more signals meanwhile' => [['flow', 'stubborn'], ['deaf'], [2, 2, 15], 130],
+            // Its cleanup lasts the whole grace period, which goes by once the rest have arrived.
+            'a job that ignores SIGTERM, more signals meanwhile' =>
+                [['flow', 'stubborn'], ['deaf'], [2, 2, 15], 130, false, 'signalled'],
         ];
     }
 
@@ -150,11 +154,11 @@ class InterruptedRunTest extends TestCase
      * finds the place of that job free.
      *
      * @test
-     * @group slow
      */
     public function nothing_starts_after_a_signal_that_finds_it_stopping_a_job(): void
     {
-        $process = $this->interrupt($this->alfil(['flow', 'overdue', '--format=json']), ['a', 'late'], [15]);
+        $command = $this->clockedAlfil(['flow', 'overdue', '--format=json']);
+        $process = $this->interrupt($command, ['a', 'late'], [15], false, 'late-is-up');
 
         $jobs = [];
         foreach (json_decode($process->getOutput(), true)['jobs'] as $job) {

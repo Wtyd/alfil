@@ -6,6 +6,9 @@ namespace Tests\System\Commands;
 
 use Tests\Utils\TestCase\SystemTestCase;
 use Tests\Utils\Traits\ProcessTreeFixtureTrait;
+use Wtyd\Alfil\Execution\FlowExecutor;
+use Wtyd\Alfil\Output\OutputHandler;
+use Wtyd\Alfil\Utils\GitStagerInterface;
 
 /**
  * BUG-35 end-to-end through `flow`: when `memory-budget.fail-above` fires,
@@ -18,6 +21,11 @@ use Tests\Utils\Traits\ProcessTreeFixtureTrait;
 class MemoryBudgetKillTest extends SystemTestCase
 {
     use ProcessTreeFixtureTrait;
+
+    private const NOTICE = '✗ Flow memory-budget exceeded — terminating jobs in flight';
+
+    /** Keeps what production writes to the real STDERR. */
+    private FlowExecutor $executor;
 
     private string $configPath;
 
@@ -37,6 +45,17 @@ class MemoryBudgetKillTest extends SystemTestCase
         $this->shellPidFile = $base . '/inner-shell.pid';
         $this->sleeperPidFile = $base . '/sleeper.pid';
         $this->burnerPidFile = $base . '/burner.pid';
+
+        $this->executor = new class ($this->app->make(OutputHandler::class), $this->app->make(GitStagerInterface::class)) extends FlowExecutor {
+            /** @var string[] */
+            public array $notices = [];
+
+            protected function emitStderr(string $message): void
+            {
+                $this->notices[] = $message;
+            }
+        };
+        $this->app->instance(FlowExecutor::class, $this->executor);
     }
 
     protected function tearDown(): void
@@ -69,6 +88,7 @@ class MemoryBudgetKillTest extends SystemTestCase
 
         $this->artisan("flow qa --config=$this->configPath")->assertExitCode(1);
 
+        $this->assertSame([self::NOTICE], $this->executor->notices);
         $this->assertProcessGone($this->readPidFile($this->shellPidFile), 'inner shell');
         $this->assertProcessGone($this->readPidFile($this->sleeperPidFile), 'sleeper (grandchild of the wrapper)');
         $this->assertProcessGone($this->readPidFile($this->burnerPidFile), 'memory burner (the process holding the RAM)');
@@ -112,6 +132,7 @@ class MemoryBudgetKillTest extends SystemTestCase
 
         try {
             $this->artisan("flow qa --config=$this->configPath --report-json=$report")->assertExitCode(1);
+            $this->assertSame([self::NOTICE], $this->executor->notices);
 
             $decoded = json_decode((string) file_get_contents($report), true);
             $queued = null;

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands\FlowCommand;
 
+use Tests\Doubles\ClockedFlowExecutor;
 use Tests\Utils\TestCase\SystemTestCase;
+use Wtyd\Alfil\Execution\FlowExecutor;
+use Wtyd\Alfil\Output\OutputHandler;
 
 /**
  * `flow --repeat` end to end (FEAT-25): table B of tests/Unit/Flaky/factors.md
@@ -43,6 +46,7 @@ if ($token === '!') {
     exit(2);
 }
 if ($token === 'h') {
+    file_put_contents(__DIR__ . '/hung', '[' . basename($counter) . ' ' . ($pass + 1) . ']', FILE_APPEND);
     sleep(5);
     $token = 'g';
 }
@@ -74,7 +78,7 @@ PHP);
 
         return [
             'type'   => 'custom',
-            'script' => PHP_BINARY . " $this->writer $script $dir/$counter $dir/$junit",
+            'script' => PHP_BINARY . " -n $this->writer $script $dir/$counter $dir/$junit",
             // Relative on purpose: resolved against the working directory.
             'junit'  => "$dir/$junit",
         ];
@@ -523,8 +527,20 @@ PHP);
      */
     public function a_pass_killed_by_the_timeout_of_its_job_is_left_out(): void
     {
+        // The clock moves in the passes in which a job hangs, once it has: two
+        // seconds for `always`, and a hundred more for `once`. With a longer
+        // timeout, `once` has time to end in the pass in which only the other hangs.
+        $hung = getcwd() . '/' . self::TESTS_PATH . '/hung';
+        file_put_contents($hung, '');
+        $this->app->instance(FlowExecutor::class, new ClockedFlowExecutor(static function (int $pass) use ($hung): float {
+            $jobs = (string) file_get_contents($hung);
+            if (strpos($jobs, "[counter_always $pass]") === false) {
+                return 0.0;
+            }
+            return strpos($jobs, "[counter_once $pass]") === false ? 2.0 : 102.0;
+        }));
         $this->writeConfig([
-            'once'   => ['timeout' => 1] + $this->suiteJob('h,g', 'once.xml', 'counter_once'),
+            'once'   => ['timeout' => 100] + $this->suiteJob('h,g', 'once.xml', 'counter_once'),
             'always' => ['timeout' => 1] + $this->suiteJob('h,h', 'always.xml', 'counter_always'),
         ], ['options' => ['processes' => 2]]);
 
@@ -545,16 +561,21 @@ PHP);
 
     /**
      * A repeated run answers for its tests, not for its time. The budget adds
-     * up the time of every job, so four of 0.3 seconds at once exceed one
+     * up the time of every job, so four of half a second at once exceed one
      * second without taking it; without `--repeat` the flow fails for that.
+     * The clock moves that half second once the jobs are running.
      *
      * @test
      */
     public function an_exceeded_time_budget_does_not_fail_a_repeated_run(): void
     {
+        $readings = 0;
+        $this->app->instance(FlowExecutor::class, new ClockedFlowExecutor(static function () use (&$readings): float {
+            return $readings++ === 0 ? 0.0 : 0.5;
+        }, $this->app->make(OutputHandler::class)));
         $jobs = ['suite' => $this->suiteJob('g,g,g')];
         foreach (['a', 'b', 'c', 'd'] as $name) {
-            $jobs[$name] = ['type' => 'custom', 'script' => 'sleep 0.3'];
+            $jobs[$name] = ['type' => 'custom', 'script' => 'true'];
         }
         $this->writeConfig($jobs, ['options' => ['processes' => 5, 'time-budget' => ['fail-after' => 1]]]);
 
@@ -564,14 +585,17 @@ PHP);
         $this->artisan("flow tests --repeat=2 --format=json --output=$this->reportPath --config=$this->configPath")
             ->assertExitCode(0);
 
+        $report = $this->reportInBrief();
+        // In the order in which they ended.
+        sort($report['jobs']);
         $this->assertSame(
             [
                 'tests'        => ['suite: stable-pass 2/0'],
-                'jobs'         => ['suite: 2/0/0', 'a: 2/0/0', 'b: 2/0/0', 'c: 2/0/0', 'd: 2/0/0'],
+                'jobs'         => ['a: 2/0/0', 'b: 2/0/0', 'c: 2/0/0', 'd: 2/0/0', 'suite: 2/0/0'],
                 'left out'     => [],
                 'inconclusive' => [],
             ],
-            $this->reportInBrief()
+            $report
         );
     }
 
@@ -710,7 +734,8 @@ PHP);
      * I1: keeping the files changes neither the report nor the exit code.
      * Every kind of row the report can carry is in the fixture — a flaky
      * test, a stable one, a corrupt and a missing pass, a job without junit
-     * that fails — and the whole payload is compared.
+     * that fails — and the whole payload is compared. That takes two runs of four
+     * passes, which start 16 PHP processes: half a second.
      *
      * @test
      */

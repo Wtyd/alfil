@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Execution;
 
+use Tests\Doubles\ClockedFlowExecutor;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\FlowDependencyGraph;
 use Wtyd\Alfil\Configuration\JobConfiguration;
@@ -11,21 +12,37 @@ use Wtyd\Alfil\Configuration\JobRef;
 use Wtyd\Alfil\Configuration\MemoryBudgetConfiguration;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
 use Wtyd\Alfil\Configuration\ValidationResult;
-use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPlan;
 use Wtyd\Alfil\Execution\FlowResult;
 use Wtyd\Alfil\Execution\JobResult;
 use Wtyd\Alfil\Jobs\CustomJob;
 use Wtyd\Alfil\Output\NullOutputHandler;
+use Wtyd\Alfil\Output\OutputHandler;
 
 /**
- * The per-job `timeout` in both execution loops, against real processes.
+ * The per-job `timeout` in both execution loops, against real processes. Only
+ * the clock is false: it moves a little each time it is read, so a job runs past
+ * a second in some twenty polls.
  *
  * @see factors-timeout.md
  */
 class FlowExecutorTimeoutTest extends UnitTestCase
 {
     private const REASON = 'timeout of 1s exceeded';
+
+    /** Seconds the clock is ahead of the real one. */
+    private float $ahead = 0.0;
+
+    /** Seconds it moves each time it is read; 0 leaves the real pace. */
+    private float $perReading = 0.04;
+
+    private OutputHandler $outputHandler;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->outputHandler = new NullOutputHandler();
+    }
 
     public function paths(): array
     {
@@ -59,6 +76,7 @@ class FlowExecutorTimeoutTest extends UnitTestCase
      */
     public function a_job_that_ends_in_time_keeps_its_own_result(int $processes): void
     {
+        $this->perReading = 0.0;
         $result = $this->runJobs($processes, [
             $this->job('passes', 'exit 0', ['timeout' => 5]),
             $this->job('fails', 'exit 3', ['timeout' => 5]),
@@ -70,15 +88,14 @@ class FlowExecutorTimeoutTest extends UnitTestCase
         $this->assertNull($result->getJobResult('fails')->getKilledReason());
     }
 
-    /**
-     * @test
-     * @group slow
-     */
+    /** @test */
     public function the_time_waiting_for_its_turn_does_not_count(): void
     {
+        $this->perReading = 0.0;
+        $this->outputHandler = $this->twoSecondsGoByWhenItStarts('blocker');
         $result = $this->runJobs(1, [
-            $this->job('blocker', 'sleep 1.1'),
-            $this->job('next', 'sleep 0.1', ['timeout' => 1]),
+            $this->job('blocker', 'true'),
+            $this->job('next', 'true', ['timeout' => 1]),
         ]);
 
         $this->assertRanInTimeAfter('blocker', $result, ['next']);
@@ -86,13 +103,16 @@ class FlowExecutorTimeoutTest extends UnitTestCase
 
     /**
      * Greedy, so that each one waits for its own reason and not for the job
-     * ahead of it in the queue.
+     * ahead of it in the queue. On the real clock, which is the one the pool
+     * stamps the start of each job with: the blocker has to last longer than the
+     * shortest `timeout` there is.
      *
      * @test
      * @group slow
      */
     public function the_time_waiting_for_cores_a_need_or_memory_does_not_count(): void
     {
+        $this->perReading = 0.0;
         $refs = [new JobRef('blocker'), new JobRef('cores'), new JobRef('need', null, null, ['blocker']), new JobRef('memory')];
         $graph = FlowDependencyGraph::build('qa', $refs, new ValidationResult());
         $memory = new MemoryBudgetConfiguration(100, null);
@@ -128,11 +148,17 @@ class FlowExecutorTimeoutTest extends UnitTestCase
      */
     public function the_jobs_running_next_to_it_end_by_themselves(): void
     {
-        $result = $this->runJobs(3, [
-            $this->job('stuck', 'sleep 20', ['timeout' => 1]),
-            $this->job('also_stuck', 'sleep 20', ['timeout' => 1]),
-            $this->job('slow', 'sleep 1.6; echo done'),
-        ]);
+        $bothKilled = sys_get_temp_dir() . '/alfil-both-killed-' . bin2hex(random_bytes(6));
+        $this->outputHandler = $this->writesWhenTwoJobsHaveFailed($bothKilled);
+        try {
+            $result = $this->runJobs(3, [
+                $this->job('stuck', 'sleep 20', ['timeout' => 1]),
+                $this->job('also_stuck', 'sleep 20', ['timeout' => 1]),
+                $this->job('slow', "for i in $(seq 500); do [ -e $bothKilled ] && echo done && break; sleep 0.01; done"),
+            ]);
+        } finally {
+            @unlink($bothKilled);
+        }
 
         $this->assertKilled($result->getJobResult('stuck'));
         $this->assertKilled($result->getJobResult('also_stuck'));
@@ -196,8 +222,9 @@ class FlowExecutorTimeoutTest extends UnitTestCase
      */
     public function fail_after_still_waits_for_the_job_to_end(int $processes): void
     {
+        $this->perReading = 2.0;
         $result = $this->runJobs($processes, [
-            $this->job('slow', 'sleep 1.2; echo done', ['fail-after' => 1]),
+            $this->job('slow', 'sleep 0.1; echo done', ['fail-after' => 1]),
             $this->job('next', 'true'),
         ]);
 
@@ -246,6 +273,53 @@ class FlowExecutorTimeoutTest extends UnitTestCase
     private function runPlan(OptionsConfiguration $options, array $jobs, ?FlowDependencyGraph $graph): FlowResult
     {
         $plan = new FlowPlan('qa', $jobs, $options, null, [], 'full', null, null, null, $graph);
-        return (new FlowExecutor(new NullOutputHandler()))->execute($plan);
+        $ahead = function (): float {
+            return $this->ahead += $this->perReading;
+        };
+
+        return (new ClockedFlowExecutor($ahead, $this->outputHandler))->execute($plan);
+    }
+
+    private function writesWhenTwoJobsHaveFailed(string $path): OutputHandler
+    {
+        return new class ($path) extends NullOutputHandler {
+            private string $path;
+
+            private int $failed = 0;
+
+            public function __construct(string $path)
+            {
+                $this->path = $path;
+            }
+
+            public function onJobError(string $jobName, string $time, string $output): void
+            {
+                if (++$this->failed === 2) {
+                    touch($this->path);
+                }
+            }
+        };
+    }
+
+    private function twoSecondsGoByWhenItStarts(string $job): OutputHandler
+    {
+        $leap = function (string $started) use ($job): void {
+            $this->ahead += $started === $job ? 2.0 : 0.0;
+        };
+
+        return new class ($leap) extends NullOutputHandler {
+            /** @var callable(string):void */
+            private $leap;
+
+            public function __construct(callable $leap)
+            {
+                $this->leap = $leap;
+            }
+
+            public function onJobStart(string $jobName): void
+            {
+                ($this->leap)($jobName);
+            }
+        };
     }
 }

@@ -43,15 +43,29 @@ trait InterruptedRunTrait
         return ['type' => 'custom', 'script' => "sh -c '$before sleep 30 & echo $! > $name.pid; wait; wait'"];
     }
 
+    /** Alfil on a clock that leaps ten seconds when the project has that file with something written. */
+    protected function clockedAlfil(array $arguments): array
+    {
+        return array_merge([PHP_BINARY, getcwd() . '/tests/Support/clocked-alfil.php'], $arguments);
+    }
+
     /**
+     * Once the signals are sent, the project has a file called `signalled`.
+     *
      * @param string[] $command
      * @param string[] $running jobs that have to be running before the signal
-     * @param int[] $signals sent one after the other, 100 ms apart
+     * @param int[] $signals the first one, and the rest while Alfil is stopping its jobs
      * @param bool $jobsToo the jobs get them at the same time
+     * @param string|null $leapFile the one that {@see clockedAlfil()} looks for
      */
-    protected function interrupt(array $command, array $running, array $signals, bool $jobsToo = false): Process
-    {
-        $process = new Process($command, $this->project);
+    protected function interrupt(
+        array $command,
+        array $running,
+        array $signals,
+        bool $jobsToo = false,
+        ?string $leapFile = null
+    ): Process {
+        $process = new Process($command, $this->project, $leapFile === null ? null : ['ALFIL_LEAP_FILE' => $leapFile]);
         $process->setTimeout(30);
         $process->start();
 
@@ -61,14 +75,17 @@ trait InterruptedRunTrait
                 usleep(10000);
             }
         }
-        foreach ($signals as $signal) {
+        foreach ($signals as $position => $signal) {
+            while ($position > 0 && $process->isRunning() && strpos($process->getErrorOutput(), 'Interrupted by') === false) {
+                usleep(5000);
+            }
             // Never signal a PID that is gone: 0 would be this very test run.
             $pid = $process->getPid();
             if ($process->isRunning() && $pid !== null) {
                 $jobsToo ? $this->signalWithItsJobs($pid, $signal) : posix_kill($pid, $signal);
             }
-            usleep(100000);
         }
+        file_put_contents("$this->project/signalled", 'yes');
         $process->wait();
 
         return $process;
@@ -85,7 +102,9 @@ trait InterruptedRunTrait
         foreach (array_merge([$alfil], $jobs) as $pid) {
             posix_kill($pid, $signal);
         }
-        usleep(100000);
+        foreach ($jobs as $pid) {
+            $this->assertProcessGone($pid, 'a job that got the signal too');
+        }
         posix_kill($alfil, SIGCONT);
     }
 
