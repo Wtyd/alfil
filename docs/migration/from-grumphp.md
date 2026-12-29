@@ -9,7 +9,7 @@
 | Task name (e.g. `phpstan`) | Job type (`'type' => 'phpstan'`) |
 | `task.metadata.priority` | Job order in the flow's `jobs` array |
 | `parameters.tasks` | `flows` + `jobs` |
-| `parameters.process_timeout` | Not needed (tool-level) |
+| `parameters.process_timeout` | [`timeout`](../configuration/jobs.md#killing-a-job-that-hangs-timeout), per job |
 | `parameters.parallel.enabled` | `'processes' => N` in flow options |
 | `testsuites` | `flows` (named groups of jobs) |
 
@@ -69,11 +69,11 @@ return [
 | Feature | GrumPHP | Alfil |
 |---|---|---|
 | **Distribution** | Composer dependency (mixes with project deps) | `.phar` standalone (isolated dependencies) |
-| **Config format** | YAML | PHP (YAML deprecated) |
+| **Config format** | YAML | PHP |
 | **Execution** | Sequential by default | Parallel with thread budget |
 | **Fast mode** | Limited (file-based) | `--fast` (staged files) + `--fast-branch` (branch diff) |
 | **Multiple hooks** | Pre-commit focused | All git events with conditions |
-| **Output** | Text | Text, JSON, JUnit |
+| **Output** | Text | Text, JSON, JUnit, SARIF, Code Climate |
 | **Job inheritance** | Not supported | `extends` |
 | **Custom commands** | Via script task | `custom` type with simple and structured modes |
 
@@ -82,6 +82,6 @@ return [
 1. Create `alfil.php` based on your `grumphp.yml` (see example above).
 2. Install Alfil: `composer require --dev wtyd/alfil`
 3. Install hooks: `alfil hook`
-4. Validate: `alfil conf:check`
+4. Validate: `alfil conf:check`. With the example it warns about the workers of PHPStan and the memory: see [Parallel execution](../how-to/parallel-execution.md).
 5. Remove GrumPHP: `composer remove --dev phpro/grumphp`
 6. Delete `grumphp.yml`.

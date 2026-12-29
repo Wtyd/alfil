@@ -39,6 +39,8 @@ Full:
 ],
 ```
 
+The flow's `processes` is the ceiling, and it is `1` by default: with less than 10 there, parallel-lint runs with what the budget allows. See [Thread budget](../configuration/options.md#thread-budget).
+
 ## Threading
 
 Parallel-lint supports the `-j` flag for internal parallelism. When `processes > 1` in flow options, Alfil adjusts this flag as part of the thread budget distribution.

@@ -30,12 +30,12 @@ graph TD
 
 ## Which jobs are accelerable?
 
-When running with `--fast`, `--fast-branch`, `--fast-dirty` or `--files` / `--files-from`, Alfil replaces the `paths` of accelerable jobs with only the relevant files. Jobs with no matching files are **skipped entirely** (with reason `"no input files match its paths"` in files mode). Non-accelerable jobs (phpunit, phpcpd, composer-*, script) ignore the file list and run with their original `paths`.
+When running with `--fast`, `--fast-branch`, `--fast-dirty` or `--files` / `--files-from`, Alfil replaces the `paths` of accelerable jobs with only the relevant files. Jobs with no matching files are **skipped entirely** (with reason `"no input files match its paths"` in files mode). Non-accelerable jobs (phpunit, paratest, pest, phpcpd, script) ignore the file list and run with their original `paths`.
 
 | Type | Accelerable by default | Reason |
 |---|---|---|
-| phpstan, phpcs, phpcbf, phpmd, parallel-lint, psalm | **Yes** | Analyze individual source files |
-| phpunit, phpcpd | **No** | phpunit runs tests (not source), phpcpd needs the full codebase for duplication detection |
+| phpstan, phpcs, phpcbf, phpmd, parallel-lint, psalm, php-cs-fixer, pint, rector | **Yes** | Analyze individual source files |
+| phpunit, paratest, pest, phpcpd, script | **No** | phpunit, paratest and pest run tests (not source), phpcpd needs the full codebase for duplication detection, script takes no paths |
 | custom | **No** | Opt-in via `accelerable: true` in structured mode |
 
 An accelerable job only receives the files its tool reads. A `README.md` or a `composer.json` under `src/` changes nothing for phpstan, so it is left out of the list instead of making phpstan fail on it:
@@ -84,11 +84,11 @@ This allows mixing modes within the same flow:
 
 ```php
 'jobs' => [
-    // Always runs against all files, even during --fast pre-commit
+    // Always runs against all files, whatever the mode of the run
     'phpstan_src' => [
-        'type'      => 'phpstan',
-        'paths'     => ['src'],
-        'execution' => 'full',
+        'type'        => 'phpstan',
+        'paths'       => ['src'],
+        'accelerable' => false,
     ],
     // Follows the invocation mode
     'phpcs_src' => [
@@ -112,8 +112,8 @@ Hook refs can also specify a mode:
 ],
 ```
 
-!!! info
-    For `pre-commit` events, fast mode is activated automatically. You don't need to specify `'execution' => 'fast'`.
+!!! important "`pre-commit` runs in `full` unless you say otherwise"
+    No event turns a fast mode on by itself: without `execution`, a `pre-commit` hook analyzes every configured path. Declare `'execution' => 'fast'` to review only the staged files, above all when the flow has fixers: in `full` they rewrite files that are not part of the commit.
 
 ## What a job knows about the mode
 
@@ -134,10 +134,14 @@ It is the mode the job runs in: when `fast-branch` [falls back](#fast-branch-fal
 # scripts/added-lines.sh: what each file adds, whatever the mode
 case "$ALFIL_EXECUTION_MODE" in
     fast | fast-branch) git diff --cached "$ALFIL_DIFF_BASE" -- "$@" ;;   # what is staged
-    fast-dirty)         git diff "$ALFIL_DIFF_BASE" -- "$@" ;;            # what is in the working tree
-    *)                  cat "$@" ;;                                       # no base: the whole files
+    fast-dirty)         git diff "$ALFIL_DIFF_BASE" -- "$@"               # what is in the working tree
+                        git ls-files --others --exclude-standard -- "$@" |   # and the untracked files, whole
+                            while IFS= read -r file; do cat "$file"; done ;;
+    *)                  find "$@" -type f -exec cat {} + ;;               # no base: the whole files
 esac
 ```
+
+In `full` mode the job receives its `paths` as they are written, so a script has to expect directories as well as files.
 
 With an `executable-prefix` that runs the job in a container, the variables reach the prefix command and not the container: pass them on with, for example, `docker exec -e ALFIL_EXECUTION_MODE -e ALFIL_DIFF_BASE app`.
 
@@ -173,6 +177,8 @@ Warning: fast-branch: no common ancestor with origin/main (not in the last 1250 
 | `fetching from origin took more than 60s` | The remote is slow or does not answer. |
 | `could not fetch main from origin` | No remote, no network, no permission, or no such branch in the remote. |
 | `the branches share no history` | The clone has both branches and they have no commit in common. |
+| `no main branch to compare with` | Alfil does not know which one it is. Set [`main-branch`](configuration/options.md#available-options). |
+| `git diff against the common ancestor with origin/main failed` | The ancestor was found, and git could not compare with it. |
 
 ## Committing a merge
 
@@ -222,15 +228,11 @@ This only applies to a merge that stops before its commit (a conflict, or `git m
 
 ### Clean working tree
 
-If the working tree is clean, **every job is skipped** — accelerable or not — with `no changes to validate` and the run exits **0**. There is no fallback to `full` — that would surprise the post-commit "nothing to validate" semantics that motivate the mode. Non-accelerable jobs (phpunit, phpcpd, composer-*) only run with their original `paths` when the working tree has changes.
+If the working tree is clean, **every job is skipped** — accelerable or not — with `no changes to validate` and the run exits **0**. There is no fallback to `full` — that would surprise the post-commit "nothing to validate" semantics that motivate the mode. Non-accelerable jobs (phpunit, phpcpd…) only run with their original `paths` when the working tree has changes.
 
 ### Untracked files
 
-Untracked files **are included** as long as they are not in `.gitignore`. If a scratch directory under a covered path produces noise, either add it to `.gitignore` or use `--exclude-pattern`:
-
-```bash
-alfil flow qa --fast-dirty --exclude-pattern='tmp/**,**/Generated/**'
-```
+Untracked files **are included** as long as they are not in `.gitignore`. If a scratch directory under a covered path produces noise, add it to `.gitignore`, or to `.git/info/exclude` if it is only yours. `--exclude-pattern` does not work here: it needs `--files` or `--files-from`.
 
 ### Mutually exclusive flags
 
@@ -242,7 +244,7 @@ alfil flow qa --fast-dirty --exclude-pattern='tmp/**,**/Generated/**'
 
 ## Files mode (`--files` / `--files-from`)
 
-When the input is an **explicit user-supplied list of files** (IDE on-save, manifests piped from `git diff`, shallow CIs where `--fast-branch` cannot compute a diff), use the `--files` flags instead of relying on git state.
+When the input is an **explicit user-supplied list of files** (IDE on-save, a manifest written by `git diff`, shallow CIs where `--fast-branch` cannot compute a diff), use the `--files` flags instead of relying on git state.
 
 ```bash
 # Single file — typical IDE on-save call
@@ -261,7 +263,7 @@ alfil flow qa --files-from=/tmp/changed.txt \
 ```
 
 - **`--files=a,b,c`** — CSV. Paths resolve against CWD; absolute paths accepted as-is. Directories expand recursively to `.php` / `.phtml`.
-- **`--files-from=PATH`** — manifest with one path per line. Tolerates comments (`#`), blanks, CRLF and UTF-8 BOM. Use it to bypass shell `ARG_MAX` limits.
+- **`--files-from=PATH`** — manifest with one path per line. Tolerates comments (`#`), blanks, CRLF and UTF-8 BOM. Use it to bypass shell `ARG_MAX` limits. It has to be a file: a pipe or `/dev/stdin` is not read.
 - **`--exclude-pattern=glob1,glob2`** — drop matching paths from the input list (post-expansion). Same glob syntax as hook config (`*`, `**`, `?`).
 
 Every file reaches the tool as one argument, whatever its name carries — a space, a quote, a `$`. This holds for the files of `--fast`, `--fast-branch` and `--fast-dirty` too. A job's `paths` in the configuration file is different: it is passed to the shell as you wrote it, so a glob there still expands.

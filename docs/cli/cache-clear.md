@@ -24,17 +24,22 @@ Alfil tries to find the **effective** cache path for each job, in this order of 
 |---|---|---|
 | **PHPStan** | `tmpDir:` under the top-level `parameters:` block in the `.neon` (follows `includes:` recursively and cycle-safe; expands `%currentWorkingDirectory%`, and `%rootDir%` to `vendor/phpstan/phpstan`, where PHPStan is installed; a relative path is taken from the directory of the `.neon` that declares it, as PHPStan does; `tmpDir:` declared inside `services:` is intentionally ignored) | `{sys_get_temp_dir}/phpstan/` |
 | **Psalm** | `cacheDirectory` attribute in `psalm.xml` (resolved relative to the XML) | `.psalm/cache/` |
-| **PHPCS** | Job arg `cache` → `<arg name="cache" value="..."/>` in the ruleset XML | `.phpcs.cache` |
+| **PHPCS** | Job arg `cache`, when it is a path → `<arg name="cache" value="..."/>` in the ruleset XML, read from the directory Alfil runs in. See [PHPCS needs an explicit path](#phpcs-needs-an-explicit-path) | `.phpcs.cache` |
 | **PHPUnit** | `cacheDirectory` attribute in `phpunit.xml` (PHPUnit 10+, takes precedence) → `cacheResultFile` (legacy fallback). Both resolved relative to `phpunit.xml` (or `phpunit.xml.dist`) | `.phpunit.result.cache` |
 | **PHPMD** | Job arg `cache-file` | `.phpmd.result-cache.php` |
 | **Rector** | Best-effort regex over `cacheDirectory(...)` in `rector.php` (recognises literals, `__DIR__ . '/literal'`, `sys_get_temp_dir() . '/literal'`) | `{sys_get_temp_dir}/rector_cached_files` |
 | **PHP-CS-Fixer** | Job arg `cache-file` (passed as `--cache-file` to the tool, which respects it over the config) → best-effort regex over `setCacheFile(...)` in `.php-cs-fixer.php` | `.php-cs-fixer.cache` |
 
+PHPStan's and Rector's defaults are in the temporary directory of the machine, not in the project: every project of the same user that does not set its own path shares them, and `cache:clear` clears them for all.
+
 ## What is deleted in a cache directory
 
 PHPStan's `tmpDir` is its working directory, and it is often shared with other tools (`qa/cache`). `cache:clear` deletes only what PHPStan writes there — `resultCache.php` and the `cache/` directory — and leaves the directory and everything else in it.
 
-Psalm's `cacheDirectory` and Rector's cache directory are deleted whole, as `psalm --clear-cache` and `rector --clear-cache` do: both tools treat that directory as their own. Do not point them at a directory shared with anything else.
+Psalm's `cacheDirectory`, Rector's cache directory and the `cacheDirectory` that PHPUnit, ParaTest and Pest read from `phpunit.xml` are deleted **whole**, with whatever else is inside.
+
+!!! danger "Give each of them a directory of its own"
+    `cache:clear` does not check what the directory is. With `cacheDirectory="var/cache"` it deletes the cache of the application too, and with `cacheDirectory="."` the whole project, `.git` included. Use a directory that holds nothing else, such as `.phpunit.cache`.
 
 A symbolic link is removed and never followed: what a link inside a cache directory points to is left alone. A cache directory that is itself a link, such as a cache kept on another volume, is emptied and the link stays, so the tool goes on writing where you put it.
 
@@ -43,7 +48,7 @@ A symbolic link is removed and never followed: what a link inside a cache direct
 When `rector.php` sets `cacheDirectory()` with a dynamic expression — a variable, an environment helper, a custom function — Alfil **cannot** resolve the path statically. In that case `cache:clear` falls back to the default and prints a warning:
 
 ```
-- rector_src: /tmp/rector_cached_files (not found — could not parse cacheDirectory() in rector.php (uses a variable or helper); declare 'cache-dir' on the job to override (last-resort, see docs))
+- rector_src: /tmp/rector_cached_files (not found) — could not parse cacheDirectory() in rector.php (uses a variable or helper); declare 'cache-dir' on the job to override (last-resort, see docs)
 ```
 
 To make `cache:clear` work in this scenario, declare `cache-dir` on the job in `alfil.php` with the **same path** that `rector.php` ends up resolving:
@@ -66,28 +71,29 @@ To make `cache:clear` work in this scenario, declare `cache-dir` on the job in `
 
     Otherwise prefer rewriting `cacheDirectory()` to a literal or `__DIR__ . '/literal'` form, which Alfil parses automatically.
 
-## PHPCS with chained rulesets
+## PHPCS needs an explicit path
 
-If your `phpcs.xml` includes another ruleset with `<rule ref="Vendor/Other.xml"/>` and that included ruleset defines `<arg name="cache" value="..."/>`, **Alfil does not follow refs** — only the cache declaration in the directly referenced ruleset is read.
+`cache` in a `phpcs` job only turns the cache on: Alfil passes `--cache`, without a path, and PHPCS writes a file with a generated name in the cache or temporary directory of the user. `cache:clear` does not find that one.
 
-The fix is the same single-source-of-truth pattern as PHP-CS-Fixer: declare `cache` on the job. PHPCS treats it as the CLI flag `--cache=PATH`, which **wins over any `<arg name="cache">`** in any ruleset (including the included ones). Both runtime and `cache:clear` end up using the path you declared:
+To have a cache that `cache:clear` deletes, choose the path in one of these two ways:
+
+- **In the ruleset**, when it is in the project root (`'standard' => 'phpcs.xml'`): `<arg name="cache" value="qa/phpcs.cache"/>`. PHPCS reads the path from the directory of the ruleset and Alfil from the one it runs in, so in `qa/phpcs.xml` they would be two different files. Only that ruleset is read, not the ones it includes with `<rule ref="…"/>`.
+- **In the job**, when the ruleset does not set a cache. `cache:clear` looks for `.phpcs.cache` in the directory Alfil runs in, so tell PHPCS to write there:
 
 ```php
 'phpcs_src' => [
-    'type'     => 'phpcs',
-    'standard' => 'qa/phpcs.xml',
-    'cache'    => 'qa/phpcs.cache',   // CLI flag, wins over ruleset (incl. <rule ref>)
-    'paths'    => ['src'],
+    'type'            => 'phpcs',
+    'standard'        => 'qa/phpcs.xml',
+    'other-arguments' => '--cache=.phpcs.cache',
+    'paths'           => ['src'],
 ],
 ```
-
-No duplication risk: phpcs **uses** the path you declared, so the runtime cache and the path that `cache:clear` deletes are guaranteed to match.
 
 ## PHPUnit `cacheDirectory` vs `cacheResultFile`
 
 PHPUnit 10 introduced `cacheDirectory` and deprecated the legacy `cacheResultFile`. Projects in transition often keep both attributes in `phpunit.xml` for backward compatibility. PHPUnit itself prefers `cacheDirectory` when both are declared; `cache:clear` now matches that precedence — `cacheDirectory` is read first, `cacheResultFile` only as fallback.
 
-If your `phpunit.xml` declares only one of the two attributes, the resolution is unambiguous and works as before.
+Each PHPUnit reads only its own: PHPUnit 9 ignores `cacheDirectory`, and PHPUnit 13 ignores `cacheResultFile`. Declare the one of your version; with the other, `cache:clear` looks where PHPUnit does not write.
 
 ## PHP-CS-Fixer caveat
 

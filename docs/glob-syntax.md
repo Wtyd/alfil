@@ -55,7 +55,7 @@ This page is the canonical reference for the syntax.
 'master'                          // exact match
 'main'
 'release/v*'                      // release/v1, release/v2.5
-'feature/*'                       // a single feature segment
+'feature/*'                       // in a branch, * crosses the /: feature/x and feature/x/y
 '*'                               // catch-all (recommended last in `on`)
 ```
 

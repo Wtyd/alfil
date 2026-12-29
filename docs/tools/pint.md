@@ -60,7 +60,7 @@ Pint's own `--dirty` flag (fix only uncommitted files) is deliberately not mappe
 
 ## Cache
 
-Pint keeps its cache in the system temp directory, never in the project — there is nothing for [`alfil cache:clear`](../cli/cache-clear.md) to clear.
+Pint keeps its cache in the system temp directory, unless `cache-file` in `pint.json` puts it in the project. [`alfil cache:clear`](../cli/cache-clear.md) does not touch it in either case.
 
 ## See also
 

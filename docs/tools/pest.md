@@ -62,6 +62,8 @@ Parallel with a coverage gate:
 ],
 ```
 
+The flow's `processes` is the ceiling, and it is `1` by default: with less than 4 there, Pest runs with what the budget allows. See [Thread budget](../configuration/options.md#thread-budget).
+
 Mutation testing on a subset:
 
 ```php
@@ -70,9 +72,11 @@ Mutation testing on a subset:
     'mutate'       => true,
     'covered-only' => true,
     'min'          => 80,
-    'paths'        => ['app/Domain'],
+    'other-arguments' => '--path=app/Domain',
 ],
 ```
+
+`paths` are the tests to run, not the code to mutate: with the sources there, Pest answers `No tests found`. Limit the mutated code with Pest's own `--path`.
 
 ## Parallelism
 

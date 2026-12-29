@@ -30,7 +30,7 @@ The flow name in the filename is the run identifier, so multi-flow runs (`flows 
 |---|---|
 | `--job=NAME` | Chart the metric for a single job instead of the whole flow. Not valid with `--metric=peak-cores` (a flow-level metric). |
 | `--metric=METRIC` | `time` (default), `peak-memory` or `peak-cores`. `peak-memory` / `peak-cores` are only available for runs recorded with `--stats`; runs without it are reported as unavailable. |
-| `--since=YYYY-MM-DD` | Only runs on or after this date. |
+| `--since=YYYY-MM-DD` | Only runs on or after this date, in UTC. |
 | `--last=N` | Only the most recent `N` runs (after `--since`). `N` must be a positive integer. |
 | `--format=FORMAT` | `text` (default) or `json`. |
 
@@ -40,7 +40,7 @@ The flow name in the filename is the run identifier, so multi-flow runs (`flows 
 $ alfil profile qa --job=phpstan-src
 phpstan-src · last 30 runs · time
   ▁▃▆▆█▆▃▁▂▃▆█▇▆▅▅▆▆▆▇█▇▆▆▅▅▆▆▆▇
-  min: 1.8s · p50: 4.0s · p95: 5.6s · max: 6.1s · trend: ↑ +18.0% vs prev 15
+  min: 1.8s · p50: 4s · p95: 5.6s · max: 6.1s · trend: ↑ +18.0% vs prev 15
 ```
 
 `--format=json` emits `{flow, job, metric, unit, count, excluded, values[], min, p50, p95, max, trend, sparkline}` for tooling. `trend` is `null` when there are fewer than two runs to compare.
@@ -55,12 +55,12 @@ Lists the persisted runs for the flow — timestamp, total time, passed and fail
 
 ```console
 $ alfil profile:list qa
-+----------------------------+------------+--------+--------+
-| Timestamp                  | Total time | Passed | Failed |
-+----------------------------+------------+--------+--------+
-| 2026-06-10T09:12:03+00:00  | 9.20s      | 8      | 0      |
-| 2026-06-11T08:01:55+00:00  | 9.84s      | 7      | 1      |
-+----------------------------+------------+--------+--------+
++-------------------------------+------------+--------+--------+
+| Timestamp                     | Total time | Passed | Failed |
++-------------------------------+------------+--------+--------+
+| 2026-06-10T09:12:03.412+00:00 | 9.20s      | 8      | 0      |
+| 2026-06-11T08:01:55.087+00:00 | 9.84s      | 7      | 1      |
++-------------------------------+------------+--------+--------+
 ```
 
 ## See also

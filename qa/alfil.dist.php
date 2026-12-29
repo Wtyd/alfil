@@ -14,10 +14,10 @@
  *   alfil hook              Install git hooks from the 'hooks' section
  *
  * All jobs support these common options:
- *   - executablePath:       Path to the tool binary (default: tool name from PATH)
- *   - otherArguments:       Extra CLI arguments not natively supported
- *   - ignoreErrorsOnExit:   Don't fail the flow when this job fails (default: false)
- *   - failFast:             Stop remaining jobs on failure (default: false)
+ *   - executable-path:        Path to the tool binary (default: vendor/bin, then PATH)
+ *   - other-arguments:        Extra CLI arguments not natively supported
+ *   - ignore-errors-on-exit:  Don't fail the flow when this job fails (default: false)
+ *   - fail-fast:              Stop remaining jobs on failure (default: false)
  */
 return [
     // 'hooks' => [
@@ -32,7 +32,7 @@ return [
             // phpcs, psalm) spawn their own worker processes internally, so actual OS
             // processes may be higher than this value. Keep low on machines with few cores.
             'processes' => 1,
-            // Persist each run as JSON under .githooks/history/ and keep the last N per
+            // Persist each run as JSON under .alfil/history/ and keep the last N per
             // flow, for `profile`/`profile:list`. 0 (default) disables it; use
             // `flow <name> --save-history` for a one-off without enabling it here.
             // 'history-size' => 100,

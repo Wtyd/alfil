@@ -48,6 +48,10 @@ Full:
 ],
 ```
 
+Psalm looks for the baseline next to its XML: here, `qa/psalm-baseline.xml`.
+
+The flow's `processes` is the ceiling, and it is `1` by default: with less than 4 there, Psalm runs with what the budget allows. See [Thread budget](../configuration/options.md#thread-budget).
+
 ## Threading
 
 Psalm supports the `--threads` flag for internal parallelism. When `processes > 1` in flow options, Alfil adjusts this flag as part of the thread budget distribution.

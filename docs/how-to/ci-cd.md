@@ -47,7 +47,7 @@ In CI, Alfil **automatically** prints a runtime diagnostics block before the run
 
 Symfony Console disables ANSI decoration off-TTY by default — every `<fg=red>✗ Flow time-budget exceeded…</>` and `<fg=yellow>⚠ Job exceeded memory threshold…</>` would otherwise be stripped before reaching the log, leaving the operator scanning every row to spot the failure. Alfil **forces decoration on** when running under GitHub Actions or GitLab CI so:
 
-- `× Flow time-budget exceeded` and `⚠ memory-budget warning` lines render in red / yellow.
+- `✗ Flow time-budget exceeded` and `⚠ memory-budget warning` lines render in red / yellow.
 - The `--stats` table cells render with colour: `KO` red, `OK ⚠` yellow, `⏭` blue, `TOTAL ✗ / ✔` red / green.
 - Symfony Table headers render in green (default Symfony behaviour with decoration on).
 
@@ -63,7 +63,7 @@ Each job becomes its own collapsible section in the GitLab job log. The decorato
 | KO | `[collapsed=false]` | Section appears **expanded by default** — the tool's output (violations, stack traces) is visible without manual expansion. |
 | Skipped | `[collapsed=true]` | One-line section showing the skip reason. |
 
-After the per-job sections, a final `githooks_summary[collapsed=false]` section wraps the `Results: P/N passed in T` line, the `--stats` table (when active) and any `Report written to: …` notices. It is expanded by default so the run summary is visible at a glance.
+After the per-job sections, a final `alfil_summary[collapsed=false]` section wraps the `Results: P/N passed in T` line and the `--stats` table (when active). The `Report written to: …` notices go to stderr, outside the section. It is expanded by default so the run summary is visible at a glance.
 
 ```text
 > phpcs_src                                            (collapsed, OK)
@@ -111,10 +111,10 @@ This computes the diff between the current branch and the main branch, then runs
 
 ## Structured output in CI
 
-All structured formats route progress to stderr and the payload to stdout, so piping works without contamination:
+All structured formats route progress to stderr and the payload to stdout, so piping works without contamination. A CI log is not a terminal, so progress needs `--show-progress`:
 
 ```bash
-alfil flow qa --format=json > report.json   # stdout → file, progress on CI log
+alfil flow qa --format=json --show-progress > report.json   # stdout → file, progress on CI log
 ```
 
 ### JUnit (test reporters)

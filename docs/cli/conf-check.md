@@ -43,7 +43,7 @@ alfil conf:check [--config=PATH] [--format=text|json]
 
 ### Deep validation
 
-The output includes tables with Options, Hooks, Flows, Jobs and the full command each job will execute. That command does not include the `executable-prefix`, which can differ from one flow to another. The Jobs table includes a **Status** column with:
+The output includes tables with Options, Hooks, Flows, Jobs and the full command each job will execute. That command does not include the `executable-prefix`, which can differ from one flow to another, nor the thread flags (`--parallel`, `--threads`…), which depend on the budget of the run: `flow --dry-run` shows both. The table cuts a long command to 80 characters; `--format=json` has it whole. The Jobs table includes a **Status** column with:
 
 - **Executable** — checks that the binary exists in the filesystem or PATH.
 - **Paths** — checks that configured directories exist.
@@ -67,7 +67,7 @@ mode).
 {
   "version": 2,
   "valid": true,
-  "file": { "path": "alfil.php", "localPath": null },
+  "file": { "path": "/srv/app/alfil.php", "localPath": null },
   "options": { "processes": 8, "failFast": false, "timeBudget": null, "memoryBudget": null, "...": "..." },
   "hooks": [ { "event": "pre-commit", "targets": [ { "target": "qa", "onlyOn": [], "excludeOn": [], "onlyFiles": [], "excludeFiles": [] } ] } ],
   "flows": [ { "name": "qa", "meta": false, "jobs": ["phpstan", "phpcs"], "flows": [] } ],

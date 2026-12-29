@@ -16,9 +16,9 @@ Alfil provides native support for the most common PHP QA tools, a `custom` type 
 | [Psalm](psalm.md) | `psalm` | Yes | `--threads` flag |
 | [Parallel Lint](parallel-lint.md) | `parallel-lint` | Yes | `-j` flag |
 | [PHP Copy Paste Detector](phpcpd.md) | `phpcpd` | No | No |
-| [PHP CS Fixer](phpcsfixer.md) | `php-cs-fixer` | Yes | No |
+| [PHP CS Fixer](phpcsfixer.md) | `php-cs-fixer` | Yes | Its own, set in its config: Alfil does not control it |
 | [Laravel Pint](pint.md) | `pint` | Yes | No |
-| [Rector](rector.md) | `rector` | Yes | No |
+| [Rector](rector.md) | `rector` | Yes | Its own, set in `rector.php`: Alfil does not control it |
 | [Custom Jobs](custom.md) | `custom` | Opt-in | No |
 | [Script](custom.md#the-script-type) | `script` | No | No |
 | [Commit Message](commit-msg.md) | `commit-msg` | No | Inline (no process) |

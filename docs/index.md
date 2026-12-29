@@ -49,7 +49,7 @@ That's it. On your next commit, all configured QA tools run automatically.
 
 ## What it looks like
 
-**All checks passed:**
+**All checks passed** (the output of each tool, under its `--- job ---` header, is left out):
 ```
   parallel_lint - OK. Time: 150ms
   phpcs_src - OK. Time: 890ms
@@ -81,13 +81,16 @@ Results: 3/4 passed in 3.45s
 | [Psalm](https://psalm.dev/) | `psalm` | Static analysis |
 | [PHP CodeSniffer](https://github.com/squizlabs/PHP_CodeSniffer) | `phpcs` | Code style checking |
 | [PHP Code Beautifier](https://github.com/squizlabs/PHP_CodeSniffer) | `phpcbf` | Auto-fix code style violations |
+| [Laravel Pint](https://laravel.com/docs/pint) | `pint` | Code style auto-fixing (Laravel preset) |
 | [PHP CS Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer) | `php-cs-fixer` | Code style auto-fixing (rule-set based) |
 | [Rector](https://github.com/rectorphp/rector) | `rector` | Automated refactoring and modernisation |
 | [PHP Mess Detector](https://phpmd.org/) | `phpmd` | Code quality rules |
 | [Parallel-lint](https://github.com/php-parallel-lint/PHP-Parallel-Lint) | `parallel-lint` | Syntax checking |
 | [PHPUnit](https://phpunit.de/) | `phpunit` | Unit testing |
 | [Paratest](https://github.com/paratestphp/paratest) | `paratest` | Parallel PHPUnit runner |
+| [Pest](https://pestphp.com/) | `pest` | Testing, coverage and mutation testing |
 | [PHP Copy Paste Detector](https://github.com/phpcpd-next/phpcpd) | `phpcpd` | Duplicate code detection |
+| [Commit message](tools/commit-msg.md) | `commit-msg` | Validates the commit message (Conventional Commits or your own rules) |
 | Any command | `custom` | Run any shell command — ESLint, Prettier, `composer audit`, etc. |
 | Any command | `script` | One executable plus fixed arguments, no path handling. Prefer `custom` for new configs. |
 
@@ -143,6 +146,8 @@ return [
     ],
 ];
 ```
+
+`conf:check` accepts it with two warnings, both about sizing: PHPStan starts more workers than the `processes` of the flow, and there is no `memory-budget`. See [Parallel execution](how-to/parallel-execution.md) to adjust them to your machine.
 
 Need budgets, meta-flows, files mode, multi-report, per-branch execution (`on`), intra-flow dependencies (`needs`), per-entry admission (`only-files` / `exclude-files`) or the `--fast-dirty` mode for AI agentic hooks? See [Advanced configuration](configuration/options.md) and the [changelog](changelog.md).
 

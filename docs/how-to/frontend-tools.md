@@ -14,7 +14,7 @@ Alfil can run non-PHP tools using the `custom` job type. This lets you manage ba
 ],
 ```
 
-With `--fast`, only staged JavaScript files within `resources/js/` are analyzed.
+With `--fast`, only the staged files within `resources/js/` are analyzed. A `custom` job receives every file of the folder, whatever its extension (a `.css` or a `.md` too), so the tool has to ignore the ones it does not handle.
 
 ## Prettier
 

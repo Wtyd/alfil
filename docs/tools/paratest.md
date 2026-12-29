@@ -44,6 +44,8 @@ With PHPUnit configuration and filter:
 ],
 ```
 
+The flow's `processes` is the ceiling, and it is `1` by default: with less than the declared `cores` there, ParaTest runs with what the budget allows. See [Thread budget](../configuration/options.md#thread-budget).
+
 ## `cores` vs `processes`
 
 The `cores` keyword is the recommended way to declare paratest parallelism because it does two things at once:

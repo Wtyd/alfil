@@ -41,7 +41,7 @@ $ git commit -m "Add stuff."
   Example:   feat(api): add user endpoint
 ```
 
-A valid one (`git commit -m "feat(api): add user endpoint"`) passes silently and the commit is created.
+A valid one (`git commit -m "feat(api): add user endpoint"`) passes: it prints one line (`commit-format - OK. Time: 1ms`) and the commit is created.
 
 !!! warning "Upgrading from an earlier version"
     The `commit-msg` job needs the message-file path that Git passes to the hook. If you installed your hooks **before this feature existed**, the generated hook script discards that argument. **Run `alfil hook` again** after upgrading so the script forwards Git's arguments; until then a `commit-msg` job reports *"no message file available"*. Reinstalling is safe and idempotent.
@@ -130,8 +130,8 @@ When your convention is not Conventional Commits, drop the preset and use `patte
 
 ```
 $ alfil conf:check
-✗ Configuration errors:
-  • Job 'commit-format': key 'paths' is not applicable to type 'commit-msg'.
+The configuration file has some errors
+❌ Job 'commit-format': key 'paths' is not applicable to type 'commit-msg'.
 ```
 
 ## Manual invocation

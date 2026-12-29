@@ -32,10 +32,10 @@ Single-flow degenerate runs (`flows qa` with `qa` a normal flow) produce **the s
 
 ## Options
 
-The same flag set as [`flow`](flow.md): `--fail-fast`, `--processes`, `--exclude-jobs`, `--only-jobs`, `--format`, `--hook-event`, `--hook-input`, `--agent`, `--output`, `--report-*`, `--no-reports`, `--fast`, `--fast-branch`, `--fast-dirty`, `--files`, `--files-from`, `--exclude-pattern`, `--monitor`, `--save-history`, `--diag`, `--stats`, `--stats-sort`, `--no-ci`, `--show-progress`, `--config`, `--dry-run`. Only the positional argument changes (variadic instead of single). `--diag` prints a [runtime diagnostics block](../how-to/output-formats.md#runtime-diagnostics-and-absolute-timestamps) before the run (auto-on in CI); `--stats-sort=exec\|name\|type` orders the `--stats` table.
+The same flag set as [`flow`](flow.md), except `--repeat`, `--flap-threshold` and `--keep-junit`, which only `flow` has: `--fail-fast`, `--processes`, `--exclude-jobs`, `--only-jobs`, `--format`, `--hook-event`, `--hook-input`, `--agent`, `--output`, `--report-*`, `--no-reports`, `--fast`, `--fast-branch`, `--fast-dirty`, `--files`, `--files-from`, `--exclude-pattern`, `--monitor`, `--save-history`, `--diag`, `--stats`, `--stats-sort`, `--no-ci`, `--show-progress`, `--config`, `--dry-run`. Only the positional argument changes (variadic instead of single). `--diag` prints a [runtime diagnostics block](../how-to/output-formats.md#runtime-diagnostics-and-absolute-timestamps) before the run (auto-on in CI); `--stats-sort=exec\|name\|type` orders the `--stats` table.
 
-!!! note "`--branch=X` is `flow`-only"
-    The `--branch=X` flag for [branch-driven execution mode (`on`)](../configuration/flows.md#branch-driven-execution-mode-on) is only registered on [`flow`](flow.md#options) in 3.4. Inside `flows`, branch detection falls back to `$ALFIL_BRANCH`, CI env vars and `git rev-parse --abbrev-ref HEAD`.
+!!! note "`--branch=X` only matters with a single normal flow"
+    `--branch=X` chooses the branch for [`on`](../configuration/flows.md#branch-driven-execution-mode-on), and `on` is ignored when several flows run together.
 
 `--exclude-jobs` and `--only-jobs` apply to the **merged deduplicated list** of jobs after meta-flow expansion, not per source flow. `--files` / `--files-from` build a **single** shared file-set that every job consumes.
 
@@ -90,7 +90,7 @@ alfil flows ci-pack --files-from=/tmp/changed.txt
 Two new root fields land in v2 alongside the existing `version`, `flow`, `success`, `executionMode`, `jobs[]`, etc.:
 
 - **`flows[]`** *(optional)*: the list of normal flows actually executed after meta-flow expansion. Absent in `flow X` and single-flow degenerate runs.
-- **`effectiveOptions`** *(always present in `flow`/`flows`/`job` runs)*: per-key `{value, source}` for `processes`, `failFast`, `executionMode`, and `mainBranch` when applicable. `source` is one of `cli`, `flows.<X>.options`, `flows.<alias>.options`, `flows.options`, or `default`.
+- **`effectiveOptions`** *(always present in `flow`/`flows`/`job` runs)*: per-key `{value, source}` for `processes`, `failFast`, `executionMode`, `timeBudget`, `memoryBudget`, `allocator`, `stats`, `historySize`, and `mainBranch` when applicable. `source` is one of `cli`, `flows.<X>.options`, `flows.<alias>.options`, `flows.options`, or `default`; the mode can also come from `flows.<X>.on`.
 
 ```json
 {
@@ -100,7 +100,8 @@ Two new root fields land in v2 alongside the existing `version`, `flow`, `succes
   "effectiveOptions": {
     "processes":     { "value": 4,    "source": "flows.ci-pack.options" },
     "failFast":      { "value": true, "source": "flows.ci-pack.options" },
-    "executionMode": { "value": "full", "source": "default" }
+    "executionMode": { "value": "full", "source": "default" },
+    "...": "..."
   },
   "jobs": [...]
 }

@@ -16,8 +16,8 @@ Two features work together:
 ### Step 1: Keep the shared config clean
 
 ```php
-// alfil.php (committed to git)
 <?php
+// alfil.php (committed to git)
 return [
     'flows' => [
         'options' => ['processes' => 2],

@@ -25,7 +25,7 @@ alfil conf:init
 
 ## Non-interactive mode
 
-With `--no-interaction` (or `-n`), copies a template file with examples of all supported job types.
+With `--no-interaction` (or `-n`), copies a template file with examples of the most common job types. The [Tools Reference](../tools/index.md) has them all. The template comes in the Composer package: with the `.phar` on its own there is nothing to copy, so use the interactive mode.
 
 ```bash
 alfil conf:init -n

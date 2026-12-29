@@ -13,7 +13,7 @@ return [
 ];
 ```
 
-YAML (`githooks.yml`) is **not supported since 4.0**: a `.yml` passed with `--config`, or left behind in the project root or `qa/`, is rejected with a message pointing at [the migration](../migration/v2-to-v3.md). The same goes for the v2 `Options` / `Tools` shape in a PHP file.
+YAML (`githooks.yml`) is **not supported since 4.0**: a `.yml` passed with `--config`, or left behind in the project root or `qa/` with no `alfil.php` or `githooks.php` to read, is rejected with a message pointing at [the migration](../migration/v2-to-v3.md). Next to a PHP configuration, the `.yml` is not read and nothing mentions it. The same goes for the v2 `Options` / `Tools` shape in a PHP file.
 
 ## Search paths
 
@@ -29,7 +29,7 @@ The first one found is used. `alfil.php` in the project root and in `qa/` are no
 
 A `githooks.php` found this way works as before and the run reports a `config-file-rename` deprecation; rename it to `alfil.php` (and its `githooks.local.php`, if any, to `alfil.local.php`). The new name wins over the location: `qa/alfil.php` is used before a root `githooks.php`, and a `githooks.php` left next to an `alfil.php` is reported as ignored. A `--config` path is used as given and never flagged, whatever its name.
 
-Use `--config=path` on any command to specify a custom path. Without one, and with no file in any of these locations, every command stops with `Configuration file not found. Expected alfil.php in .alfil/, in the project root or in qa/ (or pass --config=PATH).`
+Use `--config=path` on any command to specify a custom path. Without one, and with no file in any of these locations, the commands that need it (`flow`, `flows`, `job`, `conf:check`, `status`) stop with `Configuration file not found. Expected alfil.php in .alfil/, in the project root or in qa/ (or pass --config=PATH).` `system:info` answers without it, and `alfil hook` makes the [minimal install](../cli/hook.md#legacy-mode).
 
 ## The `.alfil/` directory
 
@@ -62,8 +62,8 @@ Alfil looks for an `alfil.local.php` file in the same location as `alfil.php`. I
 This allows each developer to customize their environment without modifying the shared configuration. Add `alfil.local.php` to your `.gitignore`.
 
 ```php
-// alfil.local.php — Docker user
 <?php
+// alfil.local.php — Docker user
 return [
     'flows' => [
         'options' => [
@@ -74,8 +74,8 @@ return [
 ```
 
 ```php
-// alfil.local.php — Laravel Sail user
 <?php
+// alfil.local.php — Laravel Sail user
 return [
     'flows' => [
         'options' => [
@@ -84,6 +84,8 @@ return [
     ],
 ];
 ```
+
+Nothing can go before `<?php` in either file, not even a comment or a blank line: PHP prints it, and it ends up in front of the JSON and of every report written to stdout.
 
 Developers with native PHP don't need a local file at all. The shared `alfil.php` stays clean, with no environment-specific references.
 

@@ -14,7 +14,7 @@ Code style checking (`phpcs`) and auto-fixing (`phpcbf`). Both types share the s
 | `ignore` | Array | Paths to exclude. | `['vendor']`, `['vendor', 'tools']` |
 | `error-severity` | Integer | Error severity level to report. | `1`, `5` |
 | `warning-severity` | Integer | Warning severity level to report. | `5`, `7` |
-| `cache` | Boolean | Enable result caching. | `true`, `false` |
+| `cache` | Boolean | Enable result caching. To choose the file, see [Cache](#cache). | `true`, `false` |
 | `no-cache` | Boolean | Disable caching (overrides `cache`). | `true`, `false` |
 | `report` | String | Report format. | `'summary'`, `'json'`, `'checkstyle'` |
 | `parallel` | Integer | Number of parallel processes. | `2`, `4` |
@@ -58,8 +58,8 @@ When `phpcbf` fixes files during a `pre-commit` hook run, Alfil automatically re
 
 ## Threading
 
-phpcs/phpcbf support the `--parallel` flag for internal parallelism. When `processes > 1` in flow options, Alfil adjusts this flag as part of the thread budget distribution.
+phpcs/phpcbf support the `--parallel` flag for internal parallelism. Alfil always passes it, with the job's share of the thread budget (`--parallel=1` with the default `processes`), so it wins over a `parallel` in the ruleset.
 
 ## Cache
 
-Default cache location: `.phpcs.cache`. Cleared with `alfil cache:clear`.
+`cache: true` lets PHPCS choose the file, in the cache or temporary directory of the user, where `alfil cache:clear` does not look. To keep it in the project and be able to clear it, see [PHPCS needs an explicit path](../cli/cache-clear.md#phpcs-needs-an-explicit-path).

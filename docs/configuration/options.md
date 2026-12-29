@@ -8,7 +8,6 @@ Execution options control how flows run their jobs. They can be set globally (fo
 |---|---|---|---|
 | `processes` | Integer | `1` | Total CPU cores budget for parallel execution. |
 | `fail-fast` | Boolean | `false` | Stop the flow when a job fails. |
-| `ignore-errors-on-exit` | Boolean | `false` | Flow returns exit 0 even if any job has errors. Overrides job-level setting. |
 | `main-branch` | String | Auto-detected | Main branch name for `fast-branch` diff computation. |
 | `fast-branch-fallback` | String | `'full'` | Fallback when `fast-branch` cannot compute the diff (e.g. shallow clone). `'full'` runs with all paths; `'fast'` falls back to staged files only. |
 | `executable-prefix` | String | `''` | Command prefix prepended to all job executables (e.g. `'docker exec -i app'`). |
@@ -17,7 +16,7 @@ Execution options control how flows run their jobs. They can be set globally (fo
 | `memory-budget` | Object | `null` | Flow-level `warn-above` / `fail-above` thresholds (MB) over the simultaneous RSS sum across jobs in flight. See [Memory budget](#memory-budget-memory-budget). |
 | `allocator` | String | `'fifo'` | Admission strategy when the pool fills: `fifo` (strict order) or `greedy` (first-fit scan). See [Allocator strategy](#allocator-strategy-allocator). |
 | `stats` | Boolean | `false` | Activate RSS sampling and emit the `--stats` summary table. See [Stats](#stats-stats). |
-| `history-size` | Integer | `0` | Persist each run under `.alfil/history/` and keep the last N per flow (FIFO) for [`profile`](../cli/profile.md). `0` disables it. See [`alfil profile`](../cli/profile.md#enabling-history). |
+| `history-size` | Integer | `0` | Persist each run of `flow` and `flows` under `.alfil/history/` (not those of `job` nor of a git hook) and keep the last N per flow (FIFO) for [`profile`](../cli/profile.md). `0` disables it. See [`alfil profile`](../cli/profile.md#enabling-history). |
 | `merge-files` | String | `'own'` | Which files are reviewed while a merge is being committed: `'own'`, the ones the merge itself changes; `'all'`, everything the other branch brings. Only in `flows.options`. See [Committing a merge](../execution-modes.md#committing-a-merge). |
 
 ## Priority
@@ -102,25 +101,26 @@ See [How-To: Parallel Execution](../how-to/parallel-execution.md) for detailed e
 
 ## Fail-fast and ignore-errors-on-exit
 
-`fail-fast` and `ignore-errors-on-exit` are **not compatible at flow level**. If both are `true`, `ignore-errors-on-exit` is ignored.
-
-However, `fail-fast` is compatible with `ignore-errors-on-exit` at **job level**. A job with `ignore-errors-on-exit: true` will not trigger the flow's fail-fast, even if it detects problems.
+`fail-fast` is an option of the flow: it stops at the first job that fails. `ignore-errors-on-exit` is a key of the [job](jobs.md#common-keywords): its problems are reported and do not make the run fail, so they do not trigger the flow's `fail-fast` either.
 
 ```php
 'flows' => [
-    'safe' => [
-        'options' => ['ignore-errors-on-exit' => true],
-        'jobs'    => ['first_job', 'second_job'],  // flow always returns exit 0
-    ],
-
     'strict' => [
         'options' => ['fail-fast' => true],
-        'jobs'    => ['first_job', 'third_job'],   // stops at first failure
+        'jobs'    => ['advisory', 'phpstan_src', 'phpunit_all'],
     ],
+],
+'jobs' => [
+    'advisory' => [
+        'type'                  => 'custom',
+        'script'                => 'composer audit',
+        'ignore-errors-on-exit' => true,   // reported, but the flow goes on and can still exit 0
+    ],
+    // …
 ],
 ```
 
-The `ignore-errors-on-exit` at flow level overrides the same option for all jobs in that flow.
+`ignore-errors-on-exit` does not exist for a whole flow: in `options` it is reported as an unknown option and ignored. Declare it in each job.
 
 ## Executable prefix
 
@@ -173,8 +173,8 @@ Do not write the prefix in the job as well: with `'script' => './php-executable 
 The most common pattern is to set `executable-prefix` in `alfil.local.php` so each developer configures their own environment:
 
 ```php
-// alfil.local.php (not committed)
 <?php
+// alfil.local.php (not committed)
 return [
     'flows' => [
         'options' => [

@@ -39,6 +39,7 @@ Most flags below are CLI overrides for keys declared under `flows.options` or in
 | `--stats-sort=exec\|name\|type` | Sort the `--stats` table: `exec` (default, completion order), `name`, or `type`. A non-`exec` value adds a leading `#` column with the execution order. Text table only. An unknown value warns on stderr and falls back to `exec`: `Warning: --stats-sort expects one of: exec, name, type (got 'nmae'). Falling back to exec.` |
 | `--show-progress` | Force progress emission on stderr even when not a TTY. Useful in CI with `--format=json\|junit\|sarif\|codeclimate` to make long pipelines visible in the runner log. Every minute it also says [what is still running](../how-to/output-formats.md#force-progress-with-show-progress), in text format too. |
 | `--diag` | Print a runtime diagnostics block (alfil version, platform, CPU/cgroup limit, available memory, load averages, start timestamp) before the run. Opt-in locally; **auto-on in CI**. See [Runtime diagnostics](../how-to/output-formats.md#runtime-diagnostics-and-absolute-timestamps). |
+| `--message=TEXT` / `--message-file=PATH` | The commit message to validate, literal or from a file. Only for [`commit-msg`](../tools/commit-msg.md#manual-invocation) jobs, and mutually exclusive. |
 | `--config=PATH` | Path to configuration file. |
 | `-- ARGS...` | Extra arguments passed to the tool. Place after `--` separator. Each one reaches the tool as you typed it, as a single argument: quote it for your own shell and nothing else. |
 
@@ -75,7 +76,7 @@ See [How-To: Output Formats](../how-to/output-formats.md) for the full schema.
 
 ## Conditions header
 
-`job` prints the same one-line **conditions header** as `flow` / `flows`, with `processes`, `fail-fast`, and `mode` resolved through the `flows.options > default` cascade (per-flow options do not apply to standalone jobs). Its machine-readable counterpart is the [`effectiveOptions`](../how-to/output-formats.md#effective-options-and-conditions-header) block in JSON v2.
+`job` prints the same `Settings:` **header** as [`flow` / `flows`](flows.md#conditions-header), one option per line, resolved through the `flows.options > default` cascade (per-flow options do not apply to standalone jobs). Its machine-readable counterpart is the [`effectiveOptions`](../how-to/output-formats.md#effective-options-and-conditions-header) block in JSON v2.
 
 ## See also
 

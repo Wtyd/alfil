@@ -100,7 +100,7 @@ Each entry in `flows.<X>.jobs` can be either a plain string (job name) **or** an
 When the flow runs in `--fast`, `--fast-branch` or `--fast-dirty`, each entry's rules are evaluated against the change set:
 
 - A file `F` **admits** the job when `match(only-files, F) AND NOT match(exclude-files, F)`.
-- The job **runs** if at least one file admits it; otherwise it appears in the output as `skipped: true` with a clear `skipReason` (consistent with JSON / SARIF / JUnit reporting).
+- The job **runs** if at least one file admits it; otherwise it appears in the output as `skipped: true` with a clear `skipReason` (in text, JSON and JUnit; SARIF and Code Climate only list findings and do not name the skipped jobs).
 - In `full` mode the rules are **no-op** so `flow qa` ran manually keeps validating the whole project.
 
 The rules are a **binary admission gate**, decoupled from the job's input filtering: `phpunit` admitted by a rule still runs its full suite (it is non-accelerable); `phpcs` admitted by a rule still filters its `paths` as before.
@@ -125,6 +125,8 @@ The override semantics mirror `time-budget` / `memory-budget`:
 | `'only-files' => []` | `conf:check` error: empty list is meaningless. Use `null` to disable. |
 
 The same rules apply to `exclude-files`.
+
+The local entry has to repeat its `'job'` key when the shared one is a plain string (`'phpstan_src'`): there is nothing to merge with, and `['only-files' => …]` alone does not say which job it is.
 
 #### Merge caveat (inherited from `array_replace_recursive`)
 
@@ -177,8 +179,9 @@ The effective mode is decided in this order (first that produces a value wins):
 1. `--fast` / `--fast-branch` / `--fast-dirty` CLI flags.
 2. `flows.<X>.on` matched against the current branch.
 3. `flows.<X>.execution`.
-4. `flows.options.execution` (global default).
-5. Fallback: `full`.
+4. Fallback: `full`.
+
+There is no global `execution`: in `flows.options` it is an unknown option, reported and ignored.
 
 The `Settings:` header at the top of each run shows the source — `mode = full (flows.<X>.on)` makes the decision trail explicit.
 
@@ -196,7 +199,7 @@ The resolver is only invoked when the flow declares `on`. Flows without `on` kee
 
 ### Pattern matching
 
-The order of patterns in the map is the priority order: **the first pattern that matches wins** — literal or glob. Same glob syntax as elsewhere in the project: `*` matches anything except `/`, `**` matches zero or more directories, `?` matches one character except `/`. Catch-all is `'*'`.
+The order of patterns in the map is the priority order: **the first pattern that matches wins** — literal or glob. In a branch name `*` and `?` also match `/`, unlike in a file path: `release/*` matches `release/4.2` and `release/hotfix/x`. Catch-all is `'*'`.
 
 ```php
 'on' => [
@@ -206,7 +209,7 @@ The order of patterns in the map is the priority order: **the first pattern that
 ],
 ```
 
-`conf:check` emits a warning when no catch-all `'*'` is declared so the user knows non-matching branches will fall back to `flow.execution` or `flows.options.execution`.
+`conf:check` emits a warning when no catch-all `'*'` is declared so the user knows non-matching branches will fall back to `flow.execution`, or to `full`.
 
 ### Overriding in `alfil.local.php`
 
@@ -216,7 +219,7 @@ Same semantics as per-entry `only-files` / `exclude-files`:
 |---|---|
 | `'on' => null` | Cancels the inherited `on` map. Mode falls through to lower cascade levels. |
 | key absent | Inherits the shared map unchanged. |
-| `'on' => [...]` | Per-pattern deep merge (associative keys). Patterns present in local override the shared definition for that pattern; patterns only in shared survive. |
+| `'on' => [...]` | Per-pattern deep merge (associative keys). Patterns present in local override the shared definition for that pattern; patterns only in shared survive. A pattern that is only in the local file goes **after** the shared ones, so behind a shared `'*'` it never wins. |
 
 ### Composition with hook-level conditions
 
@@ -245,7 +248,7 @@ A single `vendor/bin/alfil flows ci` CI step covers every branch, picks the mode
 
 ### Scope and caveats
 
-- **Per-flow only.** Multi-flow runs (`alfil flows X Y`) ignore per-flow `on` — same convention as every other flow-level option in multi-flow mode. The mode comes from `--fast`/`--fast-branch`/`--fast-dirty` or `flows.options.execution`.
+- **Per-flow only.** Multi-flow runs (`alfil flows X Y`) ignore per-flow `on` — same convention as every other flow-level option in multi-flow mode. The mode comes from `--fast`/`--fast-branch`/`--fast-dirty`; without one of them, it is `full`.
 - **`execution` is the only supported attribute today.** The object shape leaves room for `time-budget` / `fail-fast` to be added later without breaking the surface.
 - **`PHP collapses duplicate map keys.** `'master' => …, 'master' => …` cannot be detected — PHP keeps only the last entry.
 
@@ -278,7 +281,7 @@ The admission gate holds `eslint` and `prettier` until `yarn-install` completes 
 |---|---|
 | All `needs` finish successfully | runs normally. |
 | At least one `need` failed | is skipped with `skipReason: 'needs X failed'` (lists every failed dep when multiple). |
-| At least one `need` was skipped (and none failed) | is skipped with `skipReason: 'needs X was skipped'`. |
+| At least one `need` was skipped (and none failed) | is skipped with `skipReason: 'needs X was skipped'` (`'needs A, B were skipped'` when multiple). |
 | Mixed (one failed, another skipped) | `skipReason: 'needs A failed, B was skipped'`. |
 
 The skip propagates down the chain: if `eslint` is skipped because `yarn-install` failed, then `lint-fix` (`needs: ['eslint']`) is skipped with `'needs eslint was skipped'`. No invisible skips — every consequence carries its specific cause.
@@ -288,13 +291,13 @@ The skip propagates down the chain: if `eslint` is skipped because `yarn-install
 The dependency graph is validated at parse time, not at runtime. Errors:
 
 - **Cycle of any length**: `A → A` (self-loop), `A → B → A`, `A → B → C → A`, etc. Reported with the offending chain — e.g. `Flow 'qa': 'needs' has a cycle: A -> B -> A.`
-- **`needs` references a job not declared in the same flow** — cross-flow dependencies must be modelled with meta-flows.
+- **`needs` references a job not declared in the same flow** — there are no dependencies between flows. A meta-flow does not order its flows: it merges their jobs in one run. Put the jobs that depend on each other in the same flow.
 - **Same job name declared twice in `jobs`** — needs would be ambiguous.
 - **Empty list (`'needs' => []`)** — meaningless; use `null` to disable an inherited rule (see override below).
 
 ### Execution order (`processes: 1`)
 
-In sequential mode the runtime processes jobs **already topologically sorted** at admission. The declaration order is preserved between nodes that are not related by `needs`, so the only visible effect is "things move earlier if other things needed them first" — never later.
+In sequential mode the runtime processes jobs **already topologically sorted** at admission. The declaration order is preserved between nodes that are not related by `needs`, so a job only moves when `needs` asks for it: the needed one goes earlier, or the dependent waits until it has run.
 
 ### fail-fast behaviour
 

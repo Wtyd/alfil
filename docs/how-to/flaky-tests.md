@@ -19,7 +19,12 @@ A flaky test passes on one run and fails on the next with no code change in betw
         'junit'  => 'reports/junit.xml',
     ],
 ],
+'flows' => [
+    'flaky' => ['jobs' => ['tests']],
+],
 ```
+
+The flow needs a name of its own: a flow and a job cannot share one.
 
 `phpunit` and `paratest` jobs that already declare `log-junit` need nothing else: that path is used when `junit` is absent. A `pest` job, or any `custom` job, needs `junit` — Alfil cannot guess where the tool writes.
 
@@ -30,7 +35,7 @@ A relative path is resolved from the directory you run Alfil in. Each job needs 
 A flow made of the test jobs only keeps the passes short. `--only-jobs` does the same on an existing flow.
 
 ```bash
-alfil flow tests --repeat=10
+alfil flow flaky --repeat=10
 alfil flow qa --repeat=10 --only-jobs=tests
 ```
 
@@ -43,12 +48,12 @@ Pass 1/10: jobs 1 passed, 0 failed, 0 skipped (41.02s)
 Pass 2/10: jobs 0 passed, 1 failed, 0 skipped (40.87s)
 …
 
-Flaky test report: flow 'tests', 10 passes, flap threshold 1
+Flaky test report: flow 'flaky', 10 passes, flap threshold 1
 
-  FLAKY     7/10 passed  Tests\Feature\OrderTest::it_applies_the_discount  (tests)
+  FLAKY     7/10 passed  Tests.Feature.OrderTest::it_applies_the_discount  (tests)
             2x PDOException: SQLSTATE[HY000] [2002] Connection refused
             1x ExpectationFailedException: Failed asserting that 90 is identical to 100.
-  FAILING   0/10 passed  Tests\Unit\PriceTest::it_rounds_half_up  (tests)
+  FAILING   0/10 passed  Tests.Unit.PriceTest::it_rounds_half_up  (tests)
             10x ExpectationFailedException: Failed asserting that 2.5 is identical to 3.
 
 Summary: 812 stable, 1 flaky, 0 suspect, 1 failing, 3 always skipped.
@@ -80,7 +85,7 @@ The same failure rarely reads the same twice: messages carry durations, ids, tem
 By default one occurrence is enough: a test that passed 9 times and failed once is flaky. When a suite carries known noise, raise the bar with `--flap-threshold=N`: the rarer outcome must happen at least N times for the test to count as flaky; below that it is listed as `suspect` and does not fail the command.
 
 ```bash
-alfil flow tests --repeat=20 --flap-threshold=3
+alfil flow flaky --repeat=20 --flap-threshold=3
 ```
 
 The threshold is a count, not a percentage, so its meaning does not change with the number of passes.
@@ -90,7 +95,7 @@ The threshold is a count, not a percentage, so its meaning does not change with 
 `--format=json` prints the report as one JSON document (its own schema, `version: 1`), and `--output=PATH` writes it to a file:
 
 ```bash
-alfil flow tests --repeat=10 --format=json --output=reports/flaky.json
+alfil flow flaky --repeat=10 --format=json --output=reports/flaky.json
 jq -r '.tests[] | select(.class == "flaky") | .test' reports/flaky.json
 # Tests that lost a pass to the database, whatever their class
 jq -r '.tests[] | select(any(.failures[]; .type == "PDOException")) | .test' reports/flaky.json
@@ -99,13 +104,13 @@ jq -r '.tests[] | select(any(.failures[]; .type == "PDOException")) | .test' rep
 ```json
 {
     "version": 1,
-    "flow": "tests",
+    "flow": "flaky",
     "repeat": 10,
     "threshold": 1,
     "success": false,
     "summary": { "stable": 812, "flaky": 1, "suspect": 0, "failing": 1, "alwaysSkipped": 3 },
     "tests": [
-        { "job": "tests", "test": "Tests\\Feature\\OrderTest::it_applies_the_discount", "class": "flaky",
+        { "job": "tests", "test": "Tests.Feature.OrderTest::it_applies_the_discount", "class": "flaky",
           "passed": 7, "failed": 3, "skipped": 0, "absent": 0,
           "failures": [
               { "type": "PDOException", "message": "SQLSTATE[HY000] [2002] Connection refused", "count": 2 },
@@ -129,7 +134,7 @@ jq -r '.tests[] | select(any(.failures[]; .type == "PDOException")) | .test' rep
 Because the junit files are deleted before each pass, only the last pass's file is left when the command ends. To look at what a test printed in the pass where it failed, keep them all with `--keep-junit=DIR`:
 
 ```bash
-alfil flow tests --repeat=10 --keep-junit=reports/passes
+alfil flow flaky --repeat=10 --keep-junit=reports/passes
 ```
 
 ```text

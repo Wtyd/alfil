@@ -89,7 +89,7 @@ return [
 | **Conditions** | PHP condition classes | Glob patterns (`only-on`, `only-files`) |
 | **Parallel execution** | Not built-in | `processes` with thread budget |
 | **Fast mode** | Not built-in | `--fast` + `--fast-branch` |
-| **Output** | Text | Text, JSON, JUnit |
+| **Output** | Text | Text, JSON, JUnit, SARIF, Code Climate |
 | **Job inheritance** | Not supported | `extends` |
 
 ## Steps
@@ -97,6 +97,6 @@ return [
 1. Create `alfil.php` based on your `captainhook.json` (see example above).
 2. Install Alfil: `composer require --dev wtyd/alfil`
 3. Install hooks: `alfil hook`
-4. Validate: `alfil conf:check`
+4. Validate: `alfil conf:check`. With the example it warns about the workers of PHPStan: see [Parallel execution](../how-to/parallel-execution.md).
 5. Remove CaptainHook: `composer remove --dev captainhook/captainhook`
 6. Delete `captainhook.json`.

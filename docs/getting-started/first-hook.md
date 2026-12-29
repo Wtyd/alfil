@@ -12,7 +12,7 @@ This command:
 2. Runs `git config core.hooksPath .alfil/hooks` so Git uses these scripts.
 
 !!! important
-    The `.alfil/hooks/` directory should be **committed to version control**. The scripts are universal — they never need to be regenerated after config changes.
+    The `.alfil/hooks/` directory should be **committed to version control**. The scripts are universal: changing the flows or jobs of an event needs nothing. Run `alfil hook` again only when you add an event, so that its script is created.
 
 ## Test it
 
@@ -57,27 +57,21 @@ Add the hook installation to your `composer.json` so every team member gets hook
 
 ```json
 "scripts": {
-    "post-update-cmd": [
-        "vendor/bin/alfil hook"
-    ],
-    "post-install-cmd": [
-        "vendor/bin/alfil hook"
-    ]
+    "git-hooks": "@php -r \"getenv('CI') || getenv('COMPOSER_DEV_MODE') === '0' || passthru('php vendor/bin/alfil hook');\"",
+    "post-update-cmd": "@git-hooks",
+    "post-install-cmd": "@git-hooks"
 }
 ```
+
+The script does nothing in CI, nor in `composer install --no-dev`, where Alfil is not installed. See [Automating Hook Installation](../how-to/automate-install.md).
 
 !!! note "PHP < 8.1"
     If you already have the `ComposerUpdater` script for PHP < 8.1, combine both:
     ```json
     "scripts": {
-        "post-update-cmd": [
-            "Wtyd\\Alfil\\Utils\\ComposerUpdater::phpOldVersions",
-            "vendor/bin/alfil hook"
-        ],
-        "post-install-cmd": [
-            "Wtyd\\Alfil\\Utils\\ComposerUpdater::phpOldVersions",
-            "vendor/bin/alfil hook"
-        ]
+        "git-hooks": "@php -r \"getenv('CI') || getenv('COMPOSER_DEV_MODE') === '0' || passthru('php vendor/bin/alfil hook');\"",
+        "post-update-cmd": ["Wtyd\\Alfil\\Utils\\ComposerUpdater::phpOldVersions", "@git-hooks"],
+        "post-install-cmd": ["Wtyd\\Alfil\\Utils\\ComposerUpdater::phpOldVersions", "@git-hooks"]
     }
     ```
 

@@ -52,7 +52,7 @@ In normal mode, this runs: `npx eslint resources/js --fix`. With `--fast`, it ru
 
 ## Auto-staging fixes (`re-stage`)
 
-Fixer tools rewrite files on disk. In a `pre-commit` hook (which runs in `--fast` mode) you usually want those fixes **added back to the commit** automatically — exactly what the native fixer types (`phpcbf`, `php-cs-fixer`, `rector`) do. A plain `custom` job does not, so you would have to append `&& git add ...` to the `script` by hand.
+Fixer tools rewrite files on disk. In a `pre-commit` hook you usually want those fixes **added back to the commit** automatically — exactly what the native fixer types (`phpcbf`, `php-cs-fixer`, `rector`) do. A plain `custom` job does not, so you would have to append `&& git add ...` to the `script` by hand.
 
 Set `re-stage: true` so a successful run (exit code **0**) is treated as a fix and its changes to the staged files are re-staged automatically:
 
@@ -66,7 +66,7 @@ Set `re-stage: true` so a successful run (exit code **0**) is treated as a fix a
 
 - Only a **zero exit code** re-stages. A non-zero exit means the tool failed: nothing is re-staged and the job fails (unless `ignore-errors-on-exit`). `re-stage` never turns a failure into a success.
 - Opt-in: without `re-stage` (or with `re-stage: false`) a `custom` job never re-stages — the right default for linters/checkers.
-- Use it only with **fixers**. Re-staging covers the staged files **the job rewrote while it ran** — files it never touched keep whatever you deliberately left unstaged (the same behaviour as the native fixer types). Note that `git add` cannot stage part of a file: if the tool rewrites a file that *also* carried unstaged edits of yours, those edits are staged along with the fix.
+- Use it only with **fixers**. Re-staging covers the staged files **that changed since the run started**, by this job or by another one of the same flow — files nobody touched keep whatever you deliberately left unstaged (the same behaviour as the native fixer types). Note that `git add` cannot stage part of a file: if the tool rewrites a file that *also* carried unstaged edits of yours, those edits are staged along with the fix.
 
 ## Knowing what the run compares with
 
@@ -81,7 +81,7 @@ Every job receives `ALFIL_EXECUTION_MODE` and `ALFIL_DIFF_BASE` in its environme
 | `paths` | Structured | Directories or files to analyze. |
 | `other-arguments` | Both | Extra CLI flags. Appended after `paths` in structured mode, after the `script` in simple mode. |
 | `accelerable` | Structured | Boolean. Opt-in for `--fast` path filtering. Default `false`. |
-| `execution` | Both | Per-job execution mode override (`full`, `fast`, `fast-branch`). |
+| `execution` | Both | Per-job execution mode override (`full`, `fast`, `fast-branch`, `fast-dirty`). |
 | `ignore-errors-on-exit` | Both | Job returns exit 0 even with problems. |
 | `fail-fast` | Both | Stop remaining jobs if this one fails. |
 | `re-stage` | Both | Boolean. When the job exits 0, re-stage the fixed files (for fixers like Pint). Default `false`. |

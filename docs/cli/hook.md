@@ -31,7 +31,7 @@ alfil hook pre-push --legacy  # Install specific hook in .git/hooks/
 ```
 
 !!! tip
-    The `.alfil/hooks/` directory should be committed to version control. The scripts are universal — they never need to be regenerated after config changes, only if you move or rename the file they were installed with via `--config`.
+    The `.alfil/hooks/` directory should be committed to version control. The scripts are universal: changing the flows or jobs of an event needs nothing. Run `alfil hook` again when you add an event, change `hooks.command`, or move or rename the file they were installed with via `--config`.
 
 ### Legacy mode
 
@@ -81,7 +81,7 @@ alfil hook:run <event> [--config=<file>]
 
 Executes all flows and jobs associated with a git hook event. This is the command that the universal hook script calls internally — you normally don't need to run it manually.
 
-For `pre-commit` events, fast mode is activated automatically.
+Every event runs in `full` mode unless the configuration says otherwise, `pre-commit` included. See [Hook ref execution mode](../configuration/hooks.md#hook-ref-execution-mode).
 
 ## See also
 

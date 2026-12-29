@@ -70,16 +70,13 @@ This creates a `.alfil/hooks/` directory with universal hook scripts and configu
 
 Hooks installed before 4.1 live in `.githooks/` and keep working there until 5.0; `alfil hook` never moves them by itself. Moving them is `alfil hook:clean`, `alfil hook` and a commit: see [Upgrading to 4.1](https://wtyd.github.io/alfil/migration/to-4-1/).
 
-To automate hook installation, add it to your `composer.json`:
+To install the hooks in every clone, add this to your `composer.json`. It does nothing in CI, where nobody commits, nor in `composer install --no-dev`, where Alfil is not installed:
 
 ```json
 "scripts": {
-    "post-update-cmd": [
-        "vendor/bin/alfil hook"
-    ],
-    "post-install-cmd": [
-        "vendor/bin/alfil hook"
-    ]
+    "git-hooks": "@php -r \"getenv('CI') || getenv('COMPOSER_DEV_MODE') === '0' || passthru('php vendor/bin/alfil hook');\"",
+    "post-update-cmd": "@git-hooks",
+    "post-install-cmd": "@git-hooks"
 }
 ```
 
@@ -203,7 +200,7 @@ return [
             'script' => 'composer audit',
         ],
         'yarn_install' => [
-            'type'   => 'script', // one-liner; no path filtering
+            'type'   => 'custom', // one-liner; no path filtering
             'script' => 'yarn install --frozen-lockfile',
         ],
         'eslint_src' => [

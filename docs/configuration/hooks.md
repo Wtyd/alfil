@@ -43,7 +43,8 @@ php7.4 vendor/bin/alfil hook:run "$(basename "$0")" "$@"
 ```
 
 The trailing `"$@"` forwards the arguments Git passes to the hook (the message-file path for
-`commit-msg`, for instance). When the hooks are installed with `--config=<file>`, the script also
+`commit-msg`, for instance) to `hook:run`. The `commit-msg` job type reads them; the command of any
+other job does not receive them. When the hooks are installed with `--config=<file>`, the script also
 carries that file as `--config`, so every trigger runs the configuration the hooks were installed
 from — see [`alfil hook`](../cli/hook.md).
 
@@ -114,5 +115,5 @@ Hook refs can specify an execution mode that overrides the default:
 
 See [Execution Modes](../execution-modes.md) for details on `full`, `fast`, `fast-branch` and `fast-dirty`.
 
-!!! info
-    For `pre-commit` events, fast mode is activated automatically — you don't need to specify `'execution' => 'fast'`.
+!!! important "`pre-commit` runs in `full` unless you say otherwise"
+    No event turns a fast mode on by itself: without `execution`, a `pre-commit` hook analyzes every configured path. Declare `'execution' => 'fast'` to review only the staged files, above all when the flow has fixers: in `full` they rewrite files that are not part of the commit.

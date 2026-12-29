@@ -125,7 +125,7 @@ analyzers do not start simultaneously even when cores are free.
 
 ### Without declaring `memory` in each job
 
-A job with no `memory` reserves what it used before: the 95th percentile of its peak in the [run history](../cli/profile.md#enabling-history), over every flow that ran it. The history has a peak only for runs made with `--stats` (or `'stats' => true`), so a flow that keeps its history and samples memory learns what each job needs:
+A job with no `memory` reserves what it used before: the 95th percentile of its peak in the [run history](../cli/profile.md#enabling-history), over every flow that ran it. The history has a peak only for runs that measured memory: with `--stats` (or `'stats' => true`), or with a `memory-budget`. So a flow that keeps its history and samples memory learns what each job needs:
 
 ```php
 'flows' => [
@@ -173,15 +173,14 @@ under CI — see [CI/CD → ANSI colour in CI logs](ci-cd.md#ansi-colour-in-ci-l
 | `OK ⏱` | yellow | Job passed but crossed its `warn-after` (time) threshold. |
 | `OK ▤` | yellow | Job passed but crossed its `warn-above` (memory) threshold. |
 | `OK ⏱▤` | yellow | Job passed but crossed both warn thresholds (icons are combinable, time before memory). |
-| `KO` | red | Job failed (tool exit code `≠ 0`, or `fail-above` / `fail-after` crossed). |
-| `⏭` | blue | Job was skipped (no input files match, fail-fast cancellation, killed by flow guard). |
+| `KO` | red | Job failed (tool exit code `≠ 0`, `fail-above` / `fail-after` crossed, or killed by the flow guard). |
+| `⏭` | blue | Job was skipped (no input files match, fail-fast cancellation, or still queued when the flow guard fired). |
 | `TOTAL ✔` | green | Flow passed. |
 | `TOTAL ✗` | red | Flow failed (any job KO, or flow-level budget exceeded). |
 
-The TOTAL row's **Peak Cores** cell shows `peak/limit`, marked with `⚙` in yellow when the
-simultaneous cores peak exceeded the budget (`peak > limit` — a job declared more cores than the
-budget and the pool admitted it). A peak equal to the limit is exploited parallelism, not a warning,
-so it stays plain.
+The TOTAL row's **Peak Cores** cell shows `peak/limit`. A job that declares more cores than the budget
+is cut down to it, so the peak does not go over the limit. A peak equal to the limit is exploited
+parallelism, not a warning.
 
 ### FIFO vs greedy
 

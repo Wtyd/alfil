@@ -17,7 +17,7 @@ In interactive mode, `conf:init`:
 5. **Generates** a tailored `.alfil/alfil.php`.
 
 !!! tip "Non-interactive mode"
-    Use `alfil conf:init -n` to copy a template file with examples of all supported job types. Useful for CI environments or if you prefer editing manually.
+    Use `alfil conf:init -n` to copy a template file with examples of the most common job types. Useful for CI environments or if you prefer editing manually.
 
 ## Anatomy of the configuration
 
@@ -50,8 +50,9 @@ See the [Configuration reference](../configuration/index.md) for the full keywor
 
 Alfil searches for the configuration file in this order:
 
-1. `./alfil.php`
-2. `./qa/alfil.php`
+1. `./.alfil/alfil.php`
+2. `./alfil.php`
+3. `./qa/alfil.php`
 
 You can also specify a custom path with `--config=path/to/alfil.php` on any command.
 

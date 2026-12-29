@@ -21,7 +21,7 @@ vendor/bin/alfil hook                # reinstall the hooks for the new file
 
 The last three steps are the ordinary 3.x → 4.0 upgrade; see [Upgrading from 3.x to 4.0](to-4-0.md) for the rest of what changes with the new name.
 
-`conf:migrate` (3.8) converts YAML to PHP, renames the camelCase keys to kebab-case, drops `usePhpcsConfiguration` and generates a `qa` flow with every original tool as a job. Review the result before upgrading: rename flows and jobs, add the hook mappings (the migrated file does not configure hooks), split tools into flows. Delete the old `githooks.yml` once the PHP file is in place — a `.yml` left behind in the project root or in `qa/` is reported as unsupported, not ignored.
+`conf:migrate` (3.8) converts YAML to PHP, renames the camelCase keys to kebab-case, drops `usePhpcsConfiguration` and generates a `qa` flow with every original tool as a job. Review the result before upgrading: rename flows and jobs, add the hook mappings (the migrated file does not configure hooks), split tools into flows. Delete the old `githooks.yml` once the PHP file is in place — a `.yml` left behind in the project root or in `qa/` is reported as unsupported when there is no PHP file to read, and is not mentioned when there is one.
 
 ## What changed between v2 and v3
 
@@ -31,7 +31,7 @@ The last three steps are the ordinary 3.x → 4.0 upgrade; see [Upgrading from 3
 | **Config structure** | `Options` + `Tools` | `hooks` + `flows` + `jobs` |
 | **Job keys** | camelCase (`executablePath`, …) | kebab-case (`executable-path`, …) |
 | **CLI** | `githooks tool <name>` | `githooks flow <name>` / `githooks job <name>` (`alfil …` since 4.0) |
-| **Hook install** | Copies script to `.git/hooks/` | Creates `.githooks/` + `core.hooksPath` |
+| **Hook install** | Copies script to `.git/hooks/` | Creates `.githooks/` (`.alfil/hooks/` since 4.1) + `core.hooksPath` |
 | **Multiple hooks** | Only `pre-commit` | All git events (`pre-commit`, `pre-push`, `commit-msg`, etc.) |
 | **Conditional execution** | Not supported | `only-on`, `exclude-on`, `only-files`, `exclude-files` |
 | **Job inheritance** | Not supported | `extends` |
@@ -144,7 +144,7 @@ Tools:
 
 ```bash
 vendor/bin/alfil hook:clean --legacy   # remove old hooks from .git/hooks/
-vendor/bin/alfil hook                  # install new hooks via .githooks/
+vendor/bin/alfil hook                  # install new hooks in .alfil/hooks/
 ```
 
 ### Step 5: Update composer.json scripts
@@ -153,10 +153,13 @@ Replace the v2 hook command with the v3 equivalent:
 
 ```json
 "scripts": {
-    "post-update-cmd": ["vendor/bin/alfil hook"],
-    "post-install-cmd": ["vendor/bin/alfil hook"]
+    "git-hooks": "@php -r \"getenv('CI') || getenv('COMPOSER_DEV_MODE') === '0' || passthru('php vendor/bin/alfil hook');\"",
+    "post-update-cmd": "@git-hooks",
+    "post-install-cmd": "@git-hooks"
 }
 ```
+
+It does nothing in CI, nor in `composer install --no-dev`, where Alfil is not installed.
 
 ### Step 6: Validate
 

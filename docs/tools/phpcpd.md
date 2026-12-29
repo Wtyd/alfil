@@ -69,11 +69,12 @@ composer remove --dev sebastian/phpcpd
 composer require --dev phpcpd-next/phpcpd
 ```
 
-Three differences to know:
+Four differences to know:
 
 - **A finding in the ledger still fails the job.** phpcpd-next demotes an acknowledged duplication but still exits with 1, by design. The job is KO even when every finding is demoted. In [Code Climate and SARIF](../how-to/output-formats.md) the demoted findings are `info` (`note` in SARIF) and their message ends with the reason, for example `Demoted: acknowledged.`
 - **`paths` must be directories.** phpcpd-next scans directories: given a single file it answers `No files found to scan.`
 - **The default `min-tokens` is 100**, against 70 in sebastian/phpcpd. Set `min-tokens` to keep the old threshold.
+- **`min-lines` does not apply to every finding.** phpcpd-next also reports the clones it calls *reordered*, whatever their number of lines.
 
 ## Why not accelerable?
 

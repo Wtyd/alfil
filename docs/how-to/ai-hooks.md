@@ -100,11 +100,13 @@ Alfil has been run as a real stop hook with these agents:
 |---|---|---|---|
 | Claude Code | `Stop` | `.claude/settings.json` | 2.1.334 (December 2026) |
 | GitHub Copilot CLI | `agentStop` | `.github/hooks/*.json` | 1.0.95 (October 2026) |
+| OpenAI Codex CLI | `Stop` | `.codex/hooks.json` | 0.180.0 (December 2026) |
 
-Both send the hook event as JSON on stdin, with `stop_hook_active: true` when the agent is
+All of them send the hook event as JSON on stdin, with `stop_hook_active: true` when the agent is
 already continuing because of a stop hook. The rest of this section is written for Claude
 Code ([hooks reference](https://code.claude.com/docs/en/hooks)); what differs in Copilot CLI
-is under [GitHub Copilot CLI](#github-copilot-cli).
+is under [GitHub Copilot CLI](#github-copilot-cli), and the Codex configuration under
+[Other agents](#configure-each-agent).
 
 ### Avoid blocking forever
 
@@ -142,8 +144,9 @@ stops it from being committed. Leave `--hook-input` out if you prefer the agent 
 until the flow passes, and accept that a problem it cannot fix will cost it up to 8 rounds.
 
 Before `--hook-input` existed the same guard was a line of shell in front of the command
-(`grep -q '"stop_hook_active": *true' && exit 0; …`). It still works, and it is why the next
-section matters.
+(`grep -q '"stop_hook_active": *true' && exit 0; …`). It still works on its own, and it is why the next
+section matters. Do not keep it next to `--hook-input`: `grep` consumes the event, Alfil finds
+stdin empty and exits `1`, and the hook never blocks. Remove the guard when you add the option.
 
 ### Claude Code runs hook commands under `sh -c`
 
@@ -152,8 +155,8 @@ shell. On Debian and Ubuntu, `sh` is `dash`, which does not understand bash synt
 
 !!! warning "Do not redirect the command, and mind the shell"
     With `--format=agent-hook` there is nothing to silence: stdout carries only the
-    protocol (empty, or the `block` JSON) and stderr stays empty unless the configuration
-    itself is broken (exit `1`). Any redirection of stdout swallows the JSON, and the hook
+    protocol (empty, or the `block` JSON), and stderr only what is wrong with the
+    configuration: its warnings, or the error that stops the run (exit `1`). Any redirection of stdout swallows the JSON, and the hook
     never blocks again.
 
     If the hook line runs other commands before Alfil and silences them, remember it runs
@@ -211,7 +214,7 @@ alfil flow qa --fast-dirty --format=agent-hook
 alfil job phpstan_src --fast-dirty --format=agent-hook
 
 # A meta-flow of several flows
-alfil flows pre-commit --fast-dirty --format=agent-hook
+alfil flows checks --fast-dirty --format=agent-hook
 ```
 
 ## Run around a tool call: PreToolUse and PostToolUse
@@ -314,7 +317,8 @@ stdin read at all. Three fields have an effect:
 
 What you type wins over what the agent sends: `--files`, `--files-from` or a `--fast*` mode on
 the command line is the set that runs and the file of the event is ignored, and an explicit
-`--hook-event` is the event whatever `hook_event_name` says.
+`--hook-event` is the event whatever `hook_event_name` says. `--exclude-pattern` needs `--files` or
+`--files-from`: it does not filter the file of the event.
 
 The fields are read strictly: `stop_hook_active` counts only as the boolean `true`, and a
 `file_path` that is not a non-empty string is treated as absent. An empty stdin, or one that is

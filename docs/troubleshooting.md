@@ -4,7 +4,7 @@ Common error and warning messages emitted by [`conf:check`](cli/conf-check.md), 
 
 ## `conf:check` errors
 
-Run [`alfil conf:check`](cli/conf-check.md) to validate your configuration without executing any tool. The command exits 1 on the first error and lists warnings inline.
+Run [`alfil conf:check`](cli/conf-check.md) to validate your configuration without executing any tool. The command exits 1 when there is any error. It lists them all, except that inside one flow it may stop at the first, so run it again after fixing it.
 
 ### Flows
 
@@ -24,7 +24,7 @@ Run [`alfil conf:check`](cli/conf-check.md) to validate your configuration witho
 | `Flow 'X' on rule: branch pattern must not be empty.` | Empty key in the `on` map. | Remove the empty entry. |
 | `Flow 'X' on rule for 'pattern': attributes must be an object.` | The value next to a branch pattern is not an array. | Wrap attributes in an array: `'master' => ['execution' => 'full']`. |
 | `Flow 'X' on rule for 'pattern': 'execution' must be one of: …. Did you mean '…'?` | Typo in the mode name. | Apply the suggestion. |
-| `Flow 'X' on rule for 'pattern': unknown attribute 'foo'. Did you mean 'execution'?` | Unknown attribute under `on.<pattern>`. | Today only `execution` is supported. |
+| `Flow 'X' on rule for 'pattern': unknown attribute 'executon'. Did you mean 'execution'?` | Unknown attribute under `on.<pattern>`. | Today only `execution` is supported. |
 
 See [Branch-driven execution mode (`on`)](configuration/flows.md#branch-driven-execution-mode-on).
 
@@ -63,7 +63,7 @@ See [Job dependencies (`needs`)](configuration/flows.md#job-dependencies-needs).
 | `Flow 'X': 'merge-files' is only read from 'flows.options'; it is ignored here.` | The key is in the `options` of a flow. | Move it to `flows.options`: hook conditions need it before any flow is chosen. |
 | `'timeout' (N) is lower than 'fail-after' (M), which will never be reached.` | The job is killed before the threshold can judge it. | Raise `timeout` or drop the threshold. |
 | `'warn-above' must be a positive integer (MB).` | Same family for memory budgets. | Use a positive integer in megabytes. |
-| `'memory' must be either a positive integer (MB) or an object …` | Wrong shape on per-job `memory`. | Use `'memory' => 1500` (short form) or `'memory' => ['reserved' => N, 'warn-above' => …, 'fail-above' => …]`. |
+| `'memory' must be either a positive integer (MB) or an object …` | Wrong shape on per-job `memory`. | Use `'memory' => 1500` (short form) to reserve memory, or `'memory' => ['warn-above' => N, 'fail-above' => M]` to set thresholds. |
 | `'reports' must be a map of format => path.` | Wrong shape. | Use `'reports' => ['sarif' => 'reports/qa.sarif']`. |
 
 See [Options reference](configuration/options.md).
@@ -96,23 +96,27 @@ Apply the suggestion; the canonical keys use kebab-case.
 |---|---|---|
 | `--files and --files-from are mutually exclusive` | Both flags supplied. | Pick one — CSV list or manifest file. |
 | `--fast-dirty and --fast are mutually exclusive` (or any other pair from `--fast` / `--fast-branch` / `--fast-dirty` / `--files` / `--files-from`) | More than one input-set flag. | Each flag defines a different "what to analyse" semantics; pick one. |
+| `no input files provided` (exit 1, nothing runs) | The `--files-from` manifest is empty once blanks and comments are left out. | Skip the command when there is nothing to check. |
+| `--exclude-pattern requires --files or --files-from` | It was used alone or with a `--fast*` mode. | It only filters an explicit list. |
 | `Options --exclude-jobs and --only-jobs cannot be used together.` | Both flags supplied. | Use one or the other. |
 
 ## Runtime — why a job was skipped (`skipReason`)
 
-When a job has `skipped: true` in `--format=json` (or appears with the `⏭` annotation in text mode), the `skipReason` field tells you why. Reference of the values you can see:
+When a job has `skipped: true` in `--format=json` (or appears with `⏩` in text mode), the `skipReason` field tells you why. Reference of the values you can see:
 
 | `skipReason` | Meaning |
 |---|---|
 | `no changes to validate` | `--fast` / `--fast-branch` / `--fast-dirty` produced an empty input set (clean working tree, branch matches base, no staged files). The mode intentionally does **not** fall back to `full`. |
-| `no staged files match its paths` | `--fast`: the change set is non-empty but no staged file falls under the job's `paths`. |
+| `no staged files match its paths` | `--fast`, `--fast-branch` or `--fast-dirty`: the change set is non-empty but no file of it falls under the job's `paths`. |
 | `no input files match its paths` | `--files` / `--files-from`: no file in the supplied list matches the job's `paths`. |
-| `no input files provided` | `--files` empty after CSV split, or `--files-from` manifest empty after stripping blanks / comments. |
 | `tool reported no input files after applying internal exclusions` | PHPStan (`No files found to analyse`) or PHPCS (`All specified files were excluded`) dropped 100 % of the input through its own ruleset. Tolerated since 3.3.3. |
-| `<rule> filter excluded all files` | A per-entry `only-files` / `exclude-files` rule emptied the admission set. The rule name appears in the message. |
+| `no files in the change set match its only-files rule` | The [`only-files`](configuration/flows.md#per-entry-admission-rules-only-files-exclude-files) of the job in this flow matches none of the changed files. |
+| `every file in the change set is filtered by its exclude-files rule` | Its `exclude-files` leaves none. |
 | `needs X failed` | Upstream dependency in `needs` failed. |
 | `needs X was skipped` | Upstream dependency was skipped (e.g. by `only-files` or by an earlier `needs` propagation). |
-| `needs A, B failed` | Multiple upstream failures. |
+| `needs A, B failed` / `needs A, B were skipped` | Multiple upstream failures, or multiple upstream skips. |
+| `needs X did not run` | The run ended before that dependency could start. |
+| `does not fit the cores or memory budget of the run` | The job reserves more than the budget, so it can never be admitted. |
 | `needs A failed, B was skipped` | Mixed causes. |
 | `skipped by fail-fast` | A previous job in the flow failed while `fail-fast: true` was active and this job had not yet started. |
 | `flow memory-budget exceeded` | The flow-level memory budget fired `fail-above`; the job was either killed or never admitted. |
@@ -124,7 +128,7 @@ When a job has `skipped: true` in `--format=json` (or appears with the `⏭` ann
 |---|---|---|
 | `No hooks defined in configuration. Nothing to install.` | The config file has no `hooks` block or it is empty. | Declare at least one hook event under `hooks`. See [Configuration: Hooks](configuration/hooks.md). |
 | `Could not delete $hook hook` / `Error installing hook $hook` | Permission issue writing to the hooks directory. | Check filesystem permissions; ensure `.alfil/hooks/` (or `.githooks/`) is writable. |
-| Existing hooks from another tool | `alfil hook` backs up pre-existing hook scripts to `<hook>.bak` before overwriting. | Inspect the `.bak` file and decide whether to keep the Alfil install or restore the original. |
+| Existing hooks from another tool | `alfil hook` keeps no copy. It overwrites a script with the same name in its directory (in `.git/hooks/` with `--legacy`), and once `core.hooksPath` is set git no longer runs what is in `.git/hooks/`. | Copy your scripts elsewhere before installing, and call them from a [`custom`](tools/custom.md) job. |
 
 ## Configuration file loading
 
@@ -133,10 +137,9 @@ When a job has `skipped: true` in `--format=json` (or appears with the `⏭` ann
 | `Configuration file not found: $path` | `--config=PATH` points at a non-existent file. `$path` is the path as resolved against the current directory (a relative `--config=qa/x.php` shows up as `/your/project/qa/x.php`), so the message tells you which file was actually looked up. Same text and exit code `1` in `conf:check`, `flow`, `flows` and `job`; with `conf:check --format=json` it is `errors[0]` and `valid` is `false`. | Check the path against the directory you run the command from. |
 | `Configuration file not found. Expected alfil.php in .alfil/, in the project root or in qa/ (or pass --config=PATH).` | No `--config` given and no `alfil.php` in `.alfil/`, in the project root nor in `qa/`. | Create one with [`conf:init`](cli/conf-init.md), or pass `--config=PATH`. |
 | `v2 configuration format (Options/Tools) is not supported since 4.0: $path. Migrate it with GitHooks 3.8 ('githooks conf:migrate') before upgrading.` | The file is a v2 configuration: `Options` and/or `Tools` at the top level and no `hooks` / `flows` / `jobs`. 4.0 does not read it. Same text and exit code `1` in every command; `conf:check --format=json` puts it in `errors[0]`. | Migrate with GitHooks 3.8 first, or write the v3 file by hand. See [Upgrading from v2](migration/v2-to-v3.md). |
-| `YAML configuration files are not supported since 4.0: $path. Migrate it with GitHooks 3.8 ('githooks conf:migrate') to alfil.php before upgrading.` | A `.yml` / `.yaml` file, either passed with `--config` or left behind in the project root or `qa/` with no `alfil.php` next to it. The file is rejected on its extension and never parsed. | Migrate with 3.8 (it converts YAML to PHP), then delete the `.yml`. |
+| `YAML configuration files are not supported since 4.0: $path. Migrate it with GitHooks 3.8 ('githooks conf:migrate') to githooks.php before upgrading.` | A `.yml` / `.yaml` file, either passed with `--config` or left behind in the project root or `qa/` with no `alfil.php` next to it. The file is rejected on its extension and never parsed. | Migrate with 3.8 (it converts YAML to PHP), then delete the `.yml`. |
 | `Unsupported configuration file type '.json': $path. Expected a .php file.` | `--config` points at a file whose extension is neither `.php` nor `.yml`. | Pass a `.php` file. |
 | `PHP configuration file does not return an array.` | The `.php` config file is missing `return [ ... ];`. | Ensure the file ends with `return $config;` or similar. |
-| `Alfil only supports php 7.4 or greater.` | PHP version too old. | Upgrade PHP. |
 
 ## CI- and environment-specific
 
@@ -154,7 +157,7 @@ If it still falls back, check that the main branch is known — a clone of a sin
 
 ### Stopping a run
 
-When a CI runner cancels the job, or you press Ctrl-C, Alfil stops the jobs in flight with everything they started (`SIGTERM`, then `SIGKILL` after 5 seconds), skips the ones that had not started, prints the report of what it got to and exits with `128` + the signal: `143` for `SIGTERM`, `130` for Ctrl-C, `129` for a closed terminal. The jobs cut short carry `killedReason: "interrupted by SIGTERM"`. A run stopped this way is not saved to the history.
+When a CI runner cancels the job, or you press Ctrl-C, Alfil stops the jobs in flight with everything they started (`SIGTERM`, then `SIGKILL` after 5 seconds), skips the ones that had not started, prints the report of what it got to and exits with `128` + the signal: `143` for `SIGTERM`, `130` for Ctrl-C, `129` for a closed terminal. The jobs cut short carry `killedReason: "interrupted by SIGTERM"`. A run stopped this way is not saved to the history. With `--repeat`, a run stopped during its first pass prints no report.
 
 This needs the `pcntl` PHP extension. Debian and Ubuntu packages and Homebrew include it in the CLI; the official Docker images do not (`docker-php-ext-install pcntl`). Without it, and always on Windows, the signal kills Alfil at once and what its jobs had started may keep running; `--stats` says so on stderr.
 
@@ -213,6 +216,6 @@ Jobs already running when another fails are allowed to finish naturally. `fail-f
 
 ### Per-flow options ignored in multi-flow runs
 
-When you invoke `alfil flows X Y` (two normal flows) or a mixed meta-flow + extra flows run, per-flow `options:` blocks are intentionally ignored. The cascade collapses to `cli > flows.options > default`. A one-line stderr notice names the ignored sources so you know what is not being applied.
+When you invoke `alfil flows X Y` (two normal flows) or a mixed meta-flow + extra flows run, per-flow `options:` blocks are intentionally ignored. The cascade collapses to `cli > flows.options > default`. A notice on stderr names the ignored sources so you know what is not being applied.
 
 See [`alfil flows` invocation modes](cli/flows.md#invocation-modes).

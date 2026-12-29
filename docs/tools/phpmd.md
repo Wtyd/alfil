@@ -51,4 +51,4 @@ Full:
 
 ## Cache
 
-Default cache location: `.phpmd.cache` (or the `cache-file` from job config). Cleared with `alfil cache:clear`.
+Default cache location: `.phpmd.result-cache.php` (or the `cache-file` from job config). Cleared with `alfil cache:clear`.

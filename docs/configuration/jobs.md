@@ -25,10 +25,15 @@ A job describes a single QA task. Every job must have a `type` that determines w
 | `phpmd` | [PHP Mess Detector](../tools/phpmd.md) | Yes |
 | `parallel-lint` | [Parallel Lint](../tools/parallel-lint.md) | Yes |
 | `psalm` | [Psalm](../tools/psalm.md) | Yes |
+| `php-cs-fixer` | [PHP CS Fixer](../tools/phpcsfixer.md) | Yes |
+| `pint` | [Laravel Pint](../tools/pint.md) | Yes |
+| `rector` | [Rector](../tools/rector.md) | Yes |
 | `phpunit` | [PHPUnit](../tools/phpunit.md) | No |
 | `paratest` | [Paratest](../tools/paratest.md) | No |
+| `pest` | [Pest](../tools/pest.md) | No |
 | `phpcpd` | [PHP Copy Paste Detector](../tools/phpcpd.md) | No |
 | `custom` | [Any command](../tools/custom.md) | Opt-in |
+| `script` | [One executable plus fixed arguments](../tools/custom.md#the-script-type) | No |
 | `commit-msg` | [Commit message validation](../tools/commit-msg.md) | No |
 
 See the [Tools Reference](../tools/index.md) for the full keyword documentation of each type.
@@ -94,8 +99,9 @@ cases:
 
 | Category | Tools | `cores` / native flag |
 |---|---|---|
-| **Controllable** | `phpcs`, `phpcbf`, `psalm`, `parallel-lint`, `paratest` | Interchangeable. `cores: N` ↔ native flag. Allocator + flag both honoured. The flow's `processes` is the absolute ceiling — see [The flow rules](#the-flow-rules) below. |
+| **Controllable** | `phpcs`, `phpcbf`, `psalm`, `parallel-lint`, `paratest`, `pest` (with `parallel`) | Interchangeable. `cores: N` ↔ native flag. Allocator + flag both honoured. The flow's `processes` is the absolute ceiling — see [The flow rules](#the-flow-rules) below. |
 | **Uncontrollable with internal threading** | `phpstan` | `cores: N` reserves N slots in the budget so `--monitor`/2D-allocator account accurately. The worker count itself is read from `.neon`'s `maximumNumberOfProcesses`; no CLI flag exists to force it. When the `.neon` value exceeds a flow's `processes`, [`conf:check`](../cli/conf-check.md) emits a cross-flow warning. |
+| **Uncontrollable, set in the tool's own config** | `php-cs-fixer`, `rector` | They run in parallel by default and Alfil has no flag to limit them. Declare `cores: N` to reserve what they use. |
 | **Single-threaded** | `phpmd`, `phpunit`, `phpcpd` | The tool only uses 1 core. Declaring `cores > 1` reserves slots without benefit and slows admission of other jobs — `conf:check` emits a warning. Omit the key (or set `cores: 1`) on these jobs. |
 | **`custom`** | any user script | No automatic detection. Declare `cores: N` if your script has its own concurrency (`npx eslint --concurrency=N`, parallel make, etc.); the single-threaded warning is suppressed because the system can't inspect external scripts. When `cores > flow.processes`, the same cross-flow warning as phpstan applies. |
 

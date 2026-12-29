@@ -12,7 +12,7 @@ Unit and integration testing framework.
 |---|---|---|---|
 | `config` | String | Path to PHPUnit XML configuration file. | `'phpunit.xml'`, `'tests/phpunit.xml'` |
 | `configuration` | String | Alias for `config`. | `'phpunit.xml'` |
-| `group` | String | Run only tests from specified group(s). | `'integration'`, `'unit,fast'` |
+| `group` | String | Run only tests from specified group(s). | `'integration'` |
 | `exclude-group` | String | Exclude tests from specified group(s). | `'slow'`, `'quarantine'` |
 | `filter` | String | Filter which tests to run by regex pattern. | `'testSomething'`, `'MyClass'` |
 | `log-junit` | String | Log test execution in JUnit XML format. | `'junit.xml'` |
@@ -36,9 +36,19 @@ With groups:
 'phpunit_fast' => [
     'type'          => 'phpunit',
     'config'        => 'phpunit.xml',
-    'exclude-group' => 'slow,quarantine',
+    'exclude-group' => 'slow',
 ],
 ```
+
+!!! warning "Several groups"
+    `'slow,quarantine'` works up to PHPUnit 11. Since PHPUnit 12 the comma is part of the name: no test has that group, nothing is excluded and the job still passes. From PHPUnit 11 on, repeat the flag instead:
+
+    ```php
+    'exclude-group'   => 'slow',
+    'other-arguments' => '--exclude-group=quarantine',
+    ```
+
+    The same goes for `group`, and for the versions of ParaTest and Pest that run on those PHPUnit versions.
 
 ## Why not accelerable?
 

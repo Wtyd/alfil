@@ -124,6 +124,17 @@ Pick the flag form when the surrounding tooling (pipeline DSL, script linter) pr
 
 JSON and XML do not admit every byte, and a tool can print any: a line of a file in latin-1, for instance. In every report, and in the answer to an AI agent, a character that the format does not admit comes out as `�`.
 
+### Several reports from one run
+
+`--output` writes the format of `--format`. To get more formats out of the same run, add one `--report-FORMAT=PATH` for each: `--report-json`, `--report-junit`, `--report-sarif` and `--report-codeclimate`. They work with any `--format`, `text` included, in `flow`, `flows` and `job`:
+
+```bash
+# Readable log, plus one file for each consumer
+alfil flow qa --report-sarif=reports/qa.sarif --report-junit=reports/junit.xml
+```
+
+The files can also be declared in the configuration with `reports`, and left out of one run with `--no-reports`. See [Multi-report](../configuration/options.md#multi-report) for the precedence between them.
+
 ## JSON v2
 
 Machine-readable output for CI pipelines, scripts, and AI tools:
@@ -223,6 +234,7 @@ alfil flow qa --format=json
 | `success` | boolean | `true` if **all** non-skipped jobs passed AND no flow-level `fail-after` / `fail-above` was crossed. |
 | `totalTime` | string | Human-readable wall-clock time. `"0ms"` under `--dry-run`. |
 | `executionMode` | string | `"full"`, `"fast"`, `"fast-branch"`, `"fast-dirty"` or `"files"`. The mode the run was asked for. When `fast-branch` [falls back](../execution-modes.md#fast-branch-fallback) it still says `"fast-branch"`: `warnings` says what the jobs ran in, and each job reads it in `ALFIL_EXECUTION_MODE`. |
+| `dryRun` | boolean | `true` under `--dry-run`: the jobs did not run. |
 | `passed` / `failed` / `skipped` | integer | Counters matching the entries in `jobs[]`. |
 | `timeBudget` | object or null | Flow-level time budget state. `null` when not configured. See [Time budget block](#time-budget-block). |
 | `memoryBudget` | object or null | Flow-level memory budget state. `null` when not configured. See [Memory budget block](#memory-budget-block). |
@@ -232,6 +244,7 @@ alfil flow qa --format=json
 | `flows` | array | Present only in multi-flow runs. List of normal flows actually executed after meta-flow expansion. |
 | `effectiveOptions` | object | Always present in `flow` / `flows` / `job` runs. Each option's `value` and resolved `source`. See [Effective options and conditions header](#effective-options-and-conditions-header). |
 | `warnings` | string[] | Always present (empty when no warnings). Validation warnings emitted on stderr during the run. |
+| `jobs` | object[] | One entry per job of the plan. See [Per-job fields](#per-job-fields). |
 | `deprecations` | object[] | Always present (empty when none). Each entry: `{job, oldKey, newKey, removalVersion, kind}`. In 4.x, `kind` is `config-file-rename` (the configuration was found as `githooks.php`: `oldKey` `githooks.php`, `newKey` `alfil.php`) or `env-var-rename` (the branch came from `GITHOOKS_BRANCH`: `newKey` `ALFIL_BRANCH`); `job` is empty for both and `removalVersion` is `5.0`. `conf:check` adds `package-replaced`: `sebastian/phpcpd` is installed and a job runs it (`oldKey` `sebastian/phpcpd`, `newKey` `phpcpd-next/phpcpd`); `job` and `removalVersion` are empty, since Alfil keeps running it. |
 
 ### Per-job fields
@@ -251,13 +264,14 @@ alfil flow qa --format=json
 | `fixApplied` | boolean | `true` when the job modified files (fix jobs in non dry-run). |
 | `command` | string | Shell command that was executed (always present; useful under `--dry-run`). |
 | `paths` | array | Paths analysed (after fast / fast-branch / files filtering). |
-| `skipped` | boolean | `true` when the job was skipped (fast mode with no matching files, `--exclude-jobs`, fail-fast cancellation, or `fail-above` killing the queue). |
+| `skipped` | boolean | `true` when the job was skipped (fast mode with no matching files, a dependency that failed, fail-fast cancellation, or `fail-above` killing the queue). The jobs left out with `--exclude-jobs` or `--only-jobs` are not in `jobs[]`. |
 | `skipReason` | string or null | Free-form reason string when `skipped: true`. |
 | `threshold` | object or null | Per-job time threshold state. `null` when no `warn-after` / `fail-after` configured. See [Per-job threshold block](#per-job-threshold-block). |
 | `memoryReserved` | integer or null | MB reserved by the 2D allocator for this job. `null` when no short-form `memory:` was declared. |
 | `memoryPeak` | integer or null | Peak RSS observed (MB). `null` when the sampler did not run (no stats / Windows). |
 | `memoryThreshold` | object or null | Per-job memory threshold state. `null` when no `memory` threshold configured. See [Per-job memory threshold block](#per-job-memory-threshold-block). |
 | `killedReason` | string or null | Set when the job was killed mid-run: `"flow memory-budget exceeded"`, `"timeout of 60s exceeded"` (the job's [`timeout`](../configuration/jobs.md#killing-a-job-that-hangs-timeout)), or `"interrupted by SIGTERM"` (`SIGINT`, `SIGHUP`) when the run was [stopped from outside](../troubleshooting.md#stopping-a-run). `null` otherwise. |
+| `needs` | string[] | Present only on jobs that declare [`needs`](../configuration/flows.md#job-dependencies-needs): the names of the jobs it waits for. |
 | `inputFiles` | object | Present on accelerable jobs in files mode. The slice of input files that matched this job's `paths`. |
 
 ### Time budget block
@@ -292,7 +306,7 @@ when not configured:
   "failAfter": 180,
   "warned": false,
   "failed": true,
-  "reason": "execution exceeded fail-after (181.2s)"
+  "reason": "exceeded fail-after"
 }
 ```
 
@@ -319,7 +333,8 @@ configured:
 
 `peakAttribution` is the list of jobs in flight at the peak instant with
 their individual contribution (MB). When `failed: true`, the runtime kills
-jobs in flight via `process->stop(0)` and skips queued ones with reason
+the jobs in flight with everything they started (`SIGTERM`, then `SIGKILL`
+after 5 seconds) and skips queued ones with reason
 `"flow memory-budget exceeded"`.
 
 ### Per-job memory threshold block
@@ -333,7 +348,7 @@ jobs in flight via `process->stop(0)` and skips queued ones with reason
   "failAbove": 2000,
   "warned": false,
   "failed": true,
-  "reason": "peak 2150 MB exceeded fail-above (2000 MB)"
+  "reason": "exceeded fail-above"
 }
 ```
 
@@ -375,7 +390,7 @@ accelerable job's `paths`:
   "source": "files-from",
   "sourcePath": "/tmp/changed.txt",
   "totalProvided": 142,
-  "totalValid": 138,
+  "totalValid": 137,
   "invalid": ["does/not/exist.php"],
   "excludedPatterns": ["**/Generated/**"],
   "excluded": ["src/Generated/Foo.php"],
@@ -383,8 +398,9 @@ accelerable job's `paths`:
 }
 ```
 
-`source` is `"files"` or `"files-from"`. `sourcePath` is the manifest path
-when `--files-from`, `null` for inline `--files`. `excludedPatterns` /
+`source` is `"cli"` (`--files`) or `"files-from"`. `sourcePath` is the manifest path
+when `--files-from`, `null` for inline `--files`. `totalValid` is counted
+after excluding. `excludedPatterns` /
 `excluded` / `totalAfterExclude` are present only when
 `--exclude-pattern` was used. See [How-To: --files / --files-from](files-flag.md).
 
@@ -502,7 +518,7 @@ Skipped jobs emit `<skipped>` elements:
 
 ```xml
 <testcase name="phpstan_src" time="0.000" classname="phpstan">
-  <skipped message="No staged files match the configured paths"/>
+  <skipped message="no staged files match its paths"/>
 </testcase>
 ```
 
