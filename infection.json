@@ -73,13 +73,12 @@
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::155",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpConfigCacheResolver::collectMatches::156",
                 "Wtyd\\Alfil\\Jobs\\PsalmJob::getThreadCapability::70",
-                "Wtyd\\Alfil\\Output\\CI\\GitHubActionsDecorator::emitErrorAnnotations::49",
                 "Wtyd\\Alfil\\Output\\ClaudeCodeResultFormatter::timeBudgetReason::107",
                 "Wtyd\\Alfil\\Output\\JunitResultFormatter::parseSeconds::151",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::countCpusetEntries::191",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::countCpusetSegment::210",
-                "Wtyd\\Alfil\\Utils\\MemoryDetector::detectMacOS::79",
-                "Wtyd\\Alfil\\Utils\\MemoryDetector::readMacOSAvailableMb::91",
+                "Wtyd\\Alfil\\Utils\\MemoryDetector::detectMacOS::80",
+                "Wtyd\\Alfil\\Utils\\MemoryDetector::readMacOSAvailableMb::92",
                 "Wtyd\\Alfil\\Execution\\Process\\MacOsProcessTree::parseChildren",
                 "Wtyd\\Alfil\\Execution\\Process\\MacOsProcessTree::parseStates",
                 "Wtyd\\Alfil\\History\\Percentiles::nearestRank",
@@ -284,9 +283,9 @@
                 "Wtyd\\Alfil\\Utils\\CpuDetector::countCpusetEntries::191",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::countCpusetSegment::210",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::readFileContents::222",
-                "Wtyd\\Alfil\\Utils\\MemoryDetector::detect::33",
-                "Wtyd\\Alfil\\Utils\\MemoryDetector::readMacOSAvailableMb::94",
-                "Wtyd\\Alfil\\Utils\\MemoryDetector::readCgroupMemoryMaxMb::125",
+                "Wtyd\\Alfil\\Utils\\MemoryDetector::detect::34",
+                "Wtyd\\Alfil\\Utils\\MemoryDetector::readMacOSAvailableMb::95",
+                "Wtyd\\Alfil\\Utils\\MemoryDetector::readCgroupMemoryMaxMb::126",
                 "Wtyd\\Alfil\\Execution\\ProcessPool::fillPool",
                 "Wtyd\\Alfil\\History\\RunHistoryReader::extractJobMetric",
                 "Wtyd\\Alfil\\Hooks\\HookRunner::shouldExecute",
@@ -380,11 +379,11 @@
         },
         "UnwrapTrim": {
             "ignore": [
-                "Wtyd\\Alfil\\Output\\CI\\GitHubActionsDecorator::emitErrorAnnotations::50",
+                "Wtyd\\Alfil\\Output\\CI\\GitHubActionsDecorator::emitErrorAnnotations::59",
                 "Wtyd\\Alfil\\Configuration\\ConfigurationChecker::firstToken::203",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::readCgroupQuotaLimit::157",
-                "Wtyd\\Alfil\\Utils\\MemoryDetector::detectMacOS::81",
                 "Wtyd\\Alfil\\Utils\\MemoryDetector::detectMacOS::82",
+                "Wtyd\\Alfil\\Utils\\MemoryDetector::detectMacOS::83",
                 "Wtyd\\Alfil\\Utils\\CpuDetector::detectWindows"
             ]
         },
@@ -402,7 +401,7 @@
             "ignore": [
                 "Wtyd\\Alfil\\Hooks\\HookStatusInspector::getGitHooksPath",
                 "Wtyd\\Alfil\\Jobs\\CacheResolver\\PhpstanCacheResolver::resolveRecursive::39",
-                "Wtyd\\Alfil\\Utils\\MemoryDetector::readMacOSAvailableMb::93"
+                "Wtyd\\Alfil\\Utils\\MemoryDetector::readMacOSAvailableMb::94"
             ]
         },
         "BitwiseOr": {
