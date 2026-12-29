@@ -59,7 +59,7 @@ Add a single command to your `~/.claude/settings.json` (or the project-level
         "hooks": [
           {
             "type": "command",
-            "command": "vendor/bin/alfil flow qa --fast-dirty --format=agent-hook"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && vendor/bin/alfil flow qa --fast-dirty --format=agent-hook"
           }
         ]
       }
@@ -67,6 +67,11 @@ Add a single command to your `~/.claude/settings.json` (or the project-level
   }
 }
 ```
+
+Claude Code runs a hook in the directory the agent is in, and that changes when it runs `cd`. So
+the command goes first to the root of the project, where `alfil.php` and the `paths` of the jobs
+are. `$CLAUDE_PROJECT_DIR` is the directory the session started in, also after the agent enters a
+git worktree: to check the worktree, write `$(git rev-parse --show-toplevel)` instead.
 
 When the agent stops:
 
@@ -120,8 +125,7 @@ Claude Code sends the hook event as JSON on stdin, and for the Stop event it inc
         "hooks": [
           {
             "type": "command",
-            "command": "vendor/bin/alfil",
-            "args": ["flow", "qa", "--fast-dirty", "--format=agent-hook", "--hook-input"]
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && vendor/bin/alfil flow qa --fast-dirty --format=agent-hook --hook-input"
           }
         ]
       }
@@ -158,23 +162,16 @@ shell. On Debian and Ubuntu, `sh` is `dash`, which does not understand bash synt
     parse it. The hook then never blocks, and nothing reports it. Write `cmd >/dev/null 2>&1`
     (POSIX), or set `"shell": "bash"` on the hook.
 
-When the hook needs no shell at all, declare the arguments in `args`. Claude Code then runs
-the command directly, without a shell:
-
-```json
-{
-  "type": "command",
-  "command": "vendor/bin/alfil",
-  "args": ["flow", "qa", "--fast-dirty", "--format=agent-hook"]
-}
-```
+Claude Code can also run a command without a shell, with its arguments in `args`. Do not use it for
+Alfil: without a shell there is no `cd`, and the hook stops working as soon as the agent moves to a
+subdirectory.
 
 ### GitHub Copilot CLI
 
 Copilot CLI reads hooks from `.github/hooks/*.json` and fires `agentStop` when the agent
 ends its turn. It accepts the same stdout protocol — `{"decision":"block","reason":…}` forces
 another turn with the `reason` as the next instruction, and an empty output lets the agent
-stop — so the command is the same one as above, guard included:
+stop — so the same run works, guard included:
 
 ```json
 {
@@ -243,8 +240,7 @@ A PreToolUse hook that runs the flow before every Bash command of the agent:
         "hooks": [
           {
             "type": "command",
-            "command": "vendor/bin/alfil",
-            "args": ["flow", "qa", "--fast-dirty", "--format=agent-hook", "--hook-event=pre-tool-use"]
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && vendor/bin/alfil flow qa --fast-dirty --format=agent-hook --hook-event=pre-tool-use"
           }
         ]
       }
@@ -290,8 +286,7 @@ shape to answer in — no `--hook-event` needed:
         "hooks": [
           {
             "type": "command",
-            "command": "vendor/bin/alfil",
-            "args": ["job", "phpcs_src", "--format=agent-hook", "--hook-input"]
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && vendor/bin/alfil job phpcs_src --format=agent-hook --hook-input"
           }
         ]
       }
@@ -439,8 +434,8 @@ hook before a tool short: Copilot denies the tool call on any non-zero exit, and
 the exit `1` of a broken `alfil.php`.
 
 **OpenAI Codex CLI** — `.codex/hooks.json`. Codex skips a new or changed hook until you approve it
-in `/hooks`, and it may run the hook from a subdirectory, so the path starts at the root of the
-repository.
+in `/hooks`, and it may run the hook from a subdirectory, so the command goes first to the root of
+the repository, where `alfil.php` and the `paths` of the jobs are.
 
 ```json
 {
@@ -450,7 +445,7 @@ repository.
         "hooks": [
           {
             "type": "command",
-            "command": "\"$(git rev-parse --show-toplevel)/vendor/bin/alfil\" flow qa --fast-dirty --format=agent-hook --agent=codex --hook-input",
+            "command": "cd \"$(git rev-parse --show-toplevel)\" && vendor/bin/alfil flow qa --fast-dirty --format=agent-hook --agent=codex --hook-input",
             "timeout": 300
           }
         ]
@@ -474,7 +469,7 @@ adds, updates or moves.
           {
             "name": "alfil",
             "type": "command",
-            "command": "$GEMINI_PROJECT_DIR/vendor/bin/alfil flow qa --fast-dirty --format=agent-hook --agent=gemini --hook-input",
+            "command": "cd \"$GEMINI_PROJECT_DIR\" && vendor/bin/alfil flow qa --fast-dirty --format=agent-hook --agent=gemini --hook-input",
             "timeout": 300000
           }
         ]
