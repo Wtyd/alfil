@@ -139,10 +139,7 @@ class TimeBudgetConfigurationTest extends UnitTestCase
         $result = new ValidationResult();
         TimeBudgetConfiguration::fromArray(['fail-after' => -5], $result);
 
-        $this->assertTrue($result->hasErrors());
-        $errorText = $result->getErrors()[0];
-        $this->assertStringContainsString("'fail-after'", $errorText);
-        $this->assertStringContainsString('positive integer', $errorText);
+        $this->assertSame(["'fail-after' must be a positive integer (seconds)."], $result->getErrors());
     }
 
     /** @test */

@@ -93,7 +93,7 @@ class ParallelFlowsWithoutMemoryBudgetTest extends UnitTestCase
 
     private function config(array $raw): ConfigurationResult
     {
-        $file = tempnam(sys_get_temp_dir(), 'alfil') . '.php';
+        $file = sys_get_temp_dir() . '/alfil-' . uniqid('', true) . '.php';
         file_put_contents($file, "<?php\nreturn " . var_export($raw, true) . ";\n");
         try {
             return (new ConfigurationParser())->parse($file);

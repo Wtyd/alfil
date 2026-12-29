@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\System\Release;
 
 use Tests\ReleaseTestCase;
+use Tests\Utils\ConfigurationFileBuilder;
+use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
  * 4.0 removed the v2 engine. Against the compiled binary: a configuration 4.0
@@ -16,23 +18,56 @@ use Tests\ReleaseTestCase;
  */
 class V2RemovalReleaseTest extends ReleaseTestCase
 {
-    private const V2 = "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan'], "
-        . "'phpstan' => ['executablePath' => 'vendor/bin/phpstan', 'paths' => ['src']]];";
+    use GitSandboxTrait;
 
-    private const NOT_ARRAY = "<?php return 'not an array';";
-
-    private const CAMEL_CASE = "<?php return ['flows' => ['qa' => ['jobs' => ['lint']]], 'jobs' => ['lint' => "
-        . "['type' => 'phpstan', 'executablePath' => 'vendor/bin/phpstan', 'paths' => ['src'], "
-        . "'otherArguments' => '--no-progress', 'ignoreErrorsOnExit' => true]]];";
+    private const COMMANDS = [
+        'flow qa', 'flows qa', 'job ok', 'conf:check', 'hook', 'hook:run pre-commit', 'status', 'cache:clear',
+    ];
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        file_put_contents(self::TESTS_PATH . '/alfil-v2.php', self::V2);
+        $notArray = (new ConfigurationFileBuilder(''))->setBody("return 'not an array';");
+        $camelCase = (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Job('lint', 'phpstan', [
+                'executablePath'     => 'vendor/bin/phpstan',
+                'paths'              => ['src'],
+                'otherArguments'     => '--no-progress',
+                'ignoreErrorsOnExit' => true,
+            ]);
+        file_put_contents(self::TESTS_PATH . '/alfil-v2.php', $this->v2()->buildPhp());
         file_put_contents(self::TESTS_PATH . '/githooks.yml', "hooks:\n  pre-commit: [qa]\n");
-        file_put_contents(self::TESTS_PATH . '/alfil-not-array.php', self::NOT_ARRAY);
-        file_put_contents(self::TESTS_PATH . '/alfil-camelcase.php', self::CAMEL_CASE);
+        file_put_contents(self::TESTS_PATH . '/alfil-not-array.php', $notArray->buildPhp());
+        file_put_contents(self::TESTS_PATH . '/alfil-camelcase.php', $camelCase->buildPhp());
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownGitSandbox();
+
+        parent::tearDown();
+    }
+
+    private function v2(): ConfigurationFileBuilder
+    {
+        return (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->addRootKey('Options', ['execution' => 'full'])
+            ->addRootKey('Tools', ['phpstan'])
+            ->addRootKey('phpstan', ['executablePath' => 'vendor/bin/phpstan', 'paths' => ['src']]);
+    }
+
+    private function valid(): ConfigurationFileBuilder
+    {
+        return (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa']])
+            ->addV3Flow('qa', ['ok', 'cs'])
+            ->addV3Job('ok', 'custom', ['script' => 'touch ran'])
+            ->addV3Job('cs', 'phpcs', ['paths' => ['src']]);
     }
 
     /** The file 4.0 does not read, by kind, and the one line it answers with. */
@@ -49,6 +84,9 @@ class V2RemovalReleaseTest extends ReleaseTestCase
                 return [$file, 'YAML configuration files are not supported since 4.0: ' . realpath($file)
                     . ". Migrate it with GitHooks 3.8 ('githooks conf:migrate') to githooks.php before upgrading."
                 ];
+            case 'missing':
+                $file = self::TESTS_PATH . '/does-not-exist.php';
+                return [$file, 'Configuration file not found: ' . realpath(self::TESTS_PATH) . '/does-not-exist.php'];
             default:
                 return [self::TESTS_PATH . '/alfil-not-array.php', 'PHP configuration file does not return an array.'];
         }
@@ -73,7 +111,7 @@ class V2RemovalReleaseTest extends ReleaseTestCase
      * @test
      * @dataProvider rejectedConfigurations
      *
-     * Rows 1–8 and 10–15 of the decision table: the whole output is the one
+     * Rows 1–8, 10–15 and 18–35 of the decision table: the whole output is the one
      * line (`conf:check` prefixes its error marker), exit 1, in every command.
      */
     public function a_configuration_4_0_does_not_read_is_rejected_with_one_line(string $kind, string $command): void
@@ -90,15 +128,105 @@ class V2RemovalReleaseTest extends ReleaseTestCase
     public function rejectedConfigurations(): array
     {
         $cases = [];
-        foreach (['flow qa', 'flows qa', 'job ok', 'conf:check', 'hook', 'hook:run pre-commit', 'status', 'cache:clear'] as $command) {
-            $cases["v2 × $command"] = ['v2', $command];
-        }
-        foreach (['yaml', 'not-array'] as $kind) {
-            foreach (['flow qa', 'conf:check', 'hook'] as $command) {
+        foreach (['v2', 'yaml', 'not-array', 'missing'] as $kind) {
+            foreach (self::COMMANDS as $command) {
                 $cases["$kind × $command"] = [$kind, $command];
             }
         }
         return $cases;
+    }
+
+    /**
+     * @test
+     * @dataProvider configurationsTheLookupRejects
+     *
+     * Rows 36–37: without `--config`, what the lookup settles on is rejected
+     * the same way, and the next location is not tried.
+     *
+     * @param array<string, string> $files
+     * @param array{int, string}|null $hook what `hook` answers, when it is not the rejection
+     */
+    public function what_the_lookup_settles_on_is_rejected_the_same_way(array $files, string $message, ?array $hook): void
+    {
+        $this->enterSandbox($files);
+        $message = str_replace('<cwd>', (string) getcwd(), $message);
+        $expected = array_fill_keys(self::COMMANDS, [1, $message]);
+        $expected['conf:check'] = [1, "❌ $message"];
+        $expected['hook'] = $hook ?? $expected['hook'];
+
+        $answers = [];
+        foreach (self::COMMANDS as $command) {
+            $answers[$command] = $this->invoke($command);
+        }
+
+        $this->assertSame($expected, $answers);
+    }
+
+    /** @return array<string, array{array<string, string>, string, array{int, string}|null}> */
+    public function configurationsTheLookupRejects(): array
+    {
+        return [
+            'v2 in .alfil/, a valid file in the root' => [
+                ['.alfil/alfil.php' => $this->v2()->buildPhp(), 'alfil.php' => $this->valid()->buildPhp()],
+                'v2 configuration format (Options/Tools) is not supported since 4.0: <cwd>/.alfil/alfil.php. '
+                    . "Migrate it with GitHooks 3.8 ('githooks conf:migrate') before upgrading.",
+                null,
+            ],
+            // Nothing to reject: `hook` still has the minimal install to offer.
+            'no file in any location' => [
+                [],
+                'Configuration file not found. Expected alfil.php in .alfil/, in the project root or in qa/ '
+                    . '(or pass --config=PATH).',
+                [0, 'Hook pre-commit created'],
+            ],
+        ];
+    }
+
+    /**
+     * @test
+     *
+     * Row 38: a file 4.0 does read, with an error in it. What runs, installs
+     * or deletes stops at that line, before doing any of it.
+     */
+    public function a_configuration_with_an_error_runs_installs_and_deletes_nothing(): void
+    {
+        $this->enterSandbox([
+            'alfil.php' => $this->valid()->setV3GlobalOptions(['processes' => 0])->buildPhp(),
+            '.phpcs.cache' => 'the cache of the job',
+        ]);
+
+        $answers = [];
+        foreach (['flow qa', 'flows qa', 'job ok', 'hook:run pre-commit', 'cache:clear', 'hook'] as $command) {
+            $answers[$command] = $this->invoke($command);
+        }
+
+        $rejection = [1, "'processes' must be a positive integer."];
+        $this->assertSame([
+            'flow qa' => $rejection,
+            'flows qa' => $rejection,
+            'job ok' => $rejection,
+            'hook:run pre-commit' => $rejection,
+            'cache:clear' => $rejection,
+            'hook' => [1, "❌ 'processes' must be a positive integer."],
+        ], $answers);
+        $this->assertSame(['.git', '.phpcs.cache', 'alfil.php'], array_values(array_diff((array) scandir('.'), ['.', '..'])));
+    }
+
+    /**
+     * A repository of its own to run in, where the lookup finds the given
+     * files and nothing of this project.
+     *
+     * @param array<string, string> $files
+     */
+    private function enterSandbox(array $files): void
+    {
+        $this->alfil = (string) realpath($this->alfil);
+        $this->setUpGitSandbox();
+
+        foreach ($files as $path => $contents) {
+            @mkdir(dirname($path), 0755, true);
+            file_put_contents($path, $contents);
+        }
     }
 
     /** @test Row 9: the JSON form carries the rejection as its only error, no v3 blocks. */

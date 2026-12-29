@@ -175,6 +175,16 @@ class JobConfigurationTest extends UnitTestCase
     }
 
     /** @test */
+    public function it_reports_error_when_type_is_not_a_string()
+    {
+        $result = new ValidationResult();
+        $job = JobConfiguration::fromArray('bad_job', ['type' => 7], $result, new JobRegistry());
+
+        $this->assertNull($job);
+        $this->assertSame(["Job 'bad_job': 'type' must be a string."], $result->getErrors());
+    }
+
+    /** @test */
     public function it_reports_error_for_custom_without_script()
     {
         $result = new ValidationResult();
@@ -246,6 +256,32 @@ class JobConfigurationTest extends UnitTestCase
         ], $result, new JobRegistry());
 
         $this->assertWarningEquals("Job 'test': key 'ignore' expects an array or string.", $result);
+    }
+
+    /**
+     * @test
+     * @dataProvider argumentsOfTheWrongKind
+     *
+     * @param mixed $value
+     */
+    public function it_says_which_kind_of_value_an_argument_expects(string $type, string $key, $value, string $expected)
+    {
+        $result = new ValidationResult();
+        JobConfiguration::fromArray('test', ['type' => $type, $key => $value], $result, new JobRegistry());
+
+        $this->assertSame([], $result->getErrors());
+        $this->assertSame(["Job 'test': key '$key' expects $expected."], $result->getWarnings());
+    }
+
+    /** @return array<string, array{string, string, mixed, string}> */
+    public function argumentsOfTheWrongKind(): array
+    {
+        return [
+            'value'     => ['phpstan', 'config', ['phpstan.neon'], 'a string or integer'],
+            'key_value' => ['phpcpd', 'min-lines', 5.5, 'a string or integer'],
+            'boolean'   => ['phpstan', 'no-progress', 'yes', 'a boolean value'],
+            'repeat'    => ['parallel-lint', 'exclude', 'vendor', 'an array'],
+        ];
     }
 
     /** @test */
@@ -550,12 +586,14 @@ class JobConfigurationTest extends UnitTestCase
             'paths'       => ['src'],
             'files'       => ['src/X.php'],
             'files-from'  => 'changed.txt',
+            'exclude-pattern' => 'tests/**',
         ], $result, new JobRegistry());
 
         $this->assertTrue($result->hasErrors());
         $errors = implode("\n", $result->getErrors());
         $this->assertStringContainsString("Job 'phpstan_src': key 'files' is CLI-only", $errors);
         $this->assertStringContainsString("Job 'phpstan_src': key 'files-from' is CLI-only", $errors);
+        $this->assertStringContainsString("Job 'phpstan_src': key 'exclude-pattern' is CLI-only", $errors);
     }
 
     /** @test */
@@ -571,6 +609,53 @@ class JobConfigurationTest extends UnitTestCase
 
         $this->assertEmpty($result->getWarnings());
         $this->assertFalse($result->hasErrors());
+    }
+
+    /**
+     * @test
+     * @dataProvider everyTypeThatRunsACommand
+     *
+     * The keys no tool in particular owns. The types do not share one list of
+     * known keys, so one missing from a list is a warning for whoever uses it
+     * there and nowhere else.
+     *
+     * @param array<string, string[]> $paths
+     */
+    public function every_type_takes_the_keys_common_to_all(string $type, array $paths)
+    {
+        $result = new ValidationResult();
+        JobConfiguration::fromArray('test', $paths + [
+            'type'                  => $type,
+            'executable-path'       => 'bin/tool',
+            'executable-prefix'     => 'docker exec app',
+            'other-arguments'       => '--verbose',
+            'execution'             => ExecutionMode::FULL,
+            'accelerable'           => false,
+            'cores'                 => 1,
+            'ignore-errors-on-exit' => true,
+            'fail-fast'             => false,
+            'warn-after'            => 10,
+            'fail-after'            => 20,
+            'timeout'               => 30,
+            'memory'                => 100,
+            'junit'                 => 'junit.xml',
+        ], $result, new JobRegistry());
+
+        $this->assertSame([], $result->getErrors());
+        $this->assertSame([], $result->getWarnings());
+    }
+
+    /** @return array<string, array{string, array<string, string[]>}> */
+    public function everyTypeThatRunsACommand(): array
+    {
+        $withoutPaths = ['phpunit', 'paratest', 'script'];
+        $rows = [];
+        // commit-msg runs no command, and rejects most of these keys.
+        foreach (array_diff((new JobRegistry())->supportedTypes(), ['commit-msg']) as $type) {
+            $rows[$type] = [$type, in_array($type, $withoutPaths, true) ? [] : ['paths' => ['src']]];
+        }
+
+        return $rows;
     }
 
     /** @test */

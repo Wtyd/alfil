@@ -48,15 +48,21 @@ class AlfilDirectoryReleaseTest extends ReleaseTestCase
      * read, whose pre-commit hook leaves a marker when it fires. The hook
      * calls this very binary.
      */
-    private function config(string $path, string $job = 'lint'): void
+    private function config(string $path, string $job = 'lint', string $marker = 'hook-fired.marker'): void
     {
-        $config = [
-            'hooks' => ['command' => "$this->binary", 'pre-commit' => ['qa']],
-            'flows' => ['qa' => ['jobs' => [$job]]],
-            'jobs'  => [$job => ['type' => 'custom', 'script' => 'touch hook-fired.marker']],
-        ];
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['command' => $this->binary, 'pre-commit' => ['qa']])
+            ->addV3Flow('qa', [$job])
+            ->addV3Job($job, 'custom', ['script' => "touch $marker"]);
+        $this->writeConfig($path);
+    }
+
+    /** Writes what the builder has, in the sandbox. */
+    private function writeConfig(string $path): void
+    {
         @mkdir(dirname($path), 0755, true);
-        file_put_contents($path, "<?php\nreturn " . var_export($config, true) . ";\n");
+        file_put_contents($path, $this->configurationFileBuilder->buildV3Php());
     }
 
     /**
@@ -120,6 +126,109 @@ class AlfilDirectoryReleaseTest extends ReleaseTestCase
             $check['warnings']
         );
         $this->assertSame(['from_alfil'], array_column($run['jobs'], 'name'));
+    }
+
+    /**
+     * @test
+     * @dataProvider whoNamesTheFile
+     *
+     * The nine commands that read a configuration read the same one, with its
+     * override. A hook that read another file than `conf:check` would run what
+     * nobody validated.
+     */
+    public function every_command_reads_the_same_file(string $chosen, string $passedOver, string $option): void
+    {
+        $this->configOf('chosen', $chosen, 'pre-commit', 2);
+        $this->configOf('passed_over', $passedOver, 'pre-push', 7);
+        $this->configurationFileBuilder->withoutDefaults()->setV3GlobalOptions(['processes' => 3]);
+        $this->writeConfig(substr($chosen, 0, -4) . '.local.php');
+
+        // First, and alone: the other runs leave the same marker.
+        $this->alfil("hook:run pre-commit $option");
+        $read = ['hook:run' => glob('*.ran')];
+        foreach (['flow qa', 'flows qa', 'job chosen'] as $run) {
+            $read[$run] = array_column($this->payload("$run --format=json $option")['jobs'], 'name');
+        }
+        $read['conf:check'] = $this->payload("conf:check --format=json $option")['options']['processes'];
+        $read['system:info'] = $this->payload("system:info --format=json $option")['processes'];
+        $read['status'] = array_column($this->payload("status --format=json $option")['events'], 'event');
+        $read['cache:clear'] = $this->alfil("cache:clear chosen $option")[0];
+        $this->alfil("hook $option");
+        $read['hook'] = glob('.alfil/hooks/*');
+
+        $this->assertSame([
+            'hook:run' => ['chosen.ran'],
+            'flow qa' => ['chosen'],
+            'flows qa' => ['chosen'],
+            'job chosen' => ['chosen'],
+            'conf:check' => 3,
+            'system:info' => 3,
+            'status' => ['pre-commit'],
+            'cache:clear' => 0,
+            'hook' => ['.alfil/hooks/pre-commit'],
+        ], $read);
+    }
+
+    /** @return array<string, array{string, string, string}> the file to read, the one to pass over, the option */
+    public function whoNamesTheFile(): array
+    {
+        return [
+            'the lookup: .alfil/ over the root' => ['.alfil/alfil.php', 'alfil.php', ''],
+            '--config, over .alfil/' => ['the conf/ci.php', '.alfil/alfil.php', "--config='the conf/ci.php'"],
+        ];
+    }
+
+    /** One job that leaves `<job>.ran`, for one event, with its own number of processes. */
+    private function configOf(string $job, string $path, string $event, int $processes): void
+    {
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks([$event => ['qa']])
+            ->setV3GlobalOptions(['processes' => $processes])
+            ->addV3Flow('qa', [$job])
+            ->addV3Job($job, 'custom', ['script' => "touch $job.ran"]);
+        $this->writeConfig($path);
+    }
+
+    /**
+     * @test
+     * The paths in the file start where Alfil runs, not where the file is:
+     * moving it to `.alfil/` changes neither the tool, nor what it analyses,
+     * nor where the report goes.
+     */
+    public function the_paths_of_the_configuration_start_in_the_working_directory(): void
+    {
+        foreach (['.' => 'root', '.alfil' => 'beside_the_file', 'sub' => 'sub'] as $directory => $name) {
+            mkdir("$directory/src", 0755, true);
+            mkdir("$directory/tools");
+            touch("$directory/src/$name.php");
+            file_put_contents("$directory/tools/ls.sh", "#!/bin/sh\necho \"$name: \$(ls \$1)\"\n");
+            chmod("$directory/tools/ls.sh", 0755);
+        }
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['reports' => ['json' => 'out/qa.json']])
+            ->addV3Flow('qa', ['ls'])
+            ->addV3Job('ls', 'custom', ['executable-path' => 'tools/ls.sh', 'paths' => ['src']]);
+        $this->writeConfig('.alfil/alfil.php');
+        $config = getcwd() . '/.alfil/alfil.php';
+
+        $this->alfil('flow qa');
+        chdir('sub');
+        $this->alfil("flow qa --config=$config");
+        chdir('..');
+
+        $analysed = [];
+        foreach (['out/qa.json', '.alfil/out/qa.json', 'sub/out/qa.json'] as $report) {
+            $analysed[$report] = is_file($report)
+                ? trim(json_decode((string) file_get_contents($report), true)['jobs'][0]['output'])
+                : null;
+        }
+        $this->assertSame([
+            'out/qa.json' => 'root: root.php',
+            '.alfil/out/qa.json' => null,
+            'sub/out/qa.json' => 'sub: sub.php',
+        ], $analysed);
     }
 
     /** @test A project without `.alfil/` reads what it read: the root, with not a word about it. */
@@ -245,6 +354,33 @@ class AlfilDirectoryReleaseTest extends ReleaseTestCase
             ['configured' => true, 'value' => '.alfil/hooks', 'directory' => '.alfil/hooks', 'legacy' => false],
             $this->payload('status --format=json')['hooksPath']
         );
+    }
+
+    /** @test The second `hook` finds everything done: the same bytes, still executable, and one value in git. */
+    public function installing_the_hooks_twice_is_the_same_as_installing_them_once(): void
+    {
+        $this->config('.alfil/alfil.php');
+        $this->alfil('hook');
+        $script = (string) file_get_contents('.alfil/hooks/pre-commit');
+
+        [$exitCode, $stdout] = $this->alfil('hook');
+
+        $this->assertSame(0, $exitCode, $stdout);
+        $this->assertSame(['.', '..', 'pre-commit'], scandir('.alfil/hooks'));
+        $this->assertSame($script, file_get_contents('.alfil/hooks/pre-commit'));
+        $this->assertSame(".alfil/hooks\n", shell_exec('git config --local --get-all core.hooksPath'));
+        $this->assertTrue($this->commitFiresTheHook());
+    }
+
+    /** @test The script names no job: a commit runs what the configuration says at that moment. */
+    public function a_change_in_the_jobs_of_the_flow_needs_no_reinstall(): void
+    {
+        $this->config('.alfil/alfil.php');
+        $this->alfil('hook');
+        $this->config('.alfil/alfil.php', 'phpcs', 'changed.marker');
+
+        $this->assertFalse($this->commitFiresTheHook(), 'the job that was there when the hooks were installed');
+        $this->assertFileExists('changed.marker');
     }
 
     /**

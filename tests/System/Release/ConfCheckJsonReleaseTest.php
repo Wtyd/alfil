@@ -175,6 +175,35 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * 3.8 — an empty `paths` is not "analyse everything": the tool gets no path
+     * at all and most of them answer with a usage error. One job of each type
+     * that warns, and one that does have paths.
+     *
+     * @test
+     */
+    public function an_empty_paths_list_is_reported_whatever_the_tool(): void
+    {
+        $types = ['phpcs', 'phpcbf', 'parallel-lint', 'phpstan', 'psalm', 'phpcpd', 'php-cs-fixer', 'pint', 'rector'];
+        $jobs = ['with_paths' => ['type' => 'phpcs', 'paths' => ['src']]];
+        $expected = [];
+        foreach ($types as $type) {
+            $jobs[$type] = ['type' => $type, 'paths' => []];
+            $expected[] = "Job '$type': key 'paths' is an empty list; the tool will run without any path.";
+        }
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => array_keys($jobs)]])
+            ->setV3Jobs($jobs);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        passthru("$this->alfil conf:check --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+        $decoded = json_decode($this->getActualOutput(), true);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame($expected, array_values(preg_grep("/key 'paths'/", $decoded['warnings'])));
+    }
+
+    /**
      * 4.1 — the payload is written as data. A job's command is free text:
      * `grep '\<TODO\>'` lost its backslashes on the way to stdout — an illegal
      * escape inside a JSON string — and `<info>` its tags.

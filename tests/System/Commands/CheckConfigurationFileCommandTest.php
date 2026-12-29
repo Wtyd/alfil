@@ -86,6 +86,8 @@ class CheckConfigurationFileCommandTest extends SystemTestCase
             ->setV3Jobs([
                 'phpcpd_all' => [
                     'type' => 'phpcpd',
+                    // Without it, the row would depend on what is in vendor/bin.
+                    'executable-path' => 'php tools/phpcpd',
                     'paths' => ['./'],
                     'exclude' => [
                         'vendor', 'tools', 'config', 'qa', 'bootstrap',
@@ -100,7 +102,18 @@ class CheckConfigurationFileCommandTest extends SystemTestCase
         $configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
 
         $this->artisan("conf:check --config=$configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->expectsTable(
+                ['Job', 'Command', 'Status'],
+                [
+                    [
+                        'phpcpd_all',
+                        'php tools/phpcpd --exclude vendor --exclude tools --exclude config --exclude ...',
+                        '✔',
+                    ],
+                ]
+            )
+            ->expectsOutput('The configuration file has the correct format.');
     }
 
     /** @test A relative --config resolves against the project root, not the default lookup. */
@@ -162,7 +175,11 @@ class CheckConfigurationFileCommandTest extends SystemTestCase
         $configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
 
         $this->artisan("conf:check --config=$configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->expectsTable(
+                ['Hook Event', 'Targets'],
+                [['pre-commit', 'qa [on: main; exclude-on: wip; files: src/; exclude: tests/]']]
+            );
     }
 
     /** @test */
@@ -247,6 +264,27 @@ class CheckConfigurationFileCommandTest extends SystemTestCase
     }
 
     /** @test */
+    function tells_a_meta_flow_from_a_flow_in_the_flows_table()
+    {
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Hooks([])
+            ->setV3Jobs(['lint' => ['type' => 'custom', 'script' => 'true'], 'docs' => ['type' => 'custom', 'script' => 'true']])
+            ->setV3Flows([
+                'qa'  => ['jobs' => ['lint', 'docs']],
+                'web' => ['jobs' => ['docs']],
+                'ci'  => ['flows' => ['qa', 'web']],
+            ])
+            ->buildInFileSystem();
+
+        $configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
+
+        $this->artisan("conf:check --config=$configPath")
+            ->assertExitCode(0)
+            ->expectsTable(['Flow', 'Jobs / Flows'], [['qa', 'lint, docs'], ['web', 'docs'], ['ci (meta)', '→ qa, web']]);
+    }
+
+    /** @test */
     function check_does_not_crash_when_phpmd_rules_file_path_is_missing()
     {
         $this->configurationFileBuilder
@@ -254,6 +292,7 @@ class CheckConfigurationFileCommandTest extends SystemTestCase
             ->setV3Jobs([
                 'phpmd_src' => [
                     'type' => 'phpmd',
+                    'executable-path' => 'php tools/phpmd',
                     'paths' => ['src'],
                     'rules' => 'qa/nonexistent-ruleset.xml',
                 ],
@@ -264,7 +303,18 @@ class CheckConfigurationFileCommandTest extends SystemTestCase
         $configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
 
         $this->artisan("conf:check --config=$configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->expectsTable(
+                ['Job', 'Command', 'Status'],
+                [
+                    [
+                        'phpmd_src',
+                        'php tools/phpmd src ansi qa/nonexistent-ruleset.xml',
+                        "rules file 'qa/nonexistent-ruleset.xml' not found",
+                    ],
+                ]
+            )
+            ->expectsOutput('The configuration format is correct, but some jobs have validation warnings (see Status column).');
     }
 
     /** @test */

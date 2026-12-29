@@ -66,9 +66,13 @@ class StatusCommandTest extends SystemTestCase
         /** @var HookStatusInspectorFake $inspector */
         $inspector = $this->app->make(HookStatusInspector::class);
         $inspector->setHooksPathValue('.githooks');
+        mkdir($this->path . '/.githooks', 0777, true);
+        file_put_contents($this->path . '/.githooks/pre-commit', '#!/bin/sh');
 
         $this->artisan("status --config=$this->configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->containsStringInOutput('hooks path: .githooks (configured via core.hooksPath)')
+            ->containsStringInOutput('| pre-commit | synced | qa      |');
     }
 
     /** @test */
@@ -79,15 +83,17 @@ class StatusCommandTest extends SystemTestCase
         $inspector->setHooksPathValue('custom/hooks/path');
 
         $this->artisan("status --config=$this->configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->containsStringInOutput("hooks path: custom/hooks/path (not .alfil/hooks — run 'alfil hook' to fix)");
     }
 
     /** @test */
     public function renders_missing_status_when_hook_is_configured_but_not_installed()
     {
-        // .githooks/ directory absent — configured hook is MISSING
+        // The whole row: the legend names the three statuses whatever the table says.
         $this->artisan("status --config=$this->configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->containsStringInOutput('| pre-commit | missing | qa      |');
     }
 
     /** @test */
@@ -102,7 +108,8 @@ class StatusCommandTest extends SystemTestCase
         file_put_contents($this->path . '/.githooks/post-checkout', '#!/bin/sh');
 
         $this->artisan("status --config=$this->configPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->containsStringInOutput('| post-checkout | orphan | (not in configuration) |');
     }
 
     /** @test A .yml is rejected on its extension, before anything is read. */

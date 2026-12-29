@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Configuration;
 
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
+use Wtyd\Alfil\Configuration\ConfigurationResult;
 use Wtyd\Alfil\Configuration\Exception\UnsupportedConfigurationFormatException;
 
 class ConfigurationParserTest extends UnitTestCase
@@ -490,6 +492,44 @@ PHP;
         $this->assertNotNull($lintFlow);
         $this->assertTrue($lintFlow->getOptions()->isFailFast());
         $this->assertEquals(['phpcs_src', 'phpmd_src'], $lintFlow->getJobs());
+    }
+
+    /**
+     * @test
+     * @dataProvider theDistributedTemplate
+     *
+     * `conf:init` copies the file as it is, and its examples are there to be
+     * uncommented.
+     *
+     * @param string[] $jobs
+     */
+    public function it_reads_the_distributed_template_without_a_complaint(string $template, array $jobs)
+    {
+        file_put_contents($this->fixturesPath . '/alfil.php', $template);
+
+        $result = (new ConfigurationParser($this->fixturesPath))->parse();
+
+        $this->assertSame([], $result->getValidation()->getErrors());
+        $this->assertSame([], $result->getValidation()->getWarnings());
+        $this->assertSame($jobs, array_keys($result->getJobs()));
+    }
+
+    /** @return array<string, array{string, string[]}> */
+    public function theDistributedTemplate(): array
+    {
+        $template = (string) file_get_contents(dirname(__DIR__, 3) . '/qa/alfil.dist.php');
+
+        return [
+            'as it is' => [$template, ['phpcs-src']],
+            // A commented line of code starts with a key or closes an array; the rest is prose.
+            'with every example uncommented' => [
+                (string) preg_replace('~^(?: *// *)+(?=[\'\]])~m', '', $template),
+                [
+                    'phpcs-src', 'phpcbf-src', 'phpstan-src', 'phpmd-src', 'parallel-lint', 'phpcpd-all',
+                    'phpunit-all', 'psalm-src', 'composer-audit', 'eslint',
+                ],
+            ],
+        ];
     }
 
     /** @test */
@@ -1403,6 +1443,112 @@ PHP;
         $this->assertSame('phpstan', $child->getType(), 'type inherited from parent');
         $this->assertSame(['src'], $child->getPaths(), 'paths inherited from parent');
         $this->assertSame('9', $child->getConfig()['level'] ?? null, 'level overridden by child');
+    }
+
+    /**
+     * @test
+     * @dataProvider jobsThatExtend
+     *
+     * `extends` is shorthand: the child is the job it would be with every key
+     * written in it, and the parent, in the same flow, is still its own job.
+     *
+     * @param array<string, array<string, mixed>> $jobs
+     * @param array<string, mixed> $child the same child, with nothing left to inherit
+     * @param string[] $warnings
+     */
+    public function a_job_that_extends_is_read_as_if_it_were_written_in_full(array $jobs, array $child, array $warnings)
+    {
+        $extending = $this->parseTheJobs($jobs);
+        $inFull = $this->parseTheJobs(array_replace($jobs, ['child' => $child]));
+
+        $this->assertEquals($inFull->getJobs(), $extending->getJobs());
+        $this->assertSame([], $extending->getValidation()->getErrors());
+        $this->assertSame($warnings, $extending->getValidation()->getWarnings());
+    }
+
+    /** @return array<string, array{array<string, array<string, mixed>>, array<string, mixed>, string[]}> */
+    public function jobsThatExtend(): array
+    {
+        $phpcs = ['type' => 'phpcs', 'standard' => 'PSR12', 'paths' => ['src', 'app']];
+        $custom = ['type' => 'custom', 'script' => 'true'];
+        $limits = ['warn-above' => 100, 'fail-above' => 200];
+
+        return [
+            'from a parent declared further down' => [
+                ['child' => ['extends' => 'parent'], 'parent' => $phpcs],
+                $phpcs,
+                [],
+            ],
+            'a shorter list, which replaces the whole list' => [
+                ['parent' => $phpcs, 'child' => ['extends' => 'parent', 'paths' => ['tests']]],
+                ['type' => 'phpcs', 'standard' => 'PSR12', 'paths' => ['tests']],
+                [],
+            ],
+            'half a map, which replaces the whole map' => [
+                ['parent' => $custom + ['memory' => $limits], 'child' => ['extends' => 'parent', 'memory' => ['fail-above' => 900]]],
+                $custom + ['memory' => ['fail-above' => 900]],
+                [],
+            ],
+            'null, which is not the same as not saying it' => [
+                ['parent' => $custom + ['executable-prefix' => 'env'], 'child' => ['extends' => 'parent', 'executable-prefix' => null]],
+                $custom + ['executable-prefix' => null],
+                [],
+            ],
+            'another type, with the same keys' => [
+                ['parent' => $phpcs, 'child' => ['extends' => 'parent', 'type' => 'phpcbf']],
+                ['type' => 'phpcbf', 'standard' => 'PSR12', 'paths' => ['src', 'app']],
+                [],
+            ],
+            'another type, without one of the keys' => [
+                ['parent' => $phpcs, 'child' => ['extends' => 'parent', 'type' => 'custom', 'script' => 'true']],
+                $custom + ['standard' => 'PSR12', 'paths' => ['src', 'app']],
+                ["Job 'child': unknown key 'standard' for type 'custom'."],
+            ],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider parentsThatAreNotAJob
+     *
+     * A job that is only there to be extended is still a job, and has to be a
+     * valid one: what it lacks is said even if the child has it.
+     *
+     * @param array<string, mixed> $parent
+     */
+    public function a_parent_that_is_not_a_valid_job_is_an_error_even_if_the_child_is(array $parent, string $error)
+    {
+        $result = $this->parseTheJobs([
+            'parent' => $parent,
+            'child'  => ['extends' => 'parent', 'type' => 'custom', 'script' => 'true'],
+        ]);
+
+        $this->assertSame([$error], $result->getValidation()->getErrors());
+    }
+
+    /** @return array<string, array{array<string, mixed>, string}> */
+    public function parentsThatAreNotAJob(): array
+    {
+        return [
+            'without a type' => [['paths' => ['src']], "Job 'parent' is missing the required 'type' key."],
+            'custom, without a command' => [
+                ['type' => 'custom'],
+                "Job 'parent': custom jobs require a 'script' or 'executable-path' key.",
+            ],
+        ];
+    }
+
+    /** @param array<string, array<string, mixed>> $jobs all of them in one flow */
+    private function parseTheJobs(array $jobs): ConfigurationResult
+    {
+        (new ConfigurationFileBuilder($this->fixturesPath))
+            ->setName('alfil.php')
+            ->withoutDefaults()
+            ->addV3Flow('qa', array_keys($jobs))
+            ->setV3Jobs($jobs)
+            ->buildInFileSystem();
+
+        return (new ConfigurationParser($this->fixturesPath))->parse();
     }
 
     /** @test */

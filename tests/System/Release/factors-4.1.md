@@ -62,7 +62,7 @@ real ones are the fixtures of `tests/Unit/Flaky/fixtures/`.
 for real and a commit has to fire them. The decision tables are in
 `tests/Unit/Configuration/factors.md`, `tests/Unit/Hooks/factors-githooks-entries.md` («4.1 · two
 locations») and `tests/Unit/History/factors.md`; every row below fails against the release candidate
-built before the directory existed, except the one marked *unchanged*.
+built before the directory existed, except the ones marked *unchanged*.
 
 ```
 INVARIANTE(S):
@@ -75,12 +75,17 @@ INVARIANTE(S):
 | Part | Found in the project | Result | test |
 |---|---|---|---|
 | configuration | `.alfil/alfil.php` and `alfil.php` | the first is read by `conf:check` and by a run; the other is named as ignored | `the_configuration_of_the_alfil_directory_is_read_first` |
+| configuration | `.alfil/alfil.php` with its `.local.php`, and `alfil.php` | the nine commands that read a configuration read the first, with its override | `every_command_reads_the_same_file` |
+| configuration | the same, and `--config` naming a third file, in a directory with a space | the nine read that one | `every_command_reads_the_same_file` |
+| configuration | `.alfil/alfil.php` with a relative tool, `paths` and report; run from the root, and from `sub/` with `--config` | the three start in the working directory, never beside the file | `the_paths_of_the_configuration_start_in_the_working_directory` |
 | configuration | only `alfil.php` (*unchanged*) | read, no warning, no deprecation | `a_project_without_the_directory_reads_its_configuration_as_before` |
 | configuration | `.alfil/alfil.php`, `alfil.local.php` in the root | the override is reported as not applied | `an_override_left_behind_in_the_root_is_reported` |
 | configuration | none; `conf:init -n` | `.alfil/alfil.php` created and read; no `.gitignore` written | `conf_init_creates_the_configuration_in_the_alfil_directory` |
 | history | none; a run with `--save-history` | written to `.alfil/history`; `git status` lists the configuration and nothing of the history | `the_run_history_is_written_to_the_alfil_directory_and_git_does_not_see_it` |
 | history | two runs in `.githooks/history` | `profile:list` shows them with the new one; a window of three, at the fourth run, drops the oldest from the old directory | `a_history_recorded_before_is_read_and_rotated_with_the_new_one` |
 | hooks | none | `.alfil/hooks`, `core.hooksPath` set to it, a commit fires the hook | `a_new_project_gets_its_hooks_in_the_alfil_directory` |
+| hooks | `.alfil/hooks`; `hook` again | the same script, executable, and one value of `core.hooksPath` | `installing_the_hooks_twice_is_the_same_as_installing_them_once` |
+| hooks | installed; then the flow gets another job (*unchanged*) | the commit runs the new one, without `hook` | `a_change_in_the_jobs_of_the_flow_needs_no_reinstall` |
 | hooks | `.githooks/pre-commit` | rewritten in place, the commit fires it, no `.alfil`; `hook`, `status` (text and JSON) and `conf:check` (JSON and stderr) report the deprecation | `hooks_installed_before_keep_working_in_githooks_and_are_reported_as_deprecated` |
 | hooks | `.githooks` with only `history/` | not an installation: `.alfil/hooks` | `a_githooks_directory_with_only_the_history_does_not_keep_the_hooks_there` |
 | hooks | `.githooks/pre-commit` and `history/`; `hook:clean`, then `hook` | hooks in `.alfil/hooks`, the commit fires them, no deprecation left, the history where it was | `hook_clean_and_then_hook_move_the_hooks_to_the_alfil_directory` |

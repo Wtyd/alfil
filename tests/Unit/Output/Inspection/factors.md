@@ -66,6 +66,36 @@ PATHOGENIC CLASS: a job whose `buildCommand()` throws must be `error` (not `ok`)
 and must NOT change the exit code (job issues never flip `valid`). Covered at the
 command level: `CheckConfigurationFileJsonTest`.
 
+### C2. Verdict × format
+
+INVARIANT: `valid`, the errors and the exit code are the same in text and in JSON.
+Each format adds them up on its own.
+
+| what is wrong | `errors` | exit | last line of the text |
+|---|---|---|---|
+| nothing | `[]` | 0 | `… has the correct format.` |
+| a warning of the parser (an unknown key) | `[]` | 0 | the same |
+| a warning about the command of a job | `[]` | 0 | `… is correct, but some jobs have validation warnings …` |
+| an error of the parser | it | 1 | — |
+| a report that cannot be written, of `flows.options` or of one flow | it | 1 | — |
+| an error in `options`, `jobs`, `flows` and `hooks`, and a report | the five | 1 | — |
+
+PATHOGENIC CLASS: the reports. The command checks them and not the parser, so
+each format has to carry them to its own verdict, once for `flows.options` and
+once per flow. Covered: `CheckConfigurationFileJsonTest::configurationsAndTheirErrors`.
+
+### C3. Where the error is × what is launched
+
+INVARIANT: a configuration is valid or not as a whole: what the parser rejects, no
+command runs. The reports of C2 are not the parser's.
+
+| where the error is | `flow`, `flows`, `job`, `hook:run` |
+|---|---|
+| nowhere | run |
+| in another flow · in a job no flow has · in the hook of another event | exit 1, nothing runs |
+
+Covered: `CheckConfigurationFileJsonTest::errorsAwayFromWhatRuns`.
+
 ## D. `StatusJsonFormatter` targets
 
 INVARIANT: targets are emitted raw for every status; the text placeholders

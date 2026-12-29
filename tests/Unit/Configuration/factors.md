@@ -95,3 +95,42 @@ Adversarias: `.alfil` es un fichero regular (29); `.alfil/alfil.php` es un direc
 Tests: `ConfigurationParserTest::it_resolves_the_configuration_file_name` (filas numeradas),
 `CheckConfigurationFileJsonTest::it_reads_the_configuration_of_the_alfil_directory_first`.
 
+## `ConfigurationParser::resolveJobInheritance()` — qué recibe un job con `extends`
+
+```
+INVARIANTE(S):
+  I1. El hijo es el job que sería con todas sus claves escritas, y el padre sigue siendo el suyo.
+  I2. Cada clave se hereda o se pisa entera: aquí nada se mezcla por dentro, al revés que en el
+      `.local.php` (`tests/Integration/Configuration/factors-local-override.md`).
+```
+
+| El hijo dice | Recibe | test |
+|---|---|---|
+| nada, con el padre declarado antes o después | lo del padre | `it_resolves_a_three_level_inheritance_chain`, `jobsThatExtend` |
+| un valor | el suyo | `child_keys_override_parent_keys_when_extending` |
+| una lista más corta | la suya, entera | `jobsThatExtend` |
+| la mitad de un mapa | la suya, entera | `jobsThatExtend` |
+| `null` | `null`: deja de heredar | `jobsThatExtend`, `a_job_keeps_changes_or_drops_the_timeout_it_extends` |
+| otro `type` con las mismas claves | las claves, sin avisos | `jobsThatExtend` |
+| otro `type` al que le sobra una clave | las claves, y un aviso por la que sobra | `jobsThatExtend` |
+
+| El padre es | Resultado | test |
+|---|---|---|
+| un job incompleto (sin `type`, `custom` sin comando) | error del padre, aunque el hijo esté completo | `parentsThatAreNotAJob` |
+| él mismo, un ciclo, uno que no existe, algo que no es una cadena | error | `it_reports_error_when_…`, `it_detects_a_…_circular_extends` |
+
+## `JobConfiguration::fromArray()` — las claves comunes, según el tipo
+
+Hay tres listas de claves conocidas. La que falte en una es un aviso, y solo en los tipos de esa lista.
+
+| Tipo | Lista | Las 14 claves comunes |
+|---|---|---|
+| con argumentos propios | `validateArguments()`, más su `ARGUMENT_MAP` | conocidas |
+| `custom`, `script` | `validateMapLessJobKeys()` | conocidas |
+| `commit-msg` | `validateCommitMsgKeys()` | error, salvo `warn-after` y `fail-after` |
+
+`paths` no va en las filas de `phpunit`, `paratest` y `script`: su comando no las usa.
+
+Tests, con una fila por cada tipo de `JobRegistry`: `every_type_takes_the_keys_common_to_all` y, para lo que esas
+claves ponen en el comando, `JobBuildCommandTest::every_type_puts_the_common_keys_in_its_command`. Lo de `commit-msg`,
+en `JobConfigurationCommitMsgTest`.

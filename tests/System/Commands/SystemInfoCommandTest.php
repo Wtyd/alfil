@@ -62,6 +62,8 @@ class SystemInfoCommandTest extends SystemTestCase
         file_put_contents($yamlPath, "Tools:\n  - phpstan\n  invalid: [not closed\n");
 
         $this->artisan("system:info --config=$yamlPath")
-            ->assertExitCode(0);
+            ->assertExitCode(0)
+            ->containsStringInOutput('Available CPUs')
+            ->notContainsStringInOutput('Configured processes');
     }
 }

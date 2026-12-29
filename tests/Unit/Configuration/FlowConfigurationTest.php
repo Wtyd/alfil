@@ -85,7 +85,7 @@ class FlowConfigurationTest extends UnitTestCase
         $flow = FlowConfiguration::fromArray('lint', ['jobs' => []], ['phpcs_src'], $result);
 
         $this->assertNull($flow);
-        $this->assertTrue($result->hasErrors());
+        $this->assertErrorEquals("Flow 'lint' must have a non-empty 'jobs' array.", $result);
     }
 
     /** @test */
@@ -95,7 +95,7 @@ class FlowConfigurationTest extends UnitTestCase
         $flow = FlowConfiguration::fromArray('lint', ['options' => []], ['phpcs_src'], $result);
 
         $this->assertNull($flow);
-        $this->assertTrue($result->hasErrors());
+        $this->assertErrorEquals("Flow 'lint' has neither 'jobs' nor 'flows'.", $result);
     }
 
     /** @test */
@@ -431,7 +431,7 @@ class FlowConfigurationTest extends UnitTestCase
         ], [], $result);
 
         $this->assertNull($flow);
-        $this->assertTrue($result->hasErrors());
+        $this->assertErrorEquals("Meta-flow 'ci-pack' must have a 'flows' array.", $result);
     }
 
     /** @test */
@@ -443,7 +443,7 @@ class FlowConfigurationTest extends UnitTestCase
         ], [], $result);
 
         $this->assertNull($flow);
-        $this->assertTrue($result->hasErrors());
+        $this->assertErrorEquals("Meta-flow 'ci-pack': 'flows' must be a list of non-empty strings.", $result);
     }
 
     /** @test */
@@ -455,6 +455,6 @@ class FlowConfigurationTest extends UnitTestCase
         ], [], $result);
 
         $this->assertNull($flow);
-        $this->assertTrue($result->hasErrors());
+        $this->assertErrorEquals("Meta-flow 'ci-pack': 'flows' must be a list of non-empty strings.", $result);
     }
 }

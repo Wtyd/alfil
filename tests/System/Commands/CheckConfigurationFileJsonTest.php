@@ -166,6 +166,75 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
         $this->assertStringNotContainsString('"reports": []', $raw);
     }
 
+    /** @test */
+    public function it_lists_the_hooks_the_flows_and_the_jobs_of_the_file()
+    {
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks([
+                'pre-commit' => [
+                    [
+                        'flow'          => 'qa',
+                        'only-on'       => ['main', 'release/*'],
+                        'exclude-on'    => ['release/old'],
+                        'only-files'    => ['src/**'],
+                        'exclude-files' => ['src/Generated/**'],
+                    ],
+                    'lint',
+                ],
+                'pre-push'   => ['docs'],
+            ])
+            ->setV3Flows([
+                'qa'   => ['jobs' => ['lint', ['job' => 'tests', 'needs' => ['lint']]]],
+                'docs' => ['jobs' => ['lint']],
+                'ci'   => ['flows' => ['qa', 'docs']],
+            ])
+            ->addV3Job('lint', 'custom', ['script' => 'true'])
+            ->addV3Job('loose', 'no-such-tool')
+            ->addV3Job('tests', 'phpunit', ['executable-path' => 'no-such-phpunit'])
+            ->buildInFileSystem();
+
+        $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
+
+        $noConditions = ['onlyOn' => [], 'excludeOn' => [], 'onlyFiles' => [], 'excludeFiles' => []];
+        $this->assertSame([
+            [
+                'event'   => 'pre-commit',
+                'targets' => [
+                    [
+                        'target'       => 'qa',
+                        'onlyOn'       => ['main', 'release/*'],
+                        'excludeOn'    => ['release/old'],
+                        'onlyFiles'    => ['src/**'],
+                        'excludeFiles' => ['src/Generated/**'],
+                    ],
+                    ['target' => 'lint'] + $noConditions,
+                ],
+            ],
+            ['event' => 'pre-push', 'targets' => [['target' => 'docs'] + $noConditions]],
+        ], $payload['hooks']);
+        $this->assertSame([
+            ['name' => 'qa', 'meta' => false, 'jobs' => ['lint', 'tests'], 'flows' => []],
+            ['name' => 'docs', 'meta' => false, 'jobs' => ['lint'], 'flows' => []],
+            ['name' => 'ci', 'meta' => true, 'jobs' => [], 'flows' => ['qa', 'docs']],
+        ], $payload['flows']);
+        $this->assertSame([
+            [
+                'name'    => 'loose',
+                'command' => '',
+                'status'  => 'error',
+                'issues'  => ["Job 'loose': type 'no-such-tool' is not a supported tool."],
+            ],
+            ['name' => 'lint', 'command' => 'true', 'status' => 'ok', 'issues' => []],
+            [
+                'name'    => 'tests',
+                'command' => 'no-such-phpunit',
+                'status'  => 'warning',
+                'issues'  => ["executable 'no-such-phpunit' not found"],
+            ],
+        ], $payload['jobs']);
+    }
+
     /**
      * A job the parser rejects is the most broken entry in the file, yet it was
      * the only one missing from `jobs[]` — so the documented recipe
@@ -214,6 +283,165 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
         $this->assertFalse($payload['valid']);
         $this->assertNotEmpty($payload['errors']);
         $this->assertStringContainsString("invalid format 'xml'", implode(' ', $payload['errors']));
+    }
+
+    /**
+     * @test
+     * Each format adds up the errors on its own, and a report path is checked
+     * by the command and not by the parser: once for `flows.options` and once
+     * for each flow with options.
+     *
+     * @dataProvider configurationsAndTheirErrors
+     */
+    public function both_formats_give_the_same_verdict(array $config, array $errors, string $lastLine)
+    {
+        $locked = self::TESTS_PATH . '/locked.sarif';
+        touch($locked);
+        chmod($locked, 0444);
+        if (is_writable($locked)) {
+            $this->markTestSkipped('root is not stopped by chmod');
+        }
+        $this->configurationFileBuilder->setV3Config($config)->buildInFileSystem();
+
+        $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
+        ob_start();
+        $textExit = $this->artisan("conf:check --config=$this->configPath")->run();
+        $text = (string) ob_get_clean();
+
+        $exit = $errors === [] ? 0 : 1;
+        $this->assertSame([$errors === [], $errors, $exit], [$payload['valid'], $payload['errors'], $this->lastExit]);
+        preg_match_all('/^❌ (.+)$/m', $text, $said);
+        preg_match_all('/^The configuration (?:file has the|format is) correct.+$/m', $text, $closing);
+        $this->assertSame([$errors, $lastLine, $exit], [$said[1], implode('', $closing[0]), $textExit]);
+    }
+
+    /** tests/Unit/Output/Inspection/factors.md, C2 */
+    public function configurationsAndTheirErrors(): array
+    {
+        $noop = ['type' => 'custom', 'script' => 'true'];
+        $locked = self::TESTS_PATH . '/locked.sarif';
+        $correct = 'The configuration file has the correct format.';
+
+        return [
+            'nothing to say' => [
+                ['flows' => ['qa' => ['jobs' => ['a']]], 'jobs' => ['a' => $noop]],
+                [],
+                $correct,
+            ],
+            'only a warning, about a key' => [
+                ['flows' => ['qa' => ['jobs' => ['a']]], 'jobs' => ['a' => $noop + ['pahts' => ['src']]]],
+                [],
+                $correct,
+            ],
+            'only a warning, about the command of a job' => [
+                [
+                    'flows' => ['qa' => ['jobs' => ['a']]],
+                    'jobs'  => ['a' => ['type' => 'phpcs', 'executable-path' => 'no-such-phpcs', 'paths' => ['src']]],
+                ],
+                [],
+                'The configuration format is correct, but some jobs have validation warnings (see Status column).',
+            ],
+            'an error of the parser' => [
+                [
+                    'flows' => ['qa' => ['jobs' => [['job' => 'a', 'needs' => ['b']], ['job' => 'b', 'needs' => ['a']]]]],
+                    'jobs'  => ['a' => $noop, 'b' => $noop],
+                ],
+                ["Flow 'qa': 'needs' has a cycle: a -> b -> a."],
+                '',
+            ],
+            'an error in every part of the file' => [
+                [
+                    'hooks' => ['pre-commit' => ['gone']],
+                    'flows' => [
+                        'options' => ['processes' => 0, 'reports' => ['sarif' => $locked]],
+                        'qa'      => ['jobs' => [['job' => 'a', 'needs' => ['a']]]],
+                    ],
+                    'jobs'  => ['a' => $noop, 'b' => ['type' => 'no-such-tool']],
+                ],
+                [
+                    "'processes' must be a positive integer.",
+                    "Job 'b': type 'no-such-tool' is not a supported tool.",
+                    "Flow 'qa': 'needs' has a cycle: a -> a.",
+                    "Hook 'pre-commit' references 'gone' which is not a defined flow or job.",
+                    "flows.options.reports.sarif: '$locked' is not writable.",
+                ],
+                '',
+            ],
+            'a report of flows.options that cannot be written' => [
+                [
+                    'flows' => ['options' => ['reports' => ['sarif' => $locked]], 'qa' => ['jobs' => ['a']]],
+                    'jobs'  => ['a' => $noop],
+                ],
+                ["flows.options.reports.sarif: '$locked' is not writable."],
+                '',
+            ],
+            'a report of one flow that cannot be written' => [
+                [
+                    'flows' => ['qa' => ['options' => ['reports' => ['sarif' => $locked]], 'jobs' => ['a']]],
+                    'jobs'  => ['a' => $noop],
+                ],
+                ["flows.qa.options.reports.sarif: '$locked' is not writable."],
+                '',
+            ],
+        ];
+    }
+
+    /**
+     * @test
+     * An error in a part of the file the command does not use is still an error
+     * of the file: nothing runs.
+     *
+     * @dataProvider errorsAwayFromWhatRuns
+     */
+    public function what_the_parser_rejects_no_command_runs(array $broken, array $errors)
+    {
+        $witness = self::TESTS_PATH . '/ran';
+        $valid = $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-push' => ['qa']])
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Flow('more', ['lint'])
+            ->addV3Job('lint', 'custom', ['script' => "echo ran >> $witness"])
+            ->buildV3Array();
+        $this->configurationFileBuilder->setV3Config(array_replace_recursive($valid, $broken))->buildInFileSystem();
+
+        $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
+        $exitCodes = ['conf:check' => $this->lastExit];
+        ob_start();
+        foreach (['flow qa', 'flows qa more', 'job lint', 'hook:run pre-push'] as $command) {
+            $exitCodes[$command] = $this->artisan("$command --config=$this->configPath")->run();
+        }
+        ob_end_clean();
+
+        $runs = $errors === [];
+        $this->assertSame($errors, $payload['errors']);
+        $this->assertSame(array_fill_keys(array_keys($exitCodes), $runs ? 0 : 1), $exitCodes);
+        $this->assertSame($runs ? str_repeat("ran\n", 4) : '', (string) @file_get_contents($witness));
+    }
+
+    /** tests/Unit/Output/Inspection/factors.md, C3 */
+    public function errorsAwayFromWhatRuns(): array
+    {
+        $other = ['type' => 'custom', 'script' => 'true'];
+
+        return [
+            'nothing wrong'                 => [[], []],
+            'another flow, with a cycle'    => [
+                [
+                    'flows' => ['release' => ['jobs' => [['job' => 'a', 'needs' => ['b']], ['job' => 'b', 'needs' => ['a']]]]],
+                    'jobs'  => ['a' => $other, 'b' => $other],
+                ],
+                ["Flow 'release': 'needs' has a cycle: a -> b -> a."],
+            ],
+            'a job no flow has'             => [
+                ['jobs' => ['loose' => ['type' => 'no-such-tool']]],
+                ["Job 'loose': type 'no-such-tool' is not a supported tool."],
+            ],
+            'a hook that points at nothing' => [
+                ['hooks' => ['pre-commit' => ['no-such-flow']]],
+                ["Hook 'pre-commit' references 'no-such-flow' which is not a defined flow or job."],
+            ],
+        ];
     }
 
     /** @test A job with validation issues is reported as a warning without flipping the exit code */

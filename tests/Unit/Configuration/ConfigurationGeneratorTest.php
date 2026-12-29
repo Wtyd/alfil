@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Configuration;
 
+use Tests\Unit\Windows\WindowsSandbox;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\ConfigurationGenerator;
+use Wtyd\Alfil\Configuration\ConfigurationParser;
+use Wtyd\Alfil\Jobs\JobRegistry;
 
 /**
  * Direct coverage for the `conf:init` interactive generator (no test existed).
@@ -16,6 +19,14 @@ use Wtyd\Alfil\Configuration\ConfigurationGenerator;
  */
 class ConfigurationGeneratorTest extends UnitTestCase
 {
+    use WindowsSandbox;
+
+    protected function tearDown(): void
+    {
+        $this->removeSandbox();
+        parent::tearDown();
+    }
+
     /** @test */
     public function generated_config_declares_one_typed_job_per_tool_wired_into_the_flow(): void
     {
@@ -73,6 +84,29 @@ class ConfigurationGeneratorTest extends UnitTestCase
         $config = $this->evaluateGenerated($content);
 
         $this->assertSame(['pre-commit' => ['qa'], 'pre-push' => ['qa']], $config['hooks']);
+    }
+
+    /**
+     * Every tool `conf:init` can offer, all of them accepted. The one complaint
+     * left out is not about what is written: PHPStan's workers do not fit in the
+     * single process the generated flow starts with.
+     *
+     * @test
+     */
+    public function the_configuration_of_every_tool_is_read_back_without_a_complaint(): void
+    {
+        $registry = new JobRegistry();
+        $tools = array_values(array_filter($registry->supportedTypes(), static function (string $type) use ($registry) {
+            return $registry->getDefaultExecutable($type) !== '';
+        }));
+        $this->makeSandbox('alfil-generated');
+        $this->write('.alfil/alfil.php', (new ConfigurationGenerator())->generate($tools, ['src'], ['pre-commit']));
+
+        $result = (new ConfigurationParser($this->sandbox))->parse();
+        $complaints = array_merge($result->getValidation()->getErrors(), $result->getValidation()->getWarnings());
+
+        $this->assertSame([], preg_grep("/: neon-workers=\d+ exceeds the flow's processes /", $complaints, PREG_GREP_INVERT));
+        $this->assertCount(count($tools), $result->getJobs());
     }
 
     /**

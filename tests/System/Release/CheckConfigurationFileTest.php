@@ -266,6 +266,40 @@ class CheckConfigurationFileTest extends ReleaseTestCase
         $this->assertStringContainsString("'cores' overrides 'parallel'", $output);
     }
 
+    /**
+     * Without `cores`, the native key goes to the tool as it is written: up to
+     * 3.2.0 nothing said that `-1` or `'4'` is not a number of threads.
+     *
+     * @test
+     */
+    function conf_check_warns_when_a_native_threads_key_is_not_a_positive_integer()
+    {
+        $jobs = $expected = [];
+        $keys = [
+            'phpcs' => 'parallel', 'phpcbf' => 'parallel', 'psalm' => 'threads',
+            'parallel-lint' => 'jobs', 'paratest' => 'processes', 'pest' => 'processes',
+        ];
+        foreach ($keys as $type => $key) {
+            foreach (['negative' => -1, 'zero' => 0, 'text' => '4', 'minimum' => 1] as $class => $value) {
+                $jobs["$type $class"] = ['type' => $type, 'executable-path' => 'true', $key => $value];
+                if ($class !== 'minimum') {
+                    $expected[] = "Job '$type $class': '$key' must be a positive integer.";
+                }
+            }
+        }
+        $this->configurationFileBuilder->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => array_keys($jobs)]])
+            ->setV3Jobs($jobs);
+
+        $configPath = self::TESTS_PATH . '/githooks.php';
+        file_put_contents($configPath, $this->configurationFileBuilder->buildV3Php());
+
+        passthru("$this->alfil conf:check --format=json --config=$configPath 2>/dev/null", $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame($expected, json_decode($this->getActualOutput(), true)['warnings']);
+    }
+
     // ─── 3.4 · FEAT-3 DAG validation (needs cycles, missing target, dup, empty) ─
 
     /**

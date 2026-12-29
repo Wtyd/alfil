@@ -257,29 +257,30 @@ class HookRefTest extends UnitTestCase
         $this->assertFalse($result->hasErrors());
     }
 
-    /** @test */
-    public function fromArray_with_empty_only_files_returns_error_pointing_to_null()
+    /**
+     * @test
+     * @dataProvider conditions
+     */
+    public function fromArray_with_an_empty_condition_returns_error_pointing_to_null(string $condition)
     {
         $result = new ValidationResult();
-        $ref = HookRef::fromArray(['flow' => 'qa', 'only-files' => []], $result);
+        $ref = HookRef::fromArray(['flow' => 'qa', $condition => []], $result);
 
         $this->assertNull($ref);
         $this->assertErrorEquals(
-            "Hook ref for 'qa': 'only-files' must not be empty. Use null to disable an inherited rule.",
+            "Hook ref for 'qa': '$condition' must not be empty. Use null to disable an inherited rule.",
             $result
         );
     }
 
-    /** @test */
-    public function fromArray_with_empty_exclude_files_returns_error_pointing_to_null()
+    /** @return array<string, string[]> */
+    public function conditions(): array
     {
-        $result = new ValidationResult();
-        $ref = HookRef::fromArray(['flow' => 'qa', 'exclude-files' => []], $result);
-
-        $this->assertNull($ref);
-        $this->assertErrorEquals(
-            "Hook ref for 'qa': 'exclude-files' must not be empty. Use null to disable an inherited rule.",
-            $result
-        );
+        return [
+            'only-on'       => ['only-on'],
+            'exclude-on'    => ['exclude-on'],
+            'only-files'    => ['only-files'],
+            'exclude-files' => ['exclude-files'],
+        ];
     }
 }
