@@ -32,6 +32,7 @@ class HeartbeatReleaseTest extends ReleaseTestCase
 
         $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
         $this->assertTrue(json_decode($process->getOutput(), true)['success']);
-        $this->assertMatchesRegularExpression('/RUN\S* long \(1m00s(, \d+ MB)?\)/', $process->getErrorOutput());
+        // The minute counts from the start of the run, which is a little before that of the job.
+        $this->assertMatchesRegularExpression('/RUN\S* long \((59s|1m0\ds)(, \d+ MB)?\)/', $process->getErrorOutput());
     }
 }

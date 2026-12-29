@@ -20,11 +20,13 @@ y formato. El informe se emite igual, con lo interrumpido marcado como tal.
 | Comando | `flow`, `flows`, `job`, `hook:run` con otra ref detrás, `flow --repeat` |
 | Formato | texto, `json`, `agent-hook` (su exit es siempre 0 salvo este caso) |
 | Trabajo pendiente | nada, jobs en cola, otro flow detrás, otra pasada detrás |
+| Pasada de `--repeat` cortada | la primera (no hay informe), otra (informe de las que acabaron, sin la cortada) |
 | Respuesta del job a SIGTERM | muere, la ignora (hace falta SIGKILL tras 5 s) |
 | Señales | una, varias durante la limpieza |
 | `pcntl` | cargada, no cargada |
 
-Con más de tres factores, la tabla es un pairwise: `InterruptedRunTest::interruptedRuns`.
+Con más de tres factores, la tabla es un pairwise: `InterruptedRunTest::interruptedRuns`. La pasada cortada
+solo cambia el informe, así que va aparte: `InterruptedRunTest::repeatedRuns`.
 
 ## Clases patógenas
 

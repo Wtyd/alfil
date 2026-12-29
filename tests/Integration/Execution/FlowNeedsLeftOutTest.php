@@ -29,8 +29,9 @@ use Wtyd\Alfil\Output\NullOutputHandler;
  * depends on `processes` and on the memory sampler (`stats`, `memory-budget`),
  * so the same flow with the same filters hung or ran depending on `--stats`.
  *
- * Factors: path (sequential · parallel by processes · parallel by stats ·
- * parallel by memory-budget) × filter (none · --only-jobs without the
+ * Factors: command (`flow` · `flows`, which joins the flows in a new one with a
+ * graph of its own) × path (sequential · parallel by processes · parallel by
+ * stats · parallel by memory-budget) × filter (none · --only-jobs without the
  * dependency · --exclude-jobs with it) × graph (direct · transitive · several
  * needs, one in and one out · two jobs needing the one left out) × result of
  * the dependency when it runs (OK · KO · skipped by only-files).
@@ -60,6 +61,7 @@ class FlowNeedsLeftOutTest extends TestCase
         $transitive = ['a' => [], 'b' => ['a'], 'c' => ['b']];
         $several = ['a' => [], 'x' => [], 'b' => ['a', 'x']];
         $shared = ['a' => [], 'b' => ['a'], 'c' => ['a']];
+        $diamond = ['a' => [], 'b' => ['a'], 'c' => ['a'], 'd' => ['b', 'c']];
         $onlyB = "Job 'b' runs without 'a': excluded by --only-jobs.";
 
         // [graph, scripts (exit 1 = KO), only-files skip, only-jobs, exclude-jobs, expected verdicts, expected warnings]
@@ -115,6 +117,14 @@ class FlowNeedsLeftOutTest extends TestCase
                 [$onlyB, "Job 'c' runs without 'a': excluded by --only-jobs."],
             ],
             '#16 shared, --only-jobs=a'         => [$shared, [], [], ['a'], [], ['a' => self::OK], []],
+            '#17 transitive, no filter, a KO'   => [
+                $transitive, ['a'], [], [], [],
+                ['a' => self::KO, 'b' => 'needs a failed', 'c' => 'needs b was skipped'], [],
+            ],
+            '#18 diamond, no filter, a KO'      => [
+                $diamond, ['a'], [], [], [],
+                ['a' => self::KO, 'b' => 'needs a failed', 'c' => 'needs a failed', 'd' => 'needs b, c were skipped'], [],
+            ],
         ];
     }
 
@@ -138,27 +148,26 @@ class FlowNeedsLeftOutTest extends TestCase
         array $expected,
         array $expectedWarnings
     ): void {
+        $preparer = new FlowPreparer(new JobRegistry());
         foreach (self::PATHS as $path => $options) {
-            $config = $this->config($graph, $failing, $skippedByOnlyFiles, $options);
-            $plan = (new FlowPreparer(new JobRegistry()))->prepare(
-                $config->getFlow('qa'),
-                $config,
-                $this->changeSet(),
-                $excludeJobs,
-                $onlyJobs,
-                ExecutionMode::FAST
-            );
+            foreach (['flow', 'flows'] as $command) {
+                $config = $this->config($graph, $failing, $skippedByOnlyFiles, $options);
+                $invocation = [$this->changeSet(), $excludeJobs, $onlyJobs, ExecutionMode::FAST];
+                $plan = $command === 'flow'
+                    ? $preparer->prepare($config->getFlow('qa'), $config, ...$invocation)
+                    : $preparer->prepareMultiple(['qa'], 'qa', $config, $config->getGlobalOptions(), ...$invocation);
 
-            $results = $this->withAlarm($path, function () use ($plan): array {
-                return (new FlowExecutor(new NullOutputHandler()))->execute($plan)->getJobResults();
-            });
+                $results = $this->withAlarm("$command, $path", function () use ($plan): array {
+                    return (new FlowExecutor(new NullOutputHandler()))->execute($plan)->getJobResults();
+                });
 
-            $this->assertSame($expected, $this->verdicts($results), "Verdicts, $path");
-            $warnings = array_values(array_filter(
-                $config->getValidation()->getWarnings(),
-                static fn (string $warning): bool => strpos($warning, 'runs without') !== false
-            ));
-            $this->assertSame($expectedWarnings, $warnings, "Warnings, $path");
+                $this->assertSame($expected, $this->verdicts($results), "Verdicts, $command, $path");
+                $warnings = array_values(array_filter(
+                    $config->getValidation()->getWarnings(),
+                    static fn (string $warning): bool => strpos($warning, 'runs without') !== false
+                ));
+                $this->assertSame($expectedWarnings, $warnings, "Warnings, $command, $path");
+            }
         }
     }
 

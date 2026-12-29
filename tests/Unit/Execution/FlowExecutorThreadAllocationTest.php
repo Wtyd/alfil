@@ -59,6 +59,21 @@ class FlowExecutorThreadAllocationTest extends UnitTestCase
     }
 
     /**
+     * The budget is a ceiling and not a target: a tool alone in its flow keeps
+     * the threads it has by default when they fit, and the rest go unused.
+     *
+     * @test
+     */
+    public function a_tool_alone_in_its_flow_takes_no_more_than_its_default_threads(): void
+    {
+        $plain = $this->paratest('plain');
+
+        $this->executeDryRun([$plain], 16);
+
+        $this->assertStringContainsString('--processes=4', $plain->buildCommand());
+    }
+
+    /**
      * Two-elements rule on the parallel allocation loop: a job placed AFTER
      * one that already holds an explicit override must still receive its
      * share of the budget plan. Kills the Continue_→break mutant at
@@ -95,6 +110,9 @@ class FlowExecutorThreadAllocationTest extends UnitTestCase
 
     private function paratest(string $name, array $config = []): ParatestJob
     {
+        // Not the real one: if the dry-run ran it, it would launch this suite.
+        $config['executable-path'] = 'no-such-paratest';
+
         return new ParatestJob(new JobConfiguration($name, 'paratest', $config));
     }
 

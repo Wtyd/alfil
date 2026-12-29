@@ -88,4 +88,57 @@ class EmptyInputToleranceReleaseTest extends ReleaseTestCase
         $this->assertTrue($job['success'] ?? false, 'Skipped jobs do not fail the flow');
         $this->assertNotEmpty($job['skipReason'] ?? '', 'skipReason must be populated');
     }
+
+    /**
+     * PHPCS exits 16 when its ruleset excludes every file it is given, and also
+     * when it cannot run: only the first is a skip. Up to 3.3.1 both failed. A
+     * phpcs that prints what the real one does stands in for it.
+     *
+     * @test
+     * @dataProvider commandsThatRunPhpcs
+     *
+     * @param string[] $skipped
+     * @param string[] $failed
+     */
+    public function phpcs_is_skipped_only_when_it_says_it_excluded_every_file(
+        string $command,
+        int $expectedExitCode,
+        array $skipped,
+        array $failed
+    ): void {
+        $phpcs = static function (string $prints, int $exitCode): array {
+            return [
+                'executable-path' => "sh -c '$prints >&2; exit $exitCode'",
+                'standard'        => 'PSR12',
+                'paths'           => [self::TESTS_PATH . '/src'],
+            ];
+        };
+        $config = self::TESTS_PATH . '/alfil.php';
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('qa', ['excluded', 'misconfigured', 'violations'])
+            ->addV3Job('excluded', 'phpcs', $phpcs('cat tests/fixtures/tool-outputs/phpcs-4.0.1/D_all_ignored.stderr', 16))
+            ->addV3Job('misconfigured', 'phpcs', $phpcs('echo ERROR: the Nope coding standard is not installed.', 16))
+            ->addV3Job('violations', 'phpcs', $phpcs('echo FOUND 1 ERROR AFFECTING 1 LINE', 2));
+        file_put_contents($config, $this->configurationFileBuilder->buildV3Php());
+
+        exec("$this->alfil $command --format=json --config=$config 2>/dev/null", $output, $exitCode);
+        $jobs = json_decode(implode("\n", $output), true)['jobs'];
+
+        $this->assertSame($expectedExitCode, $exitCode);
+        $this->assertSame($skipped, array_keys(array_filter(array_column($jobs, 'skipped', 'name'))));
+        $this->assertSame($failed, array_keys(array_column($jobs, 'success', 'name'), false, true));
+    }
+
+    public function commandsThatRunPhpcs(): array
+    {
+        return [
+            'flow, every file excluded'  => ['flow qa --only-jobs=excluded', 0, ['excluded'], []],
+            'flow, with other failures'  => ['flow qa', 1, ['excluded'], ['misconfigured', 'violations']],
+            'flows, every file excluded' => ['flows qa --only-jobs=excluded', 0, ['excluded'], []],
+            'flows, with other failures' => ['flows qa', 1, ['excluded'], ['misconfigured', 'violations']],
+            'job, every file excluded'   => ['job excluded', 0, ['excluded'], []],
+            'job, the same exit code'    => ['job misconfigured', 1, [], ['misconfigured']],
+        ];
+    }
 }

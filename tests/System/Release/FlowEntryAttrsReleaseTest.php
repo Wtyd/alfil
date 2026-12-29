@@ -7,6 +7,7 @@ namespace Tests\System\Release;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use Tests\ReleaseTestCase;
+use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
  * Release tests for the v3.4 epic `flow-entry-attrs`: per-flow-entry
@@ -19,6 +20,8 @@ use Tests\ReleaseTestCase;
  */
 class FlowEntryAttrsReleaseTest extends ReleaseTestCase
 {
+    use GitSandboxTrait;
+
     private string $configPath;
 
     protected function setUp(): void
@@ -27,6 +30,13 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
 
         $this->configPath = self::TESTS_PATH . '/githooks.php';
         $this->configurationFileBuilder->enableV3Mode();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownGitSandbox();
+
+        parent::tearDown();
     }
 
     // ─── FEAT-1 · only-files / exclude-files ─────────────────────────
@@ -249,86 +259,136 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
 
     // ─── FEAT-2 · branch-driven execution mode ───────────────────────
 
-    /** @test */
-    public function phar_runs_flow_with_branch_driven_execution_mode(): void
-    {
+    /**
+     * The example of `configuration/flows.md`, "Composition with per-entry
+     * admission rules": the branch says in which mode the flow runs, and the rule
+     * of each entry whether its job does. Each job writes down the files it gets,
+     * because the mode the report shows does not prove what a job ran over.
+     *
+     * @test
+     * @dataProvider changesOnABranch
+     *
+     * @param string[] $expectedRuns
+     */
+    public function phar_runs_each_job_over_what_its_branch_changed(
+        string $command,
+        string $branch,
+        string $changedFile,
+        string $expectedMode,
+        array $expectedRuns
+    ): void {
+        $job = static function (string $name, string $path, bool $accelerable = true): array {
+            return [
+                'script'      => "echo >> seen $name",
+                'paths'       => [$path],
+                'accelerable' => $accelerable,
+            ];
+        };
         $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['main-branch' => 'master'])
             ->setV3Flows([
-                'qa' => [
-                    'on' => [
-                        'main'   => ['execution' => 'full'],
-                        'master' => ['execution' => 'full'],
-                        '*'      => ['execution' => 'fast-branch'],
+                'ci' => [
+                    'on'   => ['master' => ['execution' => 'full'], '*' => ['execution' => 'fast-branch']],
+                    'jobs' => [
+                        ['job' => 'phpstan_src', 'only-files' => ['src/**']],
+                        ['job' => 'phpunit_backend', 'only-files' => ['src/**', 'tests/**']],
+                        ['job' => 'eslint_frontend', 'only-files' => ['resources/js/**']],
                     ],
-                    'jobs' => ['ok_job'],
                 ],
             ])
-            ->setV3Jobs(['ok_job' => ['type' => 'custom', 'script' => 'true']]);
+            ->addV3Job('phpstan_src', 'custom', $job('phpstan_src', 'src'))
+            ->addV3Job('phpunit_backend', 'custom', $job('phpunit_backend', 'tests', false))
+            ->addV3Job('eslint_frontend', 'custom', $job('eslint_frontend', 'resources/js'));
+        $binary = $this->repositoryWithTheConfiguration();
+        shell_exec('git checkout --quiet -b topic');
+        @mkdir(dirname($changedFile), 0777, true);
+        touch($changedFile);
+        shell_exec("git add $changedFile && git commit --quiet -m change");
 
-        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        exec("$binary $command --branch=$branch --format=json 2>/dev/null", $output, $exitCode);
+        $report = json_decode(implode("\n", $output), true);
 
-        $cmdFor = function (string $branch): string {
-            return sprintf(
-                '%s flow qa --branch=%s --format=json --config=%s 2>/dev/null',
-                $this->alfil,
-                escapeshellarg($branch),
-                $this->configPath
-            );
-        };
+        $this->assertSame(
+            [0, $expectedMode, 'flows.ci.on'],
+            [$exitCode, $report['executionMode'], $report['effectiveOptions']['executionMode']['source']]
+        );
+        $this->assertSame($expectedRuns, @file('seen', FILE_IGNORE_NEW_LINES) ?: []);
+    }
 
-        $onMaster = json_decode((string) shell_exec($cmdFor('master')), true);
-        $onFeature = json_decode((string) shell_exec($cmdFor('feature/x')), true);
+    /** factors-flow-entries.md §1 */
+    public function changesOnABranch(): array
+    {
+        $backend = ['phpstan_src src/New.php', 'phpunit_backend tests'];
+        $everything = ['phpstan_src src', 'phpunit_backend tests', 'eslint_frontend resources/js'];
 
-        $this->assertSame('full', $onMaster['executionMode']);
-        $this->assertSame('flows.qa.on', $onMaster['effectiveOptions']['executionMode']['source']);
-
-        $this->assertSame('fast-branch', $onFeature['executionMode']);
-        $this->assertSame('flows.qa.on', $onFeature['effectiveOptions']['executionMode']['source']);
+        return [
+            'flow, the code'               => ['flow ci', 'topic', 'src/New.php', 'fast-branch', $backend],
+            'flows, the code'              => ['flows ci', 'topic', 'src/New.php', 'fast-branch', $backend],
+            'flow, only the tests'         => ['flow ci', 'topic', 'tests/NewTest.php', 'fast-branch', ['phpunit_backend tests']],
+            'flow, only the front end'     => [
+                'flow ci', 'topic', 'resources/js/app.js', 'fast-branch', ['eslint_frontend resources/js/app.js'],
+            ],
+            'flow, a file of no job'       => ['flow ci', 'topic', 'composer.json', 'fast-branch', []],
+            'flow, on the main branch'     => ['flow ci', 'master', 'src/New.php', 'full', $everything],
+            'flows, on the main branch'    => ['flows ci', 'master', 'src/New.php', 'full', $everything],
+        ];
     }
 
     /**
-     * The `flows` command (single-flow degenerate) must resolve `on` exactly
-     * like `flow` — including the new `--branch` flag. Before the fix `flows`
-     * never wired branch resolution, so `on` was silently ignored and the mode
-     * fell through to `full`/default; this asserts the embedded `.phar` honours
-     * it end-to-end.
+     * What CI checks out is often a commit and not a branch. Then there is
+     * nothing to match `on` against and the run stops before any job; a run
+     * that does not look at `on` never asks for the branch.
      *
      * @test
+     * @dataProvider commandsOnADetachedHead
      */
-    public function phar_runs_flows_command_with_branch_driven_execution_mode(): void
-    {
+    public function phar_stops_on_a_detached_head_only_when_it_has_to_match_on(
+        string $environment,
+        string $command,
+        bool $runs
+    ): void {
+        $on = ['*' => ['execution' => 'full']];
         $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['plain']])
             ->setV3Flows([
-                'qa' => [
-                    'on' => [
-                        'main'   => ['execution' => 'full'],
-                        'master' => ['execution' => 'full'],
-                        '*'      => ['execution' => 'fast-branch'],
-                    ],
-                    'jobs' => ['ok_job'],
-                ],
+                'plain'        => ['jobs' => ['lint']],
+                'with_on'      => ['jobs' => ['lint'], 'on' => $on],
+                'meta'         => ['flows' => ['with_on', 'plain']],
+                'meta_with_on' => ['flows' => ['with_on', 'plain'], 'on' => $on],
             ])
-            ->setV3Jobs(['ok_job' => ['type' => 'custom', 'script' => 'true']]);
+            ->addV3Job('lint', 'custom', ['script' => 'echo ran >> seen']);
+        $binary = $this->repositoryWithTheConfiguration();
+        shell_exec('git checkout --quiet --detach');
 
-        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        // On a CI runner the branch comes from a variable, ahead of git.
+        exec("env -u GITHUB_REF_NAME $environment $binary $command 2> stderr", $output, $exitCode);
 
-        $cmdFor = function (string $branch): string {
-            return sprintf(
-                '%s flows qa --branch=%s --format=json --config=%s 2>/dev/null',
-                $this->alfil,
-                escapeshellarg($branch),
-                $this->configPath
-            );
-        };
+        $message = 'Could not determine current branch: detached HEAD.'
+            . ' Use --branch=<name> or set the ALFIL_BRANCH environment variable.';
+        $this->assertSame(
+            $runs ? [0, true, ''] : [1, false, $message],
+            [$exitCode, file_exists('seen'), trim((string) file_get_contents('stderr'))]
+        );
+        $this->assertSame($runs, $output !== [], 'stdout has nothing to report when nothing runs');
+    }
 
-        $onMaster = json_decode((string) shell_exec($cmdFor('master')), true);
-        $onFeature = json_decode((string) shell_exec($cmdFor('feature/x')), true);
-
-        $this->assertSame('full', $onMaster['executionMode']);
-        $this->assertSame('flows.qa.on', $onMaster['effectiveOptions']['executionMode']['source']);
-
-        $this->assertSame('fast-branch', $onFeature['executionMode']);
-        $this->assertSame('flows.qa.on', $onFeature['effectiveOptions']['executionMode']['source']);
+    /** factors-flow-entries.md §2 */
+    public function commandsOnADetachedHead(): array
+    {
+        return [
+            'flow with on'                     => ['', 'flow with_on', false],
+            'flows with on'                    => ['', 'flows with_on', false],
+            'meta-flow with on'                => ['', 'flows meta_with_on', false],
+            'flow with on, and --branch'       => ['', 'flow with_on --branch=topic', true],
+            'flow with on, and ALFIL_BRANCH'   => ['ALFIL_BRANCH=topic', 'flow with_on', true],
+            'flow without on'                  => ['', 'flow plain', true],
+            'meta-flow without on'             => ['', 'flows meta', true],
+            'several flows, one with on'       => ['', 'flows with_on plain', true],
+            'job'                              => ['', 'job lint', true],
+            'hook'                             => ['', 'hook:run pre-commit', true],
+        ];
     }
 
     // ─── FEAT-3 + BUG-19 · needs propagation ──────────────────────────
@@ -403,6 +463,74 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
             $byName['downstream']['skipReason'],
             'downstream skipReason must follow the "needs X was skipped" wording'
         );
+    }
+
+    /**
+     * All the reasons a job does not run, in one flow: a rule, a need that did
+     * not run, one that failed — directly or further up — and fail-fast. Whatever
+     * runs the flow runs the same jobs and gives the same reasons.
+     *
+     * @test
+     * @dataProvider commandsThatRunTheFlow
+     */
+    public function phar_runs_what_it_can_and_says_why_the_rest_did_not_run(string $command): void
+    {
+        $job = static function (string $name, int $exitCode = 0): array {
+            return ['type' => 'custom', 'script' => "echo $name >> ran; exit $exitCode"];
+        };
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => [['flow' => 'qa', 'execution' => 'fast']]])
+            ->setV3GlobalOptions(['fail-fast' => true])
+            ->addV3Flow('qa', [
+                ['job' => 'front', 'only-files' => ['resources/**']],
+                ['job' => 'front_tests', 'needs' => ['front']],
+                'tolerated',
+                ['job' => 'after_tolerated', 'needs' => ['tolerated']],
+                'broken',
+                ['job' => 'after_broken', 'needs' => ['broken']],
+                ['job' => 'at_the_end', 'needs' => ['after_broken']],
+                'unrelated',
+            ])
+            ->setV3Jobs([
+                'front'           => $job('front'),
+                'front_tests'     => $job('front_tests'),
+                'tolerated'       => $job('tolerated', 3) + ['ignore-errors-on-exit' => true],
+                'after_tolerated' => $job('after_tolerated'),
+                'broken'          => $job('broken', 1),
+                'after_broken'    => $job('after_broken'),
+                'at_the_end'      => $job('at_the_end'),
+                'unrelated'       => $job('unrelated'),
+            ]);
+        $binary = $this->repositoryWithTheConfiguration();
+        mkdir('src');
+        touch('src/New.php');
+        shell_exec('git add src');
+
+        exec("$binary $command 2>&1", $output, $exitCode);
+
+        preg_match_all('/^ *⏩ (\S+) \((.+)\)$/m', implode("\n", $output), $skipped);
+        $this->assertSame(1, $exitCode);
+        $this->assertSame(['tolerated', 'after_tolerated', 'broken'], file('ran', FILE_IGNORE_NEW_LINES));
+        $this->assertSame([
+            'front'        => 'no files in the change set match its only-files rule',
+            'front_tests'  => 'needs front was skipped',
+            'after_broken' => 'needs broken failed',
+            'at_the_end'   => 'needs broken failed',
+            'unrelated'    => 'skipped by fail-fast',
+        ], array_combine($skipped[1], $skipped[2]));
+    }
+
+    /** factors-flow-entries.md §3 */
+    public function commandsThatRunTheFlow(): array
+    {
+        return [
+            'flow'                             => ['flow qa --fast'],
+            // The memory sampler takes the run through the parallel loop, here with one slot.
+            'flow, through the parallel loop'  => ['flow qa --fast --stats'],
+            'flows'                            => ['flows qa --fast'],
+            'hook'                             => ['hook:run pre-commit'],
+        ];
     }
 
     // ─── BUG · `flows` must honour flow-entry attrs like `flow` ──────
@@ -614,6 +742,21 @@ class FlowEntryAttrsReleaseTest extends ReleaseTestCase
         $dryRun = json_decode($dryStdout, true);
         $this->assertIsArray($dryRun);
         $this->assertContains($warning, $dryRun['warnings'], '--dry-run tells it before running');
+    }
+
+    /**
+     * A throwaway repository with nothing but the configuration of the builder, committed.
+     *
+     * @return string the binary, which the change of directory leaves out of reach by its relative path
+     */
+    private function repositoryWithTheConfiguration(): string
+    {
+        $binary = (string) realpath($this->alfil);
+        $this->setUpGitSandbox();
+        file_put_contents('alfil.php', $this->configurationFileBuilder->buildV3Php());
+        shell_exec('git add alfil.php && git commit --quiet -m config');
+
+        return $binary;
     }
 
     /**

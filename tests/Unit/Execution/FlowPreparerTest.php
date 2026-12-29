@@ -484,7 +484,7 @@ class FlowPreparerTest extends UnitTestCase
             ]),
         ];
 
-        $flow = new FlowConfiguration('qa', ['phpstan_src']);
+        $flow = new FlowConfiguration('qa', ['phpstan_src'], null, ExecutionMode::FULL);
         $validation = new ValidationResult();
 
         $config = new ConfigurationResult(
@@ -502,7 +502,7 @@ class FlowPreparerTest extends UnitTestCase
 
         $context = ExecutionContext::create($fileUtils, 'master');
 
-        // invocationMode='fast' should override job's execution='full'
+        // invocationMode='fast' should override the 'full' of both the job and the flow
         $plan = $this->preparer->prepare($flow, $config, $context, [], [], ExecutionMode::FAST);
 
         $this->assertCount(1, $plan->getJobs());
@@ -520,8 +520,7 @@ class FlowPreparerTest extends UnitTestCase
             ]),
         ];
 
-        // Flow with execution='fast' (once FlowConfiguration supports it)
-        $flow = new FlowConfiguration('qa', ['phpstan_src']);
+        $flow = new FlowConfiguration('qa', ['phpstan_src'], null, ExecutionMode::FAST);
         $validation = new ValidationResult();
 
         $config = new ConfigurationResult(

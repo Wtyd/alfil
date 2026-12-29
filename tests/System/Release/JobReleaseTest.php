@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Tests\System\Release;
 
 use Tests\ReleaseTestCase;
+use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
  * @group release
  */
 class JobReleaseTest extends ReleaseTestCase
 {
+    use GitSandboxTrait;
+
     private string $configPath;
 
     protected function setUp(): void
@@ -25,6 +28,13 @@ class JobReleaseTest extends ReleaseTestCase
             $this->configPath,
             $this->configurationFileBuilder->buildV3Php()
         );
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownGitSandbox();
+
+        parent::tearDown();
     }
 
     /** @test */
@@ -63,36 +73,45 @@ class JobReleaseTest extends ReleaseTestCase
         $this->assertArrayHasKey('jobs', $decoded);
     }
 
-    /** @test */
-    public function it_applies_fast_mode_to_single_job()
+    /**
+     * In a repository with a file for each mode to find: one committed in the
+     * branch, one staged and one that is new to git.
+     *
+     * @test
+     * @dataProvider executionModes
+     */
+    public function it_gives_a_single_job_the_files_of_the_mode(string $flag, string $command)
     {
         $this->configurationFileBuilder
-            ->setV3Jobs([
-                'lint_job' => ['type' => 'custom', 'executable-path' => 'true', 'paths' => ['src'], 'accelerable' => true],
-            ])
-            ->setV3Flows(['qa' => ['jobs' => ['lint_job']]]);
-
-        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
-
-        passthru("$this->alfil job lint_job --fast --dry-run --config=$this->configPath 2>&1", $exitCode);
-
-        $this->assertEquals(0, $exitCode);
-    }
-
-    /** @test */
-    public function it_applies_fast_branch_mode()
-    {
-        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['main-branch' => 'master'])
             ->setV3Flows(['qa' => ['jobs' => ['lint_job']]])
             ->setV3Jobs([
                 'lint_job' => ['type' => 'custom', 'executable-path' => 'true', 'paths' => ['src'], 'accelerable' => true],
             ]);
-
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $alfil = realpath($this->alfil) . ' job lint_job --config=' . realpath($this->configPath);
 
-        passthru("$this->alfil job lint_job --fast-branch --dry-run --config=$this->configPath 2>&1", $exitCode);
+        $this->setUpGitSandbox();
+        mkdir('src');
+        touch('src/Branch.php');
+        shell_exec('git checkout --quiet -b feature && git add src && git commit --quiet -m feature');
+        touch('src/Staged.php');
+        shell_exec('git add src');
+        touch('src/Untracked.php');
+        passthru("$alfil $flag --dry-run --format=json 2>/dev/null", $exitCode);
 
-        $this->assertEquals(0, $exitCode);
+        $this->assertSame(0, $exitCode);
+        $this->assertSame($command, json_decode($this->getActualOutput(), true)['jobs'][0]['command']);
+    }
+
+    public function executionModes(): array
+    {
+        return [
+            'full'        => ['', 'true src'],
+            'fast'        => ['--fast', 'true src/Staged.php'],
+            'fast-branch' => ['--fast-branch', 'true src/Branch.php src/Staged.php'],
+            'fast-dirty'  => ['--fast-dirty', 'true src/Staged.php src/Untracked.php'],
+        ];
     }
 
     /** @test */
@@ -139,6 +158,58 @@ class JobReleaseTest extends ReleaseTestCase
             $output,
             'A non-parallel pest job must not carry --processes'
         );
+    }
+
+    /**
+     * `cores` never gives a tool more threads than the run has, as it did up to
+     * 3.2.0. With room to spare, it gives the ones the job asks for.
+     *
+     * @test
+     * @dataProvider threadBudgets
+     */
+    public function cores_reach_the_tool_clamped_to_the_processes_of_the_run(int $processes, int $threads)
+    {
+        $job = static function (string $type, array $keys): array {
+            return ['type' => $type, 'executable-path' => $type, 'cores' => 8] + $keys;
+        };
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['processes' => $processes])
+            ->setV3Flows(['qa' => ['jobs' => ['phpcs', 'phpcbf', 'parallel-lint', 'paratest', 'psalm', 'pest']]])
+            ->setV3Jobs([
+                'phpcs'         => $job('phpcs', ['paths' => ['src']]),
+                'phpcbf'        => $job('phpcbf', ['paths' => ['src']]),
+                'parallel-lint' => $job('parallel-lint', ['paths' => ['src']]),
+                'paratest'      => $job('paratest', []),
+                'psalm'         => $job('psalm', ['paths' => ['src']]),
+                'pest'          => $job('pest', ['parallel' => true]),
+            ]);
+
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        passthru("$this->alfil flow qa --dry-run --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(
+            [
+                "phpcs --parallel=$threads src",
+                "phpcbf --parallel=$threads src",
+                "parallel-lint -j $threads src",
+                "paratest --processes=$threads",
+                "psalm --threads=$threads src",
+                "pest --parallel --processes=$threads",
+            ],
+            array_column(json_decode($this->getActualOutput(), true)['jobs'], 'command')
+        );
+    }
+
+    public function threadBudgets(): array
+    {
+        return [
+            'processes == 1'     => [1, 1],
+            'processes < cores'  => [2, 2],
+            'processes == cores' => [8, 8],
+            'processes > cores'  => [10, 8],
+        ];
     }
 
     /**
@@ -238,6 +309,50 @@ class JobReleaseTest extends ReleaseTestCase
         );
         $this->assertSame(4096, $threshold['warnAbove']);
         $this->assertSame(8192, $threshold['failAbove']);
+    }
+
+    /**
+     * The hard limits of a job against what the binary measures by itself: a
+     * process that only lasts 1.1 s, and takes more than 5 MB because it is PHP.
+     * It ends well, and it is the limit that fails the run.
+     *
+     * @test
+     * @dataProvider hardLimits
+     */
+    public function a_job_that_ends_well_fails_the_run_when_it_crosses_a_hard_limit(
+        string $flags,
+        int $expectedExit,
+        ?string $timeReason,
+        ?string $memoryReason
+    ) {
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['qjob']]])
+            ->setV3Jobs([
+                'qjob' => [
+                    'type'       => 'custom',
+                    'script'     => PHP_BINARY . " -r 'usleep(1100000);'",
+                    'fail-after' => 60,
+                    'memory'     => ['fail-above' => 8192],
+                ],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        passthru("$this->alfil job qjob $flags --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $job = json_decode($this->getActualOutput(), true)['jobs'][0];
+        $this->assertSame($expectedExit, $exitCode);
+        $this->assertSame([$expectedExit === 0, 0], [$job['success'], $job['exitCode']]);
+        $this->assertSame($timeReason, $job['threshold']['reason']);
+        $this->assertSame($memoryReason, $job['memoryThreshold']['reason']);
+    }
+
+    public function hardLimits(): array
+    {
+        return [
+            'none crossed'   => ['', 0, null, null],
+            'time crossed'   => ['--fail-after=1', 1, 'exceeded fail-after', null],
+            'memory crossed' => ['--memory-fail-above=5', 1, null, 'exceeded fail-above'],
+        ];
     }
 
     /**

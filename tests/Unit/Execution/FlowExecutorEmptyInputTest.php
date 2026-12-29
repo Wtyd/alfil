@@ -44,7 +44,7 @@ class FlowExecutorEmptyInputTest extends UnitTestCase
         $jobResult = $result->getJobResults()[0];
         $this->assertTrue($jobResult->isSkipped(), 'JobResult must be flagged as skipped');
         $this->assertTrue($jobResult->isSuccess(), 'Skipped is also success (the flow does not fail)');
-        $this->assertNotNull($jobResult->getSkipReason());
+        $this->assertSame('tool reported no input files after applying internal exclusions', $jobResult->getSkipReason());
         $this->assertSame(1, $jobResult->getExitCode());
         $this->assertTrue($result->isSuccess(), 'Whole flow succeeds — skipped jobs do not fail it');
     }
@@ -87,7 +87,7 @@ class FlowExecutorEmptyInputTest extends UnitTestCase
         $this->assertTrue($jobResult->isSkipped(), 'PHPCS exit=16 + marker must be skipped');
         $this->assertTrue($jobResult->isSuccess());
         $this->assertSame(16, $jobResult->getExitCode());
-        $this->assertNotNull($jobResult->getSkipReason());
+        $this->assertSame('tool reported no input files after applying internal exclusions', $jobResult->getSkipReason());
     }
 
     /** @test */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands;
 
+use Symfony\Component\Process\Process;
 use Tests\Doubles\FileUtilsFake;
 use Tests\Utils\TestCase\SystemTestCase;
 use Wtyd\Alfil\Utils\FileUtilsInterface;
@@ -44,6 +45,21 @@ class FlowCommandTest extends SystemTestCase
             ->containsStringInOutput('Available flows');
     }
 
+    /**
+     * One line and nothing else: in 3.8.1 the exception escaped with its trace.
+     * What the file returns instead of an array is in FlowsCommandTest.
+     *
+     * @test
+     */
+    public function it_rejects_a_configuration_that_does_not_return_an_array()
+    {
+        $this->configurationFileBuilder->setBody('return true;')->buildInFileSystem();
+
+        $this->artisan("flow qa --config=$this->configPath")
+            ->assertExitCode(1)
+            ->matchesRegularExpression('/\APHP configuration file does not return an array\.\R\z/');
+    }
+
     /** @test */
     public function it_rejects_a_v2_configuration()
     {
@@ -54,22 +70,60 @@ class FlowCommandTest extends SystemTestCase
             ->containsStringInOutput('v2 configuration format (Options/Tools) is not supported since 4.0');
     }
 
-    /** @test */
-    public function it_excludes_jobs_via_cli_option()
+    /**
+     * What ran, not the exit code: a run with every job filtered out exits 0 too.
+     *
+     * @test
+     * @dataProvider jobFilters
+     * @param string[] $expected
+     */
+    public function the_job_filters_decide_which_jobs_run(string $filter, array $expected): void
     {
+        $this->buildFlowOfWitnesses(['a', 'b', 'c']);
+
+        $this->artisan("flow qa $filter --config=$this->configPath")->assertExitCode(0);
+
+        $this->assertSame($expected, $this->jobsThatRan());
+    }
+
+    /** @return array<string, array{0: string, 1: string[]}> factors-flow-options.md §1 */
+    public function jobFilters(): array
+    {
+        return [
+            'none'                             => ['', ['a', 'b', 'c']],
+            'only · one'                       => ['--only-jobs=b', ['b']],
+            'only · in another order'          => ['--only-jobs=c,a', ['a', 'c']],
+            'only · spaces and a repeated one' => ["--only-jobs='c, a, c'", ['a', 'c']],
+            'exclude · one'                    => ['--exclude-jobs=b', ['a', 'c']],
+            'exclude · in another order'       => ['--exclude-jobs=c,a', ['b']],
+            'exclude · spaces and a repeated one' => ["--exclude-jobs='c, a, c'", ['b']],
+        ];
+    }
+
+    /**
+     * A flow `qa` whose jobs write their name in a file when they run.
+     *
+     * @param string[] $names
+     */
+    private function buildFlowOfWitnesses(array $names): void
+    {
+        $jobs = [];
+        foreach ($names as $name) {
+            $jobs[$name] = ['type' => 'custom', 'script' => "echo $name >> " . self::TESTS_PATH . '/ran.log'];
+        }
         $this->configurationFileBuilder
             ->enableV3Mode()
-            ->setV3Flows(['qa' => ['jobs' => ['pass_job', 'excluded_job']]])
-            ->setV3Jobs([
-                'pass_job' => ['type' => 'custom', 'script' => 'true'],
-                'excluded_job' => ['type' => 'custom', 'script' => '/bin/false'],
-            ])
+            ->setV3Flows(['qa' => ['jobs' => $names]])
+            ->setV3Jobs($jobs)
             ->buildInFileSystem();
+    }
 
-        // Without exclude: exit 1 (excluded_job fails)
-        // With exclude: exit 0 (only pass_job runs)
-        $this->artisan("flow qa --exclude-jobs=excluded_job --config=$this->configPath")
-            ->assertExitCode(0);
+    /** @return string[] in the order they ran */
+    private function jobsThatRan(): array
+    {
+        $log = self::TESTS_PATH . '/ran.log';
+
+        return is_file($log) ? (array) file($log, FILE_IGNORE_NEW_LINES) : [];
     }
 
     /** @test */
@@ -90,42 +144,205 @@ class FlowCommandTest extends SystemTestCase
             ->containsStringInOutput('skipped by fail-fast');
     }
 
-    /** @test */
-    public function it_applies_processes_override_via_cli()
+    /**
+     * Each job waits for the other one to start: for as long as it takes when
+     * they have to meet, for a moment when they must not.
+     *
+     * @test
+     * @dataProvider processesOverrides
+     * @param string[] $expected
+     */
+    public function it_applies_processes_override_via_cli(int $configured, int $flag, int $polls, array $expected)
     {
+        $log = self::TESTS_PATH . '/ran.log';
+        $script = "echo starts >> $log; i=0; "
+            . "while [ \$i -lt $polls ] && [ \$(grep -c starts $log) -lt 2 ]; do i=\$((i+1)); sleep 0.02; done; "
+            . "echo ends >> $log";
         $this->configurationFileBuilder
             ->enableV3Mode()
+            ->setV3GlobalOptions(['processes' => $configured])
             ->setV3Flows(['qa' => ['jobs' => ['job1', 'job2']]])
             ->setV3Jobs([
-                'job1' => ['type' => 'custom', 'script' => 'true'],
-                'job2' => ['type' => 'custom', 'script' => 'true'],
+                'job1' => ['type' => 'custom', 'script' => $script],
+                'job2' => ['type' => 'custom', 'script' => $script],
             ])
             ->buildInFileSystem();
 
-        $this->artisan("flow qa --processes=2 --config=$this->configPath")
+        $this->artisan("flow qa --processes=$flag --config=$this->configPath")
             ->assertExitCode(0);
+
+        $this->assertSame($expected, $this->jobsThatRan());
+    }
+
+    /** @return array<string, array{0: int, 1: int, 2: int, 3: string[]}> */
+    public function processesOverrides(): array
+    {
+        return [
+            'more than configured' => [1, 2, 250, ['starts', 'starts', 'ends', 'ends']],
+            'less than configured' => [2, 1, 10, ['starts', 'ends', 'starts', 'ends']],
+        ];
     }
 
     /**
-     * CLI = best-effort: an invalid `--processes` warns on stderr and is ignored
-     * (the cascade falls back to the configured value / default), so the command
-     * still runs instead of aborting — unlike the config path, which hard-errors.
-     * The exact stderr warning is asserted in ResolvesProcessesFlagTest.
+     * Two cores for a job that fails, one that needs them both and one that fits
+     * beside the first: which of the last two run, and in what order, tells the
+     * options that the run has used.
      *
      * @test
+     * @dataProvider optionsThatChangeWhatRuns
+     * @param array<string, mixed> $global
+     * @param array<string, mixed> $own
+     * @param string[] $expected
      */
-    public function it_tolerates_invalid_processes_via_cli_and_still_runs()
+    public function the_options_of_the_flow_beat_the_global_ones(array $global, array $own, array $expected): void
     {
+        $log = self::TESTS_PATH . '/ran.log';
         $this->configurationFileBuilder
             ->enableV3Mode()
-            ->setV3Flows(['qa' => ['jobs' => ['job1']]])
+            ->setV3GlobalOptions($global + ['processes' => 2])
+            ->setV3Flows(['qa' => ['options' => $own, 'jobs' => ['fails', 'big', 'small']]])
             ->setV3Jobs([
-                'job1' => ['type' => 'custom', 'script' => 'true'],
+                'fails' => ['type' => 'custom', 'script' => 'false'],
+                'big'   => ['type' => 'custom', 'script' => "echo big >> $log", 'cores' => 2],
+                'small' => ['type' => 'custom', 'script' => "echo small >> $log"],
             ])
             ->buildInFileSystem();
 
-        $this->artisan("flow qa --processes=0 --config=$this->configPath")
-            ->assertExitCode(0);
+        $this->artisan("flow qa --config=$this->configPath")->assertExitCode(1);
+
+        $this->assertSame($expected, $this->jobsThatRan());
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: array<string, mixed>, 2: string[]}> factors-flow-options.md §3 */
+    public function optionsThatChangeWhatRuns(): array
+    {
+        $greedy = ['allocator' => 'greedy'];
+
+        return [
+            'fail-fast · only in the flow'           => [[], ['fail-fast' => true], []],
+            'fail-fast · default over the global'    => [['fail-fast' => true], ['fail-fast' => false], ['big', 'small']],
+            'fail-fast · global, others in the flow' => [['fail-fast' => true], ['allocator' => 'fifo'], []],
+            'allocator · only in the flow'           => [[], $greedy, ['small', 'big']],
+            'allocator · default over the global'    => [$greedy, ['allocator' => 'fifo'], ['big', 'small']],
+            'allocator · global, others in the flow' => [$greedy, ['fail-fast' => false], ['small', 'big']],
+            'processes · over the global'            => [$greedy + ['processes' => 1], ['processes' => 2], ['small', 'big']],
+            'processes · default over the global'    => [$greedy + ['processes' => 2], ['processes' => 1], ['big', 'small']],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider optionsThatChangeTheReport
+     * @param array<string, mixed> $global
+     * @param array<string, mixed> $own
+     */
+    public function the_options_of_the_flow_beat_the_global_ones_in_what_is_measured(
+        array $global,
+        array $own,
+        bool $hasStats,
+        ?bool $memoryWarned
+    ): void {
+        $report = self::TESTS_PATH . '/report.json';
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3GlobalOptions($global)
+            ->setV3Flows(['qa' => ['options' => $own, 'jobs' => ['job1']]])
+            ->setV3Jobs(['job1' => ['type' => 'custom', 'script' => PHP_BINARY . " -r 'usleep(50000);'"]])
+            ->buildInFileSystem();
+
+        $this->artisan("flow qa --report-json=$report --config=$this->configPath")->assertExitCode(0);
+
+        $decoded = json_decode((string) file_get_contents($report), true);
+        $this->assertSame($hasStats, $decoded['stats'] !== null);
+        $this->assertSame($memoryWarned, $decoded['memoryBudget']['warned'] ?? null);
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: array<string, mixed>, 2: bool, 3: ?bool}> */
+    public function optionsThatChangeTheReport(): array
+    {
+        $other = ['fail-fast' => true];
+        $crossed = ['memory-budget' => ['warn-above' => 1]];
+        $never = ['memory-budget' => ['warn-above' => 99999]];
+
+        return [
+            'stats · only in the flow'                   => [[], ['stats' => true], true, null],
+            'stats · default over the global'            => [['stats' => true], ['stats' => false], false, null],
+            'stats · global, others in the flow'         => [['stats' => true], $other, true, null],
+            'memory-budget · only in the flow'           => [[], $crossed, false, true],
+            'memory-budget · over the global'            => [$crossed, $never, false, false],
+            'memory-budget · global, others in the flow' => [$crossed, $other, false, true],
+        ];
+    }
+
+    /**
+     * CLI = best-effort: an invalid value warns on stderr and is ignored, so the
+     * configured one stays and the command still runs — unlike the config path,
+     * which hard-errors. A process of its own, to tell stdout from stderr.
+     * The exact warnings are asserted in the tests of each trait (Resolves*Flag).
+     *
+     * @test
+     * @dataProvider invalidFlags
+     * @param array<string, string> $flags
+     */
+    public function an_invalid_value_in_a_flag_leaves_the_configured_one(string $command, array $flags): void
+    {
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3GlobalOptions([
+                'processes'     => 3,
+                'time-budget'   => ['warn-after' => 500, 'fail-after' => 900],
+                'memory-budget' => ['warn-above' => 50000, 'fail-above' => 60000],
+                'allocator'     => 'greedy',
+            ])
+            ->setV3Flows(['qa' => ['jobs' => ['job1']]])
+            ->setV3Jobs(['job1' => ['type' => 'custom', 'script' => 'true']])
+            ->buildInFileSystem();
+        $arguments = [$command, 'qa', '--format=json', "--config=$this->configPath"];
+        foreach ($flags as $flag => $value) {
+            $arguments[] = "$flag=$value";
+        }
+
+        $process = new Process(array_merge([PHP_BINARY, getcwd() . '/alfil'], $arguments));
+        $process->run();
+
+        $this->assertSame(0, $process->getExitCode());
+        $this->assertJson($process->getOutput());
+        $options = json_decode($process->getOutput(), true)['effectiveOptions'];
+        $this->assertSame(['value' => 3, 'source' => 'flows.options'], $options['processes']);
+        $this->assertSame(['warnAfter' => 500, 'failAfter' => 900], $options['timeBudget']['value']);
+        $this->assertSame(['warnAbove' => 50000, 'failAbove' => 60000], $options['memoryBudget']['value']);
+        $this->assertSame(['value' => 'greedy', 'source' => 'flows.options'], $options['allocator']);
+        preg_match_all('/^Warning: (--\S+) expects /m', $process->getErrorOutput(), $warned);
+        $this->assertEqualsCanonicalizing(array_keys($flags), $warned[1], $process->getErrorOutput());
+    }
+
+    /** @return array<string, array{0: string, 1: array<string, string>}> */
+    public function invalidFlags(): array
+    {
+        return [
+            'flow'  => [
+                'flow',
+                [
+                    '--processes'         => '0',
+                    '--warn-after'        => 'x',
+                    '--fail-after'        => '0',
+                    '--memory-warn-above' => '-1',
+                    '--memory-fail-above' => '1.5',
+                    '--allocator'         => 'GREEDY',
+                ],
+            ],
+            'flows' => [
+                'flows',
+                [
+                    '--processes'         => '+4',
+                    '--warn-after'        => '1.5',
+                    '--fail-after'        => '-3',
+                    '--memory-warn-above' => '0',
+                    '--memory-fail-above' => 'x',
+                    '--allocator'         => 'random',
+                ],
+            ],
+        ];
     }
 
     /** @test */
@@ -225,6 +442,142 @@ class FlowCommandTest extends SystemTestCase
             ->containsStringInOutput("Unknown format 'xml'");
     }
 
+    /**
+     * Down to what is added at the last moment: the share of the cores, and the
+     * JSON output that a SARIF report needs from each tool.
+     *
+     * @test
+     */
+    public function a_dry_run_shows_the_commands_that_the_run_launches(): void
+    {
+        $this->buildFlowOfSpies();
+        $command = 'flow qa --format=json --report-sarif=' . self::TESTS_PATH . '/qa.sarif';
+
+        $plan = json_decode($this->stdoutOf("$command --dry-run", 0), true);
+        $this->assertSame([], $this->jobsThatRan());
+        $this->stdoutOf($command, 1);
+
+        $planned = array_column($plan['jobs'], 'command');
+        $launched = $this->jobsThatRan();
+        sort($planned);
+        sort($launched);
+        $this->assertSame($planned, $launched);
+    }
+
+    /**
+     * A dry run, and a run that skips every job because nothing is staged. The
+     * second one with `--stats`, which finds no job to measure.
+     *
+     * @test
+     * @dataProvider runsThatLaunchNothing
+     * @param callable(string): mixed $read
+     * @param mixed $expected
+     */
+    public function a_run_that_launches_nothing_reports_no_failure_in_any_format(
+        string $flags,
+        string $format,
+        callable $read,
+        $expected
+    ): void {
+        $this->buildFlowOfSpies();
+
+        $stdout = $this->stdoutOf("flow qa $flags --format=$format", 0);
+
+        $this->assertSame($expected, $read($stdout));
+        $this->assertSame([], $this->jobsThatRan());
+    }
+
+    /** @return array<string, array{0: string, 1: string, 2: callable(string): mixed, 3: mixed}> */
+    public function runsThatLaunchNothing(): array
+    {
+        $text = static fn(string $stdout): array => [
+            'commands'    => substr_count($stdout, '/spy.sh '),
+            'skipped'     => substr_count($stdout, '⏩'),
+            'stats table' => substr_count($stdout, 'TOTAL (flow)'),
+        ];
+        $json = static function (string $stdout): array {
+            $payload = json_decode($stdout, true);
+            return [
+                'dryRun'     => $payload['dryRun'],
+                'success'    => $payload['success'],
+                'skipped'    => $payload['skipped'],
+                'exit codes' => array_column($payload['jobs'], 'exitCode'),
+                'cores peak' => $payload['stats']['cores']['flowPeak']['value'] ?? null,
+            ];
+        };
+        $junit = static function (string $stdout): array {
+            $suite = simplexml_load_string($stdout)->testsuite;
+            return [
+                'tests'    => (int) $suite['tests'],
+                'failures' => (int) $suite['failures'],
+                'skipped'  => count($suite->xpath('testcase/skipped')),
+            ];
+        };
+        $issues = static fn(string $stdout) => json_decode($stdout, true);
+        $results = static fn(string $stdout) => json_decode($stdout, true)['runs'][0]['results'];
+        $raw = static fn(string $stdout): string => $stdout;
+        $dry = '--dry-run';
+        $skip = '--fast --stats';
+
+        return [
+            'dry run · text'        => [$dry, 'text', $text, ['commands' => 2, 'skipped' => 0, 'stats table' => 0]],
+            'dry run · json'        => [
+                $dry,
+                'json',
+                $json,
+                ['dryRun' => true, 'success' => true, 'skipped' => 0, 'exit codes' => [null, null], 'cores peak' => null],
+            ],
+            'dry run · junit'       => [$dry, 'junit', $junit, ['tests' => 2, 'failures' => 0, 'skipped' => 0]],
+            'dry run · codeclimate' => [$dry, 'codeclimate', $issues, []],
+            'dry run · sarif'       => [$dry, 'sarif', $results, []],
+            'dry run · agent-hook'  => [$dry, 'agent-hook', $raw, ''],
+
+            'all skipped · text'        => [$skip, 'text', $text, ['commands' => 0, 'skipped' => 2, 'stats table' => 1]],
+            'all skipped · json'        => [
+                $skip,
+                'json',
+                $json,
+                ['dryRun' => false, 'success' => true, 'skipped' => 2, 'exit codes' => [null, null], 'cores peak' => 0],
+            ],
+            'all skipped · junit'       => [$skip, 'junit', $junit, ['tests' => 2, 'failures' => 0, 'skipped' => 2]],
+            'all skipped · codeclimate' => [$skip, 'codeclimate', $issues, []],
+            'all skipped · sarif'       => [$skip, 'sarif', $results, []],
+            'all skipped · agent-hook'  => [$skip, 'agent-hook', $raw, ''],
+        ];
+    }
+
+    /**
+     * A flow `qa` of two tools with a share of the cores each. Both are a script
+     * that writes down the command line it got, and fails.
+     */
+    private function buildFlowOfSpies(): void
+    {
+        $spy = self::TESTS_PATH . '/spy.sh';
+        file_put_contents($spy, "#!/bin/sh\necho \"\$0 \$*\" >> " . self::TESTS_PATH . "/ran.log\nexit 1\n");
+        chmod($spy, 0755);
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3GlobalOptions(['processes' => 6])
+            ->setV3Flows(['qa' => ['jobs' => ['sniffer', 'linter']]])
+            ->setV3Jobs([
+                'sniffer' => ['type' => 'phpcs', 'executable-path' => $spy, 'paths' => ['src']],
+                'linter'  => ['type' => 'parallel-lint', 'executable-path' => $spy, 'paths' => ['src'], 'cores' => 2],
+            ])
+            ->buildInFileSystem();
+    }
+
+    private function stdoutOf(string $command, int $exitCode): string
+    {
+        ob_start();
+        try {
+            $this->artisan("$command --config=$this->configPath")->assertExitCode($exitCode);
+        } finally {
+            $stdout = (string) ob_get_clean();
+        }
+
+        return $stdout;
+    }
+
     /** @test */
     public function it_shows_monitor_report()
     {
@@ -282,8 +635,8 @@ class FlowCommandTest extends SystemTestCase
     /** @test */
     public function returns_exit_1_when_config_has_validation_errors()
     {
+        $this->buildFlowOfWitnesses(['a']);
         $this->configurationFileBuilder
-            ->enableV3Mode()
             ->setV3GlobalOptions([
                 'fail-fast' => false,
                 'processes' => 1,
@@ -292,30 +645,22 @@ class FlowCommandTest extends SystemTestCase
             ->buildInFileSystem();
 
         $this->artisan("flow qa --config=$this->configPath")
-            ->assertExitCode(1);
+            ->assertExitCode(1)
+            ->containsStringInOutput("'executable-prefix' must be a string.");
+
+        $this->assertSame([], $this->jobsThatRan());
     }
 
     /** @test */
     public function returns_error_when_both_exclude_and_only_jobs_options_are_provided()
     {
+        $this->buildFlowOfWitnesses(['a', 'b', 'c']);
+
         $this->artisan("flow qa --exclude-jobs=a --only-jobs=b --config=$this->configPath")
-            ->assertExitCode(1);
-    }
+            ->assertExitCode(1)
+            ->containsStringInOutput('Options --exclude-jobs and --only-jobs cannot be used together.');
 
-    /** @test */
-    public function runs_only_specified_jobs_when_only_jobs_option_is_used()
-    {
-        $this->configurationFileBuilder
-            ->enableV3Mode()
-            ->setV3Flows(['qa' => ['jobs' => ['pass_job', 'fail_job']]])
-            ->setV3Jobs([
-                'pass_job' => ['type' => 'custom', 'script' => 'true'],
-                'fail_job' => ['type' => 'custom', 'script' => '/bin/false'],
-            ])
-            ->buildInFileSystem();
-
-        $this->artisan("flow qa --only-jobs=pass_job --config=$this->configPath")
-            ->assertExitCode(0);
+        $this->assertSame([], $this->jobsThatRan());
     }
 
     /** @test */
@@ -323,24 +668,32 @@ class FlowCommandTest extends SystemTestCase
     {
         $this->configurationFileBuilder
             ->enableV3Mode()
-            ->setV3Flows(['qa' => ['jobs' => ['phpstan_src']]])
+            ->setV3Flows(['qa' => ['jobs' => ['phpstan_src', 'whole']]])
             ->setV3Jobs([
                 'phpstan_src' => [
                     'type' => 'custom',
-                    'executable-path' => 'true',
+                    'executable-path' => 'echo',
                     'paths' => ['src'],
                     'accelerable' => true,
                 ],
+                'whole' => ['type' => 'custom', 'executable-path' => 'echo', 'paths' => ['src']],
             ])
             ->buildInFileSystem();
 
-        $fileUtils = $this->app->make(FileUtilsInterface::class);
-        if ($fileUtils instanceof FileUtilsFake) {
-            $fileUtils->setModifiedfiles(['tests/FooTest.php']);
-        }
+        // Bind a configured fake instance so it reaches the lazily resolved FlowRunner.
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setDetectedMainBranch('main');
+        $fileUtils->setBranchDiffFiles(['src/InTheBranch.php', 'tests/FooTest.php']);
+        $fileUtils->setModifiedfiles(['src/Staged.php']);
+        $fileUtils->setFilesThatShouldBeFoundInDirectories(['src/InTheBranch.php', 'src/Staged.php']);
+        $this->app->instance(FileUtilsInterface::class, $fileUtils);
 
-        $this->artisan("flow qa --fast-branch --config=$this->configPath")
-            ->assertExitCode(0);
+        $payload = json_decode($this->stdoutOf('flow qa --fast-branch --format=json', 0), true);
+
+        $this->assertSame(
+            ['echo src/InTheBranch.php src/Staged.php', 'echo src'],
+            array_column($payload['jobs'], 'command')
+        );
     }
 
     /** @test */
@@ -363,6 +716,50 @@ class FlowCommandTest extends SystemTestCase
         $this->artisan("flow qa --fast --config=$this->configPath")
             ->assertExitCode(0)
             ->containsStringInOutput('no staged files match its paths');
+    }
+
+    /**
+     * @test
+     * @dataProvider branchesAndTheirRules
+     *
+     * @param array<string, string> $modes branch pattern => mode, in the order they are written
+     */
+    public function the_first_rule_that_matches_the_branch_decides_what_the_jobs_get(
+        array $modes,
+        string $branch,
+        string $expectedCommand
+    ) {
+        $on = array_map(static fn(string $mode): array => ['execution' => $mode], $modes);
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['on' => $on, 'jobs' => ['lint']]])
+            ->setV3Jobs([
+                'lint' => ['type' => 'custom', 'executable-path' => 'echo', 'paths' => ['src'], 'accelerable' => true],
+            ])
+            ->buildInFileSystem();
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setModifiedfiles(['src/Staged.php']);
+        $fileUtils->setWorktreeDiffFiles(['src/Dirty.php']);
+        $fileUtils->setFilesThatShouldBeFoundInDirectories(['src/Staged.php', 'src/Dirty.php']);
+        $this->app->instance(FileUtilsInterface::class, $fileUtils);
+
+        ob_start();
+        $exitCode = $this->artisan("flow qa --branch=$branch --format=json --config=$this->configPath")->run();
+        $report = json_decode((string) ob_get_clean(), true);
+
+        $this->assertSame([0, $expectedCommand], [$exitCode, $report['jobs'][0]['command'] ?? null]);
+    }
+
+    public function branchesAndTheirRules(): array
+    {
+        $specificFirst = ['release/v*' => 'fast', 'release/*' => 'fast-dirty', '*' => 'full'];
+
+        return [
+            'specific first, all three match'  => [$specificFirst, 'release/v2', 'echo src/Staged.php'],
+            'specific first, the last two do'  => [$specificFirst, 'release/next', 'echo src/Dirty.php'],
+            'specific first, only the last'    => [$specificFirst, 'master', 'echo src'],
+            'catch-all first, all three match' => [array_reverse($specificFirst), 'release/v2', 'echo src'],
+        ];
     }
 
     /** @test */

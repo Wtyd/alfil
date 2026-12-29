@@ -8,8 +8,11 @@ use Tests\Utils\TestCase\UnitTestCase;
 use Tests\Doubles\FakeProcessPool;
 use Tests\Doubles\InjectableFlowExecutor;
 use Tests\Doubles\OutputHandlerSpy;
+use Wtyd\Alfil\Configuration\FlowDependencyGraph;
 use Wtyd\Alfil\Configuration\JobConfiguration;
+use Wtyd\Alfil\Configuration\JobRef;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
+use Wtyd\Alfil\Configuration\ValidationResult;
 use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPlan;
 use Wtyd\Alfil\Jobs\CustomJob;
@@ -334,5 +337,85 @@ class FlowExecutorFailFastTest extends UnitTestCase
             'off + failure → nothing skipped (pathogenic)' => [false, 1, [], true],
             'off + success → nothing skipped' => [false, 0, [], true],
         ];
+    }
+
+    /**
+     * `ignore-errors-on-exit` turns a KO into an OK and `fail-after` an OK into a
+     * KO: the queue and the jobs that need the first one have to follow that
+     * verdict, whatever its exit code, and the exit code has to stay as it was.
+     *
+     * @test
+     * @dataProvider verdictsOnTheFirstJob
+     * @param array<string, mixed> $keys
+     */
+    public function the_rest_of_the_run_follows_the_verdict_on_a_job_and_not_its_exit_code(
+        int $exitCode,
+        array $keys,
+        bool $failFast,
+        bool $success,
+        ?string $dependentSkip,
+        ?string $independentSkip
+    ): void {
+        $graph = FlowDependencyGraph::build('test', [
+            new JobRef('first'),
+            new JobRef('dependent', null, null, ['first']),
+            new JobRef('independent'),
+        ], new ValidationResult());
+
+        foreach (['sequential' => 1, 'parallel' => 2] as $path => $processes) {
+            $pool = new FakeProcessPool(1);
+            $pool->programResult('first', $exitCode);
+            $executor = $this->executorWithAFastClock();
+            $executor->injectPool($pool);
+
+            $jobs = [
+                new CustomJob(new JobConfiguration('first', 'custom', ['script' => "exit $exitCode"] + $keys)),
+                new CustomJob(new JobConfiguration('dependent', 'custom', ['script' => 'exit 0'])),
+                new CustomJob(new JobConfiguration('independent', 'custom', ['script' => 'exit 0'])),
+            ];
+            $options = new OptionsConfiguration($failFast, $processes);
+            $result = $executor->execute(new FlowPlan('test', $jobs, $options, null, [], 'full', null, null, null, $graph));
+
+            $first = $result->getJobResult('first');
+            $this->assertSame([$success, $exitCode], [$first->isSuccess(), $first->getExitCode()], $path);
+            $this->assertSame($dependentSkip, $result->getJobResult('dependent')->getSkipReason(), $path);
+            $this->assertSame($independentSkip, $result->getJobResult('independent')->getSkipReason(), $path);
+            $this->assertSame($success, $result->isSuccess(), $path);
+        }
+    }
+
+    /** @return array<string, array{0: int, 1: array<string, mixed>, 2: bool, 3: bool, 4: ?string, 5: ?string}> factors.md §11 */
+    public function verdictsOnTheFirstJob(): array
+    {
+        $ignored = ['ignore-errors-on-exit' => true];
+        $late = ['fail-after' => 1];
+        $needs = 'needs first failed';
+        $failFast = 'skipped by fail-fast';
+
+        return [
+            // exitCode, keys, failFast, success, skip reason of the dependent and of the independent job
+            'exit 0 · fail-fast'                  => [0, [], true, true, null, null],
+            'exit 1 · fail-fast'                  => [1, [], true, false, $needs, $failFast],
+            'exit 1 · no fail-fast'               => [1, [], false, false, $needs, null],
+            'exit 1 ignored · fail-fast'          => [1, $ignored, true, true, null, null],
+            'exit 0 but late · fail-fast'         => [0, $late, true, false, $needs, $failFast],
+            'exit 0 but late · no fail-fast'      => [0, $late, false, false, $needs, null],
+            'exit 1 ignored but late · fail-fast' => [1, $ignored + $late, true, false, $needs, $failFast],
+        ];
+    }
+
+    /** Its clock moves 10 s each time it is read: every job takes longer than a `fail-after` of 1. */
+    private function executorWithAFastClock(): InjectableFlowExecutor
+    {
+        return new class (new NullOutputHandler()) extends InjectableFlowExecutor {
+            public function __construct(NullOutputHandler $output)
+            {
+                parent::__construct($output);
+                $now = microtime(true);
+                $this->setClock(static function () use (&$now): float {
+                    return $now += 10;
+                });
+            }
+        };
     }
 }

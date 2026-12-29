@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\System\Release;
 
+use Symfony\Component\Process\Process;
 use Tests\ReleaseTestCase;
+use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
  * @group release
  */
 class FlowReleaseTest extends ReleaseTestCase
 {
+    use GitSandboxTrait;
+
     private string $configPath;
 
     protected function setUp(): void
@@ -27,12 +31,31 @@ class FlowReleaseTest extends ReleaseTestCase
         );
     }
 
+    /**
+     * Runs Alfil in a repository of its own, with one commit in `master`. What
+     * is staged in the project's, and what its branch changes, depends on the
+     * moment.
+     */
+    private function passthruInSandbox(string $arguments, string $before = 'true'): int
+    {
+        $command = realpath($this->alfil) . " $arguments --config=" . realpath($this->configPath);
+        $this->setUpGitSandbox();
+        try {
+            passthru("$before && $command", $exitCode);
+        } finally {
+            $this->tearDownGitSandbox();
+        }
+
+        return $exitCode;
+    }
+
     /** @test */
     public function it_executes_flow_with_all_jobs_passing()
     {
         passthru("$this->alfil flow qa --config=$this->configPath", $exitCode);
 
-        $this->assertEquals(0, $exitCode);
+        $this->assertSame(0, $exitCode);
+        $this->assertStringContainsString('Results: 2/2 passed', $this->getActualOutput());
     }
 
     /** @test */
@@ -65,9 +88,11 @@ class FlowReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru("$this->alfil flow qa --exclude-jobs=fail_job --config=$this->configPath", $exitCode);
+        passthru("$this->alfil flow qa --exclude-jobs=fail_job --format=json --config=$this->configPath 2>/dev/null", $exitCode);
 
         $this->assertEquals(0, $exitCode);
+        $decoded = json_decode($this->getActualOutput(), true);
+        $this->assertSame(['pass_job'], array_column($decoded['jobs'], 'name'));
     }
 
     /** @test */
@@ -81,9 +106,7 @@ class FlowReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru("$this->alfil flow qa --fast --config=$this->configPath 2>&1", $exitCode);
-
-        $this->assertEquals(0, $exitCode);
+        $this->assertSame(0, $this->passthruInSandbox('flow qa --fast'));
         $this->assertStringContainsString('⏩', $this->getActualOutput(), 'skip glyph must appear on stdout for fast-mode no-match');
         $this->assertStringContainsString('no changes to validate', $this->getActualOutput());
     }
@@ -155,6 +178,55 @@ class FlowReleaseTest extends ReleaseTestCase
         $this->assertSame(['killed' => 137, 'next' => 0], array_column($jobs, 'exitCode', 'name'));
     }
 
+    /**
+     * Factor table: factors-regressions.md, 10.
+     *
+     * @test
+     * @dataProvider oneJobAtATimeAndInThePool
+     */
+    public function a_tool_that_cannot_run_or_dies_fails_its_job_and_no_other(int $processes): void
+    {
+        $tools = ['missing' => 127, 'not-executable' => 126, 'killed' => 137, 'fatal-error' => 255];
+        file_put_contents(self::TESTS_PATH . '/not-executable', "#!/bin/sh\n");
+        foreach (['killed', 'fatal-error'] as $tool) {
+            file_put_contents(self::TESTS_PATH . "/$tool", "#!/bin/sh\nexit $tools[$tool]\n");
+            chmod(self::TESTS_PATH . "/$tool", 0755);
+        }
+        $jobs = $expected = [];
+        foreach (['phpcs', 'phpcbf'] as $type) {
+            foreach ($tools as $tool => $toolExitCode) {
+                $jobs["$type-$tool"] = [
+                    'type'            => $type,
+                    'executable-path' => self::TESTS_PATH . "/$tool",
+                    'paths'           => [self::TESTS_PATH . '/src'],
+                ];
+                $expected["$type-$tool"] = [false, $toolExitCode, false];
+            }
+        }
+        $jobs['the-other'] = ['type' => 'custom', 'script' => 'true'];
+        $expected['the-other'] = [true, 0, false];
+        $this->configurationFileBuilder->setV3Flows(['qa' => ['jobs' => array_keys($jobs)]])->setV3Jobs($jobs);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        passthru("$this->alfil flow qa --processes=$processes --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $ended = array_fill_keys(array_keys($expected), null);
+        foreach (json_decode($this->getActualOutput(), true)['jobs'] as $job) {
+            $ended[$job['name']] = [$job['success'], $job['exitCode'], $job['fixApplied']];
+        }
+        $this->assertSame($expected, $ended);
+    }
+
+    /** @return array<string, array{int}> */
+    public function oneJobAtATimeAndInThePool(): array
+    {
+        return [
+            'one job at a time' => [1],
+            'in the pool'       => [4],
+        ];
+    }
+
     /** @test */
     public function it_applies_only_jobs_filter()
     {
@@ -167,9 +239,11 @@ class FlowReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru("$this->alfil flow qa --only-jobs=job_a --config=$this->configPath 2>&1", $exitCode);
+        passthru("$this->alfil flow qa --only-jobs=job_a --format=json --config=$this->configPath 2>/dev/null", $exitCode);
 
         $this->assertEquals(0, $exitCode);
+        $decoded = json_decode($this->getActualOutput(), true);
+        $this->assertSame(['job_a'], array_column($decoded['jobs'], 'name'));
     }
 
     /** @test */
@@ -241,9 +315,7 @@ class FlowReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru("$this->alfil flow qa --fast --dry-run --format=json --config=$this->configPath 2>/dev/null", $exitCode);
-
-        $this->assertSame(0, $exitCode);
+        $this->assertSame(0, $this->passthruInSandbox('flow qa --fast --dry-run --format=json 2>/dev/null'));
         $decoded = json_decode($this->getActualOutput(), true);
         $this->assertIsArray($decoded);
         $this->assertTrue($decoded['dryRun'], 'a dry-run envelope must stamp dryRun: true');
@@ -346,13 +418,103 @@ class FlowReleaseTest extends ReleaseTestCase
         $this->assertStringContainsString('budget: 2', $this->getActualOutput());
     }
 
+    /**
+     * Every flag that falls back when its value is of no use, all in one run:
+     * each one says so, and what the configuration declares stays in force.
+     *
+     * @test
+     */
+    public function a_flag_with_an_unusable_value_is_reported_and_the_configured_one_stands(): void
+    {
+        $timeBudget = ['warn-after' => 700, 'fail-after' => 800];
+        $memoryBudget = ['warn-above' => 7000, 'fail-above' => 8000];
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions([
+                'processes'     => 2,
+                'allocator'     => 'greedy',
+                'time-budget'   => $timeBudget,
+                'memory-budget' => $memoryBudget,
+            ])
+            ->setV3Flows(['qa' => ['jobs' => ['job_a']]])
+            ->setV3Jobs(['job_a' => ['type' => 'custom', 'script' => 'true']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $stderr = self::TESTS_PATH . '/stderr.txt';
+
+        exec(
+            "$this->alfil flow qa --format=json --stats --config=$this->configPath"
+            . ' --processes=0 --allocator=random --warn-after=0 --fail-after=-5'
+            . " --memory-warn-above=lots --memory-fail-above=1.5 --stats-sort=size 2>$stderr",
+            $output,
+            $exitCode
+        );
+        $options = json_decode(implode("\n", $output), true)['effectiveOptions'];
+
+        $this->assertSame(0, $exitCode);
+        $this->assertEqualsCanonicalizing([
+            "Warning: --processes expects a positive integer; got '0'. Ignoring.",
+            "Warning: --allocator expects one of: fifo, greedy (got 'random'). Ignoring.",
+            "Warning: --warn-after expects a positive integer (seconds); got '0'. Ignoring.",
+            "Warning: --fail-after expects a positive integer (seconds); got '-5'. Ignoring.",
+            "Warning: --memory-warn-above expects a positive integer (MB); got 'lots'. Ignoring.",
+            "Warning: --memory-fail-above expects a positive integer (MB); got '1.5'. Ignoring.",
+            "Warning: --stats-sort expects one of: exec, name, type (got 'size'). Falling back to exec.",
+        ], file($stderr, FILE_IGNORE_NEW_LINES));
+        $this->assertSame(2, $options['processes']['value']);
+        $this->assertSame('greedy', $options['allocator']['value']);
+        $this->assertSame(array_values($timeBudget), array_values($options['timeBudget']['value']));
+        $this->assertSame(array_values($memoryBudget), array_values($options['memoryBudget']['value']));
+    }
+
+    /**
+     * A job that asks for more than the whole budget takes all of it and runs. If
+     * it never fitted the run would wait for ever, or leave it out and end well.
+     *
+     * @test
+     * @dataProvider commandsThatAdmitJobsByTheirCost
+     *
+     * @param string[] $command
+     */
+    public function a_job_larger_than_the_budget_runs_all_the_same(array $command): void
+    {
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['processes' => 3])
+            ->setV3Flows(['qa' => ['jobs' => ['many_cores', 'much_memory', 'small']]])
+            ->setV3Jobs([
+                'many_cores'  => ['type' => 'custom', 'script' => 'true', 'cores' => 8],
+                'much_memory' => ['type' => 'custom', 'script' => 'true', 'memory' => 5000],
+                'small'       => ['type' => 'custom', 'script' => 'true'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        $process = new Process(array_merge([$this->alfil], $command, ['--format=json', "--config=$this->configPath"]));
+        $process->setTimeout(30);
+        $process->run();
+        $skipReasons = array_column(json_decode($process->getOutput(), true)['jobs'], 'skipReason', 'name');
+        ksort($skipReasons);
+
+        $this->assertSame(0, $process->getExitCode());
+        $this->assertSame(['many_cores' => null, 'much_memory' => null, 'small' => null], $skipReasons);
+    }
+
+    public function commandsThatAdmitJobsByTheirCost(): array
+    {
+        return [
+            'cores'                         => [['flow', 'qa', '--stats']],
+            'memory over the warning limit' => [['flow', 'qa', '--memory-warn-above=1000']],
+            'memory over the failure limit' => [['flow', 'qa', '--memory-fail-above=1000']],
+            'memory, first that fits'       => [['flow', 'qa', '--memory-warn-above=1000', '--allocator=greedy']],
+            'memory, several flows'         => [['flows', 'qa', '--memory-warn-above=1000']],
+        ];
+    }
+
     /** @test */
     public function it_runs_custom_job_with_script()
     {
+        $witness = self::TESTS_PATH . '/custom.log';
         $this->configurationFileBuilder
             ->setV3Flows(['qa' => ['jobs' => ['audit']]])
             ->setV3Jobs([
-                'audit' => ['type' => 'custom', 'script' => 'echo custom-ok'],
+                'audit' => ['type' => 'custom', 'script' => "echo custom-ok > $witness"],
             ]);
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
@@ -360,6 +522,7 @@ class FlowReleaseTest extends ReleaseTestCase
         passthru("$this->alfil flow qa --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
+        $this->assertStringEqualsFile($witness, "custom-ok\n");
     }
 
     /** @test */
@@ -462,6 +625,71 @@ class FlowReleaseTest extends ReleaseTestCase
         $this->assertContains('slow_job', $jobNames);
     }
 
+    /**
+     * Only the queue is skipped: the job in flight ends by itself, where 3.3.1
+     * killed it. Sampling and a memory budget go through other branches of the
+     * loop that waits for it.
+     *
+     * @test
+     * @group slow
+     * @dataProvider commandsThatWaitForTheJobInFlight
+     */
+    public function parallel_fail_fast_lets_the_job_in_flight_finish(string $command): void
+    {
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['fail-fast' => true, 'processes' => 2])
+            ->setV3Flows(['qa' => ['jobs' => ['failing', 'in_flight', 'queued']]])
+            ->setV3Jobs([
+                'failing'   => ['type' => 'custom', 'script' => 'false'],
+                'in_flight' => ['type' => 'custom', 'script' => 'echo starts; sleep 0.3; echo ends'],
+                'queued'    => ['type' => 'custom', 'script' => 'true'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        exec("$this->alfil $command --format=json --config=$this->configPath 2>/dev/null", $output, $exitCode);
+        $jobs = array_column(json_decode(implode("\n", $output), true)['jobs'], null, 'name');
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame([true, "starts\nends\n"], [$jobs['in_flight']['success'], $jobs['in_flight']['output']]);
+        $this->assertSame('skipped by fail-fast', $jobs['queued']['skipReason']);
+    }
+
+    public function commandsThatWaitForTheJobInFlight(): array
+    {
+        return [
+            'flow'                      => ['flow qa'],
+            'flows'                     => ['flows qa'],
+            'flow with --stats'         => ['flow qa --stats'],
+            'flow with a memory budget' => ['flow qa --memory-warn-above=9000'],
+        ];
+    }
+
+    /**
+     * Two jobs that end between two polls are read together, and fail-fast stopped
+     * reading at the one that failed: in 3.5.1 the other was in no report. The
+     * pool polls every 10 ms, so both wait for less than that.
+     *
+     * @test
+     */
+    public function parallel_fail_fast_reports_the_job_that_ends_along_with_the_failed_one(): void
+    {
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['fail-fast' => true, 'processes' => 2])
+            ->setV3Flows(['qa' => ['jobs' => ['failing', 'passing']]])
+            ->setV3Jobs([
+                'failing' => ['type' => 'custom', 'script' => 'sleep 0.005; false'],
+                'passing' => ['type' => 'custom', 'script' => 'sleep 0.005'],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        exec("$this->alfil flow qa --format=json --config=$this->configPath 2>/dev/null", $output, $exitCode);
+        $success = array_column(json_decode(implode("\n", $output), true)['jobs'], 'success', 'name');
+        ksort($success);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame(['failing' => false, 'passing' => true], $success);
+    }
+
     /** @test */
     public function it_accepts_fast_branch_flag()
     {
@@ -473,16 +701,18 @@ class FlowReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru("$this->alfil flow qa --fast-branch --config=$this->configPath 2>&1", $exitCode);
+        passthru("$this->alfil flow qa --fast-branch --format=json --config=$this->configPath 2>/dev/null", $exitCode);
 
         $this->assertEquals(0, $exitCode);
+        $decoded = json_decode($this->getActualOutput(), true);
+        // Not whether the job ran: that depends on what this repository has changed.
+        $this->assertSame('fast-branch', $decoded['executionMode']);
     }
 
     /** @test */
     public function it_skips_accelerable_jobs_in_fast_branch_when_no_diff_files_match()
     {
         $this->configurationFileBuilder
-            ->setV3GlobalOptions(['fail-fast' => false, 'processes' => 1, 'fast-branch-fallback' => 'fast'])
             ->setV3Flows(['qa' => ['jobs' => ['lint_job']]])
             ->setV3Jobs([
                 'lint_job' => [
@@ -495,9 +725,8 @@ class FlowReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru("$this->alfil flow qa --fast-branch --config=$this->configPath 2>&1", $exitCode);
-
-        $this->assertEquals(0, $exitCode);
+        $commitElsewhere = 'git checkout -q -b topic && touch elsewhere.php && git add elsewhere.php && git commit -q -m topic';
+        $this->assertSame(0, $this->passthruInSandbox('flow qa --fast-branch', $commitElsewhere));
         $this->assertStringContainsString('⏩', $this->getActualOutput(), 'skip glyph must appear on stdout for fast-branch no-match');
         $this->assertStringContainsString('no staged files match', $this->getActualOutput());
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\System\Release;
 
 use Tests\ReleaseTestCase;
+use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
  * Release tests for the `executable-prefix` option introduced in 3.1 and
@@ -15,6 +16,8 @@ use Tests\ReleaseTestCase;
  */
 class ExecutablePrefixReleaseTest extends ReleaseTestCase
 {
+    use GitSandboxTrait;
+
     private string $configPath;
 
     protected function setUp(): void
@@ -23,6 +26,12 @@ class ExecutablePrefixReleaseTest extends ReleaseTestCase
 
         $this->configPath = self::TESTS_PATH . '/githooks.php';
         $this->configurationFileBuilder->enableV3Mode();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownGitSandbox();
+        parent::tearDown();
     }
 
     /** @test */
@@ -135,6 +144,91 @@ class ExecutablePrefixReleaseTest extends ReleaseTestCase
         $output = $this->getActualOutput();
         $this->assertStringContainsString('GLOBAL /bin/echo', $output);
         $this->assertMatchesRegularExpression('/job_b.*\n\s+\/bin\/echo src/', $output);
+    }
+
+    /**
+     * @test
+     * @dataProvider whoRunsTheJobs
+     *
+     * Decision table: factors-executable-prefix.md. The prefix signs for the
+     * job it runs, so this reads what has run and not the command announced,
+     * which `hook:run` does not even print.
+     *
+     * @param string[] $commands
+     * @param array<string, ?string> $signatures what each job leaves => who signs for it, null for nobody
+     */
+    public function a_job_runs_behind_the_nearest_prefix_whoever_runs_it(array $commands, array $signatures): void
+    {
+        $this->declareAPrefixAtEveryLevel();
+
+        foreach ($commands as $command) {
+            exec("$this->alfil $command 2>/dev/null");
+        }
+
+        $ran = array_fill_keys(glob('*.ran'), null);
+        foreach (file('signatures.log', FILE_IGNORE_NEW_LINES) as $line) {
+            [$signature, $marker] = explode(' ', $line);
+            $ran[$marker] = $signature;
+        }
+        $this->assertSame($signatures, $ran);
+    }
+
+    /** @return array<string, array{string[], array<string, ?string>}> */
+    public function whoRunsTheJobs(): array
+    {
+        $inTheFlow = ['empty.ran' => null, 'nil.ran' => null, 'own.ran' => 'JOB', 'silent.ran' => 'FLOW'];
+        $outOfTheFlow = array_merge($inTheFlow, ['silent.ran' => 'GLOBAL']);
+
+        return [
+            'the flow' => [['flow qa'], $inTheFlow],
+            'a flow that opts out' => [['flow bare'], ['own.ran' => 'JOB', 'silent.ran' => null]],
+            'two flows, whose options do not count' => [['flows qa bare'], $outOfTheFlow],
+            'the job' => [['job empty', 'job nil', 'job own', 'job silent'], $outOfTheFlow],
+            'a hook that points at the flow' => [['hook:run pre-commit'], $inTheFlow],
+            'a hook that points at the jobs' => [['hook:run pre-push'], $outOfTheFlow],
+        ];
+    }
+
+    /**
+     * @test
+     * The same job can get another prefix in each flow, so its command is shown
+     * bare; the global prefix goes with the options.
+     */
+    public function conf_check_shows_the_commands_without_the_prefix(): void
+    {
+        $this->declareAPrefixAtEveryLevel();
+
+        exec("$this->alfil conf:check --format=json 2>/dev/null", $stdout);
+
+        $payload = json_decode(implode("\n", $stdout), true);
+        $this->assertSame('sh sign.sh GLOBAL', $payload['options']['executablePrefix']);
+        $this->assertSame([
+            'empty'  => 'touch empty.ran',
+            'nil'    => 'touch nil.ran',
+            'own'    => 'touch own.ran',
+            'silent' => 'touch silent.ran',
+        ], array_column($payload['jobs'], 'command', 'name'));
+    }
+
+    /** One job for each thing a job can say about its prefix; `silent` is the one that says nothing. */
+    private function declareAPrefixAtEveryLevel(): void
+    {
+        $this->alfil = (string) realpath($this->alfil);
+        $this->setUpGitSandbox();
+
+        file_put_contents('sign.sh', "echo \"\$1 \$3\" >> signatures.log\nshift\nexec \"\$@\"\n");
+        touch('signatures.log');
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa'], 'pre-push' => ['empty', 'nil', 'own', 'silent']])
+            ->setV3GlobalOptions(['executable-prefix' => 'sh sign.sh GLOBAL'])
+            ->addV3Flow('qa', ['empty', 'nil', 'own', 'silent'], ['executable-prefix' => 'sh sign.sh FLOW'])
+            ->addV3Flow('bare', ['own', 'silent'], ['executable-prefix' => ''])
+            ->addV3Job('empty', 'custom', ['script' => 'touch empty.ran', 'executable-prefix' => ''])
+            ->addV3Job('nil', 'custom', ['script' => 'touch nil.ran', 'executable-prefix' => null])
+            ->addV3Job('own', 'custom', ['script' => 'touch own.ran', 'executable-prefix' => 'sh sign.sh JOB'])
+            ->addV3Job('silent', 'custom', ['script' => 'touch silent.ran']);
+        file_put_contents('alfil.php', $this->configurationFileBuilder->buildV3Php());
     }
 
     /**

@@ -62,7 +62,82 @@ class FlowPreparerAdmissionTest extends UnitTestCase
         $this->assertCount(0, $plan->getJobs());
         $skipped = $plan->getSkippedJobs();
         $this->assertArrayHasKey('phpstan', $skipped);
-        $this->assertStringContainsString('only-files', $skipped['phpstan']['reason']);
+        $this->assertSame('no files in the change set match its only-files rule', $skipped['phpstan']['reason']);
+    }
+
+    /**
+     * Each entry admits one of the three files that are changed, and each mode
+     * looks at others: the ones that run tell which files the rule was checked
+     * against, and what they get, that the rule narrows nothing.
+     *
+     * @test
+     * @dataProvider modesAndWhoDeclaresThem
+     * @param array<string, string|null> $declared cli, job and flow
+     * @param array{0: string[], 1: string[]|null, 2: string[]|null} $changed staged, in the branch and in the working tree
+     * @param array<string, string[]|string> $expected the files each job gets, or why it is skipped
+     */
+    public function B5_the_rule_is_checked_against_the_files_of_the_mode_the_job_runs_in(
+        array $declared,
+        array $changed,
+        array $expected
+    ): void {
+        [$staged, $branch, $workingTree] = $changed;
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setModifiedfiles($staged);
+        $fileUtils->setBranchDiffFiles($branch);
+        $fileUtils->setWorktreeDiffFiles($workingTree);
+        $fileUtils->setFilesThatShouldBeFoundInDirectories(['src/A/Staged.php', 'src/B/Branch.php', 'src/C/Dirty.php']);
+
+        $job = ['paths' => ['src']] + ($declared['job'] === null ? [] : ['execution' => $declared['job']]);
+        $jobs = $jobRefs = [];
+        foreach (['staged' => 'src/A/**', 'branch' => 'src/B/**', 'dirty' => 'src/C/**'] as $name => $onlyFiles) {
+            $jobs[$name] = new JobConfiguration($name, 'phpstan', $job);
+            $jobRefs[] = new JobRef($name, [$onlyFiles]);
+        }
+        $flow = new FlowConfiguration('qa', array_keys($jobs), null, $declared['flow'], null, $jobRefs);
+        $context = ExecutionContext::create($fileUtils, 'master');
+
+        $plan = $this->preparer->prepare($flow, $this->makeConfig($jobs, $flow), $context, [], [], $declared['cli']);
+
+        $outcome = array_map(static fn(array $skip): string => $skip['reason'], $plan->getSkippedJobs());
+        foreach ($plan->getJobs() as $admitted) {
+            $outcome[$admitted->getName()] = $admitted->getConfiguredPaths();
+        }
+        ksort($outcome);
+        $this->assertSame($expected, $outcome);
+    }
+
+    /** factors-entry-rules.md §1 */
+    public function modesAndWhoDeclaresThem(): array
+    {
+        $changed = [['src/A/Staged.php'], ['src/B/Branch.php'], ['src/C/Dirty.php']];
+        $ofTheBranch = ['src/B/Branch.php', 'src/A/Staged.php'];
+        $noMatch = 'no files in the change set match its only-files rule';
+        $whole = ['branch' => ['src'], 'dirty' => ['src'], 'staged' => ['src']];
+        $table = [
+            'full'        => ['full', $changed, $whole],
+            'fast'        => ['fast', $changed, ['branch' => $noMatch, 'dirty' => $noMatch, 'staged' => ['src/A/Staged.php']]],
+            'fast-branch' => ['fast-branch', $changed, ['branch' => $ofTheBranch, 'dirty' => $noMatch, 'staged' => $ofTheBranch]],
+            'fast-dirty'  => ['fast-dirty', $changed, ['branch' => $noMatch, 'dirty' => ['src/C/Dirty.php'], 'staged' => $noMatch]],
+            'fast-branch that falls back to full' => ['fast-branch', [['src/A/Staged.php'], null, null], $whole],
+        ];
+
+        $cases = [];
+        foreach ($table as $name => [$mode, $files, $expected]) {
+            foreach (['cli', 'job', 'flow'] as $level) {
+                $declared = [$level => $mode] + ['cli' => null, 'job' => null, 'flow' => null];
+                $cases["$name, declared by: $level"] = [$declared, $files, $expected];
+            }
+        }
+
+        $byCli = static fn(string $mode): array => ['cli' => $mode, 'job' => null, 'flow' => null];
+        $nothing = array_fill_keys(['branch', 'dirty', 'staged'], 'no changes to validate');
+
+        return $cases + [
+            'fast, nothing changed'        => [$byCli('fast'), [[], null, null], $nothing],
+            'fast-branch, nothing changed' => [$byCli('fast-branch'), [[], [], null], $nothing],
+            'fast-dirty, no repository'    => [$byCli('fast-dirty'), [[], null, null], $nothing],
+        ];
     }
 
     /** @test */
@@ -83,7 +158,10 @@ class FlowPreparerAdmissionTest extends UnitTestCase
         $this->assertCount(0, $plan->getJobs());
         $skipped = $plan->getSkippedJobs();
         $this->assertArrayHasKey('phpstan', $skipped);
-        $this->assertStringContainsString('exclude-files', $skipped['phpstan']['reason']);
+        $this->assertSame(
+            'every file in the change set is filtered by its exclude-files rule',
+            $skipped['phpstan']['reason']
+        );
     }
 
     /** @test */
@@ -102,19 +180,39 @@ class FlowPreparerAdmissionTest extends UnitTestCase
         $this->assertCount(1, $plan->getJobs());
     }
 
-    /** @test */
-    public function B9_only_files_and_exclude_files_kill_everything_skips_job(): void
+    /**
+     * @test
+     * @dataProvider changesNoFileOfWhichMeetsBothRules
+     * @param string[] $excludeFiles
+     * @param string[] $changed
+     */
+    public function B9_only_files_and_exclude_files_kill_everything_skips_job(array $excludeFiles, array $changed): void
     {
-        $context = $this->fastContextWithStaged(['src/A.php']);
+        $context = $this->fastContextWithStaged($changed);
         $plan = $this->prepareFlowWithBothRules(
             'phpstan',
             ['src/**'],
-            ['src/**'],
+            $excludeFiles,
             ExecutionMode::FAST,
             $context
         );
 
         $this->assertCount(0, $plan->getJobs());
+        $this->assertSame(
+            'no files in the change set survive its only-files / exclude-files rules',
+            $plan->getSkippedJobs()['phpstan']['reason']
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string[], 1: string[]}>
+     */
+    public function changesNoFileOfWhichMeetsBothRules(): array
+    {
+        return [
+            'exclude-files covers what only-files admits' => [['src/**'], ['src/A.php']],
+            'each file meets one of them'                 => [['src/vendor/**'], ['src/vendor/B.php', 'docs/X.md']],
+        ];
     }
 
     /** @test */

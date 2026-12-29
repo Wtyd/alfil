@@ -32,6 +32,7 @@ class InterruptedRunTest extends TestCase
                 'stubborn' => ['jobs' => ['deaf']],
                 'overdue'  => ['jobs' => ['late', 'a', 'queued'], 'options' => ['processes' => 2]],
                 'tests'  => ['jobs' => ['reports', 'a']],
+                'again'  => ['jobs' => ['suite']],
                 'after'  => ['jobs' => ['queued']],
             ],
             'jobs'  => [
@@ -47,6 +48,13 @@ class InterruptedRunTest extends TestCase
                 ],
                 'queued' => ['type' => 'custom', 'script' => 'touch queued-ran'],
                 'reports' => ['type' => 'custom', 'script' => 'true', 'junit' => 'junit.xml'],
+                // Ends in the first pass and waits in the second.
+                'suite'  => [
+                    'type'   => 'custom',
+                    'junit'  => 'junit.xml',
+                    'script' => "if [ -e first-pass ]; then {$this->sleeper('suite')['script']}; fi; touch first-pass; "
+                        . "echo '<testsuite><testcase name=\"t\"/></testsuite>' > junit.xml",
+                ],
             ],
         ]);
     }
@@ -166,5 +174,36 @@ class InterruptedRunTest extends TestCase
         $process = $this->interrupt($this->alfil(['flow', 'two', '--format=json']), ['a', 'b'], [15]);
 
         $this->assertSame('✗ Interrupted by SIGTERM — terminating jobs in flight', trim($process->getErrorOutput()));
+    }
+
+    /**
+     * @test
+     * @dataProvider repeatedRuns
+     * @param array<string, int>|string $stdout
+     */
+    public function a_repeated_run_reports_the_passes_that_ended(string $flow, string $running, $stdout): void
+    {
+        $process = $this->interrupt($this->alfil(['flow', $flow, '--repeat=3', '--format=json']), [$running], [15]);
+
+        $report = json_decode($process->getOutput(), true);
+        $reported = $report === null ? $process->getOutput() : [
+            'passes'     => $report['repeat'],
+            'stable'     => $report['summary']['stable'],
+            'job passed' => $report['jobs'][0]['passed'],
+            'job failed' => $report['jobs'][0]['failed'],
+        ];
+        $this->assertSame([143, $stdout], [$process->getExitCode(), $reported], $process->getErrorOutput());
+    }
+
+    public function repeatedRuns(): array
+    {
+        return [
+            'stopped in the first pass · nothing to report' => ['tests', 'a', ''],
+            'stopped in the second pass · the first one'    => [
+                'again',
+                'suite',
+                ['passes' => 1, 'stable' => 1, 'job passed' => 1, 'job failed' => 0],
+            ],
+        ];
     }
 }

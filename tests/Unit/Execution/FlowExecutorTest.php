@@ -1299,7 +1299,8 @@ class FlowExecutorTest extends UnitTestCase
         $executor = new FlowExecutor(new NullOutputHandler());
 
         $paratest = new ParatestJob(new JobConfiguration('paratest_all', 'paratest', [
-            'executable-path' => 'vendor/bin/paratest',
+            // Not the real one: if the dry-run ran it, it would launch this suite.
+            'executable-path' => 'no-such-paratest',
             'configuration'  => 'phpunit.xml',
             'cores'          => 4,
         ]));
@@ -1453,7 +1454,8 @@ class FlowExecutorTest extends UnitTestCase
             'cores'          => 2,
         ]));
         $paratest = new ParatestJob(new JobConfiguration('paratest_all', 'paratest', [
-            'executable-path' => 'vendor/bin/paratest',
+            // Not the real one: if the dry-run ran it, it would launch this suite.
+            'executable-path' => 'no-such-paratest',
             'configuration'  => 'phpunit.xml',
             'cores'          => 4,
         ]));

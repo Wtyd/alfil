@@ -817,6 +817,7 @@ class EffectiveOptionsResolverTest extends UnitTestCase
             'row4 — global empty, flow declares options without key'   => [[], ['fail-fast' => true], []],
             'row5 — global empty, flow overrides reports'              => [[], ['reports' => $flowReports], $flowReports],
             'row6 — neither side declares reports'                     => [[], null, []],
+            'row7 — global set, flow turns them off with an empty map' => [['reports' => $globalReports], ['reports' => []], []],
         ];
     }
 

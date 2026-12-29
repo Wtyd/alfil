@@ -8,6 +8,7 @@ use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\FlowDependencyGraph;
 use Wtyd\Alfil\Configuration\JobConfiguration;
 use Wtyd\Alfil\Configuration\JobRef;
+use Wtyd\Alfil\Configuration\MemoryBudgetConfiguration;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
 use Wtyd\Alfil\Configuration\ValidationResult;
 use Wtyd\Alfil\Execution\FlowExecutor;
@@ -67,6 +68,43 @@ class FlowExecutorTimeoutTest extends UnitTestCase
         $this->assertSame(3, $result->getJobResult('fails')->getExitCode());
         $this->assertNull($result->getJobResult('passes')->getKilledReason());
         $this->assertNull($result->getJobResult('fails')->getKilledReason());
+    }
+
+    /**
+     * @test
+     * @group slow
+     */
+    public function the_time_waiting_for_its_turn_does_not_count(): void
+    {
+        $result = $this->runJobs(1, [
+            $this->job('blocker', 'sleep 1.1'),
+            $this->job('next', 'sleep 0.1', ['timeout' => 1]),
+        ]);
+
+        $this->assertRanInTimeAfter('blocker', $result, ['next']);
+    }
+
+    /**
+     * Greedy, so that each one waits for its own reason and not for the job
+     * ahead of it in the queue.
+     *
+     * @test
+     * @group slow
+     */
+    public function the_time_waiting_for_cores_a_need_or_memory_does_not_count(): void
+    {
+        $refs = [new JobRef('blocker'), new JobRef('cores'), new JobRef('need', null, null, ['blocker']), new JobRef('memory')];
+        $graph = FlowDependencyGraph::build('qa', $refs, new ValidationResult());
+        $memory = new MemoryBudgetConfiguration(100, null);
+
+        $result = $this->runPlan(new OptionsConfiguration(false, 4, null, 'full', '', [], null, $memory, 'greedy'), [
+            $this->job('blocker', 'sleep 1.1', ['cores' => 3, 'memory' => 100]),
+            $this->job('cores', 'sleep 0.1', ['timeout' => 1, 'cores' => 2]),
+            $this->job('need', 'sleep 0.1', ['timeout' => 1]),
+            $this->job('memory', 'sleep 0.1', ['timeout' => 1, 'memory' => 100]),
+        ], $graph);
+
+        $this->assertRanInTimeAfter('blocker', $result, ['cores', 'need', 'memory']);
     }
 
     /**
@@ -177,6 +215,18 @@ class FlowExecutorTimeoutTest extends UnitTestCase
         $this->assertSame(self::REASON, $result->getKilledReason());
     }
 
+    /** @param string[] $names jobs that had to wait for the first one, longer than their own timeout */
+    private function assertRanInTimeAfter(string $first, FlowResult $result, array $names): void
+    {
+        $this->assertGreaterThan(1.0, $result->getJobResult($first)->getDurationSeconds());
+        foreach ($names as $name) {
+            $job = $result->getJobResult($name);
+            $this->assertGreaterThanOrEqual($result->getJobResult($first)->getEndedAt(), $job->getStartedAt(), $name);
+            $this->assertNull($job->getKilledReason(), $name);
+            $this->assertTrue($job->isSuccess(), $name);
+        }
+    }
+
     private function job(string $name, string $script, array $extra = []): CustomJob
     {
         return new CustomJob(new JobConfiguration($name, 'custom', ['script' => $script] + $extra));
@@ -189,7 +239,12 @@ class FlowExecutorTimeoutTest extends UnitTestCase
         bool $failFast = false,
         ?FlowDependencyGraph $graph = null
     ): FlowResult {
-        $options = new OptionsConfiguration($failFast, $processes);
+        return $this->runPlan(new OptionsConfiguration($failFast, $processes), $jobs, $graph);
+    }
+
+    /** @param CustomJob[] $jobs */
+    private function runPlan(OptionsConfiguration $options, array $jobs, ?FlowDependencyGraph $graph): FlowResult
+    {
         $plan = new FlowPlan('qa', $jobs, $options, null, [], 'full', null, null, null, $graph);
         return (new FlowExecutor(new NullOutputHandler()))->execute($plan);
     }

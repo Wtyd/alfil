@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands;
 
+use Symfony\Component\Process\Process;
 use Tests\Utils\TestCase\SystemTestCase;
+use Wtyd\Alfil\Utils\FileUtils;
+use Wtyd\Alfil\Utils\FileUtilsInterface;
 
 class FlowsCommandTest extends SystemTestCase
 {
@@ -241,6 +244,31 @@ class FlowsCommandTest extends SystemTestCase
     }
 
     /** @test */
+    public function the_given_files_are_shared_out_among_the_jobs_of_every_flow(): void
+    {
+        $src = self::TESTS_PATH . '/src';
+        $lib = self::TESTS_PATH . '/lib';
+        @mkdir($src);
+        @mkdir($lib);
+        touch("$src/A.php");
+        touch("$lib/B.php");
+        // The default double finds no file in any directory.
+        $this->app->bind(FileUtilsInterface::class, FileUtils::class);
+        $job = ['type' => 'custom', 'executable-path' => 'echo', 'accelerable' => true];
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => ['in_both']], 'lint' => ['jobs' => ['in_both', 'in_one']]])
+            ->setV3Jobs(['in_both' => $job + ['paths' => [$src]], 'in_one' => $job + ['paths' => [$lib]]])
+            ->buildInFileSystem();
+
+        $output = $this->runJson("flows qa lint --files=$src/A.php,$lib/B.php --format=json --config=$this->configPath");
+
+        $this->assertSame(['in_both', 'in_one'], array_column($output['jobs'], 'name'));
+        $this->assertSame(["echo $src/A.php", "echo $lib/B.php"], array_column($output['jobs'], 'command'));
+        $this->assertSame(2, $output['inputFiles']['totalValid']);
+    }
+
+    /** @test */
     public function declarative_mode_expands_meta_flow()
     {
         $this->buildMultiFlowFixture();
@@ -265,17 +293,56 @@ class FlowsCommandTest extends SystemTestCase
         $this->assertSame('flows.ci-pack.options', $output['effectiveOptions']['failFast']['source']);
     }
 
-    /** @test */
+    /**
+     * A process of its own: the warning goes to stderr, which artisan() loses.
+     *
+     * @test
+     */
     public function mixed_mode_ignores_meta_flow_options_and_emits_warning()
     {
         $this->buildMultiFlowFixture();
 
-        $output = $this->runJson("flows ci-pack tests --format=json --config=$this->configPath");
+        $process = new Process(
+            [PHP_BINARY, getcwd() . '/alfil', 'flows', 'ci-pack', 'tests', 'ci-pack', '--format=json', "--config=$this->configPath"]
+        );
+        $process->run();
+        $output = json_decode($process->getOutput(), true);
 
         $this->assertSame('ci-pack+tests', $output['flow']);
         $this->assertSame(['qa', 'lint', 'tests'], $output['flows']);
-        // meta-flow options ignored: source for processes/failFast must NOT be flows.ci-pack.options
-        $this->assertNotSame('flows.ci-pack.options', $output['effectiveOptions']['processes']['source']);
+        $this->assertSame(['value' => 1, 'source' => 'flows.options'], $output['effectiveOptions']['processes']);
+        $this->assertSame(['value' => false, 'source' => 'flows.options'], $output['effectiveOptions']['failFast']);
+        // `tests` declares no options: there is nothing of it to ignore.
+        $warning = "⚠️  Options declared in 'ci-pack' are ignored in multi-flow runs.\n"
+            . "  Effective options come from flows.options + CLI; see header below.\n";
+        $this->assertSame(1, substr_count($process->getErrorOutput(), $warning), $process->getErrorOutput());
+    }
+
+    /**
+     * One line and nothing else: in 3.8.1 the exception escaped with its trace.
+     *
+     * @test
+     * @dataProvider configurationsThatAreNotAnArray
+     */
+    public function it_rejects_a_configuration_that_does_not_return_an_array(string $php)
+    {
+        $this->configurationFileBuilder->setBody($php)->buildInFileSystem();
+
+        $this->artisan("flows qa --config=$this->configPath")
+            ->assertExitCode(1)
+            ->matchesRegularExpression('/\APHP configuration file does not return an array\.\R\z/');
+    }
+
+    /** @return array<string, array{0: string}> */
+    public function configurationsThatAreNotAnArray(): array
+    {
+        return [
+            'a string'  => ["return 'no';"],
+            'a number'  => ['return 42;'],
+            'null'      => ['return null;'],
+            'true'      => ['return true;'],
+            'no return' => ['$config = [];'],
+        ];
     }
 
     /** @test */
@@ -300,15 +367,41 @@ class FlowsCommandTest extends SystemTestCase
         $this->assertSame('cli', $output['effectiveOptions']['processes']['source']);
     }
 
-    /** @test */
-    public function exclude_jobs_filters_the_merged_union()
+    /**
+     * @test
+     * @dataProvider jobFilters
+     */
+    public function the_job_filters_apply_to_the_merged_union(string $filter)
     {
         $this->buildMultiFlowFixture();
 
-        $output = $this->runJson("flows qa lint --exclude-jobs=job_b --format=json --config=$this->configPath");
+        $output = $this->runJson("flows qa lint $filter --format=json --config=$this->configPath");
 
         $names = array_column($output['jobs'], 'name');
         $this->assertSame(['job_a', 'job_c'], $names);
+    }
+
+    /** @return array<string, array{0: string}> factors-flow-options.md §1 */
+    public function jobFilters(): array
+    {
+        return [
+            'exclude'                 => ['--exclude-jobs=job_b'],
+            'only · in another order' => ['--only-jobs=job_c,job_a'],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider \Tests\System\Commands\FlowCommand\FastDirtyTest::flagsThatExcludeEachOther
+     */
+    public function aborts_when_two_flags_pick_the_files(string $flags, string $named)
+    {
+        $this->buildMultiFlowFixture();
+
+        $this->artisan("flows qa lint $flags --config=$this->configPath")
+            ->expectsOutput("$named are mutually exclusive")
+            ->notContainsStringInOutput('job_a')
+            ->assertExitCode(1);
     }
 
     // ─── Branch-driven execution mode (`on`) in single-flow degenerate ───

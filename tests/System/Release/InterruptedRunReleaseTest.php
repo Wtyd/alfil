@@ -41,6 +41,51 @@ class InterruptedRunReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * What the run had done until then is not lost: each report has the job that
+     * was over, the one the signal stopped and the one that never started.
+     *
+     * @test
+     */
+    public function phar_writes_the_reports_of_the_run_a_signal_stops(): void
+    {
+        $this->removeProject();
+        $this->makeProject([
+            'flows' => [
+                'options' => [
+                    'processes' => 1,
+                    'reports'   => ['json' => 'qa.json', 'junit' => 'qa.xml', 'codeclimate' => 'cc.json', 'sarif' => 'qa.sarif'],
+                ],
+                'qa' => ['jobs' => ['tool', 'a', 'b']],
+            ],
+            'jobs'  => [
+                'tool' => ['type' => 'phpmd', 'executable-path' => './phpmd', 'paths' => ['src']],
+                'a'    => $this->sleeper('a'),
+                'b'    => $this->sleeper('b'),
+            ],
+        ]);
+        $printed = getcwd() . '/tests/fixtures/tool-outputs/phpmd/F_json_errors.stdout';
+        file_put_contents("$this->project/phpmd", "#!/bin/sh\ncat '$printed'\n");
+        chmod("$this->project/phpmd", 0755);
+
+        $process = $this->interrupt([(string) realpath($this->alfil), 'flow', 'qa'], ['a'], [15]);
+
+        $this->assertSame(143, $process->getExitCode());
+        $read = function (string $report): array {
+            return (array) json_decode((string) file_get_contents("$this->project/$report"), true);
+        };
+        $stopped = 'interrupted by SIGTERM';
+        $said = array_map(static function (array $job): array {
+            return [$job['name'], $job['killedReason'], $job['skipReason']];
+        }, $read('qa.json')['jobs']);
+        $this->assertSame([['tool', null, null], ['a', $stopped, null], ['b', null, $stopped]], $said);
+        $junit = new \SimpleXMLElement((string) file_get_contents("$this->project/qa.xml"));
+        $this->assertSame("a killed: $stopped", (string) $junit->testsuite->testcase[1]->failure['message']);
+        $rules = ['ShortClassName', 'UndefinedVariable'];
+        $this->assertSame($rules, array_column($read('cc.json'), 'check_name'));
+        $this->assertSame($rules, array_column($read('qa.sarif')['runs'][0]['results'], 'ruleId'));
+    }
+
+    /**
      * The signal arrives while a job out of time is being stopped, which leaves
      * a free place for the one in the queue.
      *

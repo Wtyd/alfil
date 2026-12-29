@@ -19,9 +19,10 @@ use Wtyd\Alfil\Output\NullOutputHandler;
  * FEAT-3 · Groups D, E, F — end-to-end propagation through FlowExecutor.
  *
  * Covers the runtime behaviour assembled from the lower-level pieces tested
- * in unit suites (DAG, admission gate, pool primitives). The flow runs in
- * sequential mode here to keep the timing deterministic — same propagation
- * logic applies to parallel runs (verified by the admission unit tests).
+ * in unit suites (DAG, admission gate, pool primitives). Unless a test says
+ * otherwise the flow runs in sequential mode, to keep the timing deterministic —
+ * same propagation logic applies to parallel runs (verified by the admission
+ * unit tests).
  */
 class FlowNeedsCompositionTest extends TestCase
 {
@@ -72,6 +73,70 @@ class FlowNeedsCompositionTest extends TestCase
         $this->assertSame('needs compile, lint failed', $app->getSkipReason());
     }
 
+    /**
+     * One job at a time in the two loops, so what is left in the queue when
+     * `lint` fails does not depend on the timing.
+     *
+     * @test
+     * @dataProvider bothLoops
+     * @param array<string, mixed> $options
+     */
+    public function E_fail_fast_names_the_failed_job_to_every_job_behind_it(array $options)
+    {
+        $scripts = [
+            'compile' => 'true',
+            'lint'    => 'exit 1',
+            'tests'   => 'true',
+            'deploy'  => 'true',
+            'docs'    => 'true',
+        ];
+        $jobs = [];
+        foreach ($scripts as $name => $script) {
+            $jobs[] = new CustomJob(new JobConfiguration($name, 'custom', ['script' => $script]));
+        }
+        $graph = $this->graphFor([
+            $this->ref('compile'),
+            $this->ref('lint'),
+            $this->ref('tests', ['lint']),
+            $this->ref('deploy', ['tests']),
+            $this->ref('docs', ['compile']),
+        ]);
+
+        $plan = new FlowPlan(
+            'qa',
+            $jobs,
+            OptionsConfiguration::fromArray(['fail-fast' => true, 'processes' => 1] + $options, new ValidationResult()),
+            null,
+            [],
+            \Wtyd\Alfil\Execution\ExecutionMode::FULL,
+            null,
+            null,
+            null,
+            $graph
+        );
+        $outcome = [];
+        foreach ((new FlowExecutor(new NullOutputHandler()))->execute($plan, false)->getJobResults() as $job) {
+            $outcome[$job->getJobName()] = $job->getSkipReason() ?? $job->getExitCode();
+        }
+
+        $this->assertSame([
+            'compile' => 0,
+            'lint'    => 1,
+            'tests'   => 'needs lint failed',
+            'deploy'  => 'needs lint failed',
+            // It needs a job that went well: nothing to blame but fail-fast.
+            'docs'    => 'skipped by fail-fast',
+        ], $outcome);
+    }
+
+    public function bothLoops(): array
+    {
+        return [
+            'sequential'                             => [[]],
+            'parallel, one slot (the memory sampler)' => [['stats' => true]],
+        ];
+    }
+
     /** @test */
     public function D3_chain_propagation_dep_failure_propagates_two_levels()
     {
@@ -103,26 +168,35 @@ class FlowNeedsCompositionTest extends TestCase
         $this->assertSame('needs mid was skipped', $leaf->getSkipReason());
     }
 
-    /** @test */
-    public function E_fail_fast_with_needs_distinguishes_descendant_from_independent()
+    /**
+     * @test
+     * @dataProvider processes
+     * @param string|array{0: int, 1: string} $tscExpected its skip reason, or its exit code and output
+     */
+    public function E_fail_fast_with_needs_distinguishes_descendant_from_independent(int $processes, $tscExpected)
     {
         $executor = new FlowExecutor(new NullOutputHandler());
+        $failing = sys_get_temp_dir() . '/' . uniqid('yarn-install-', true);
         $failFastJobs = [
-            new CustomJob(new JobConfiguration('yarn-install', 'custom', ['script' => 'exit 1'])),
+            new CustomJob(new JobConfiguration('yarn-install', 'custom', ['script' => "touch $failing; exit 1"])),
+            // Outlives the failure whenever both run at the same time.
+            new CustomJob(new JobConfiguration('tsc', 'custom', [
+                'script' => "while [ ! -e $failing ]; do sleep 0.02; done; sleep 0.2; echo done",
+            ])),
             new CustomJob(new JobConfiguration('eslint', 'custom', ['script' => 'echo never'])),
             new CustomJob(new JobConfiguration('phpstan', 'custom', ['script' => 'echo never'])),
         ];
         $graph = $this->graphFor([
             $this->ref('yarn-install'),
+            $this->ref('tsc'),
             $this->ref('eslint', ['yarn-install']),
             $this->ref('phpstan'),
         ]);
 
-        // fail-fast: true in options; sequential mode (processes=1)
         $plan = new FlowPlan(
             'qa',
             $failFastJobs,
-            new OptionsConfiguration(true, 1),
+            new OptionsConfiguration(true, $processes),
             null,
             [],
             \Wtyd\Alfil\Execution\ExecutionMode::FULL,
@@ -132,19 +206,30 @@ class FlowNeedsCompositionTest extends TestCase
             $graph
         );
         $result = $executor->execute($plan, false);
+        unlink($failing);
 
-        [$yarn, $eslint, $phpstan] = $result->getJobResults();
+        $outcome = [];
+        foreach ($result->getJobResults() as $job) {
+            $outcome[$job->getJobName()] = $job->getSkipReason() ?? [$job->getExitCode(), $job->getOutput()];
+        }
+        ksort($outcome);
+        $this->assertSame([
+            // A descendant of yarn-install → the reason names the failing dep.
+            'eslint'       => 'needs yarn-install failed',
+            // Independent and still in the queue → generic fail-fast reason.
+            'phpstan'      => 'skipped by fail-fast',
+            'tsc'          => $tscExpected,
+            // Its failure triggers fail-fast.
+            'yarn-install' => [1, ''],
+        ], $outcome);
+    }
 
-        // The failure of yarn-install triggers fail-fast.
-        $this->assertFalse($yarn->isSuccess());
-
-        // eslint is a descendant of yarn-install → reason names the failing dep.
-        $this->assertTrue($eslint->isSkipped());
-        $this->assertSame('needs yarn-install failed', $eslint->getSkipReason());
-
-        // phpstan is independent → generic fail-fast reason.
-        $this->assertTrue($phpstan->isSkipped());
-        $this->assertSame('skipped by fail-fast', $phpstan->getSkipReason());
+    public function processes(): array
+    {
+        return [
+            'one at a time · tsc is still in the queue' => [1, 'skipped by fail-fast'],
+            'two at a time · tsc is running, and ends'  => [2, [0, "done\n"]],
+        ];
     }
 
     /** @test */

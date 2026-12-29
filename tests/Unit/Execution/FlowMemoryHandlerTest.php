@@ -455,9 +455,12 @@ class FlowMemoryHandlerTest extends UnitTestCase
      * @test
      * Per-job FAIL by memory threshold flips OK→KO when the tool itself passed,
      * symmetric with the time-budget contract enforced in FlowExecutor (RAT-006
-     * mirror for memory).
+     * mirror for memory). A job that passed because its exit code is ignored is
+     * no exception, and keeps that exit code.
+     *
+     * @dataProvider exitCodesOfAJobThatPassed
      */
-    public function enrich_results_marks_job_failed_when_peak_crosses_fail_above_per_job(): void
+    public function enrich_results_marks_job_failed_when_peak_crosses_fail_above_per_job(int $exitCode): void
     {
         $sampler = new FakeMemorySampler([['phpunit' => 2200]]);
         $options = $this->options();
@@ -472,7 +475,7 @@ class FlowMemoryHandlerTest extends UnitTestCase
         $handler->setup([$job]);
         $handler->tick(['phpunit' => $this->runningEntry(101)]);
 
-        $result = new JobResult('phpunit', true, '', '50ms');
+        $result = new JobResult('phpunit', true, '', '50ms', false, null, 'phpunit', $exitCode);
         $enriched = $handler->enrichResults([$result], [$job]);
 
         $this->assertTrue(
@@ -483,6 +486,13 @@ class FlowMemoryHandlerTest extends UnitTestCase
             $enriched[0]->isSuccess(),
             'per-job fail-above crossed: success must flip OK→KO'
         );
+        $this->assertSame($exitCode, $enriched[0]->getExitCode());
+    }
+
+    /** @return array<string, array{0: int}> */
+    public function exitCodesOfAJobThatPassed(): array
+    {
+        return ['exit 0' => [0], 'exit 1 ignored' => [1]];
     }
 
     /**

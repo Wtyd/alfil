@@ -87,6 +87,7 @@ ya asignados deben seguir procesando los posteriores).
 | Factor | Clases | AVL |
 |---|---|---|
 | `cores` override | ausente, `=1` (frontera inferior), `> budget` | 1, budget, budget+1 |
+| hilos por defecto de la herramienta, sin override | caben en el budget (se queda con los suyos), no caben (se recortan: `FlowExecutorTest`) | — |
 | posición del job con override | primero, último | orden [con, sin] |
 | modo | paralelo (`processes>1` y ≥2 jobs), secuencial (resto) | — |
 
@@ -267,3 +268,30 @@ Dos trampas al construir el fixture:
   sobrevive. Con `"cmd 300 S+"` la diferencia sí se ve.
 - Un zombi **antes** que un proceso vivo distingue "estado `Z`" de "PID ausente", que es lo
   que el truncado a un elemento convierte en indistinguible.
+
+## 11. Qué cuenta como KO para el resto de la ejecución
+
+`fail-fast` y `needs` no miran el exit de un job, sino su veredicto: `ignore-errors-on-exit` convierte
+un KO en OK y `fail-after`, un OK en KO. Cada bucle lo lee por su lado (`executeSequential()`:
+`$failedNames` y el corte; `executeParallel()`: `notifyResult()` y el drenaje).
+
+| Factor | Clases |
+|---|---|
+| Exit del primero | 0 · ≠ 0 |
+| `ignore-errors-on-exit` | no · sí |
+| `fail-after` | no se cruza · se cruza |
+| `fail-fast` | no · sí |
+| El otro job | lo necesita · es ajeno y espera en la cola |
+| Camino | secuencial · paralelo |
+
+| Exit | Ignorado | Se pasa de `fail-after` | Veredicto | El que lo necesita | El ajeno, con `fail-fast` |
+|---|---|---|---|---|---|
+| 0 | – | no | OK | corre | corre |
+| ≠ 0 | no | – | KO | `needs X failed` | `skipped by fail-fast` |
+| ≠ 0 | **sí** | no | OK | corre | corre |
+| **0** | – | **sí** | KO | `needs X failed` | `skipped by fail-fast` |
+| ≠ 0 | **sí** | **sí** | KO | `needs X failed` | `skipped by fail-fast` |
+
+Sin `fail-fast`, el ajeno corre siempre. **Clases patógenas**: las tres filas en las que exit y
+veredicto no coinciden. En todas, `exitCode` sigue siendo el de la herramienta.
+`FlowExecutorFailFastTest::verdictsOnTheFirstJob`; con `timeout`, `factors-timeout.md` (T3, T6, T7).

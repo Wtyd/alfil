@@ -14,7 +14,7 @@ use Tests\Utils\TestCase\SystemTestCase;
  * Each `suite*` job runs a small PHP writer that reads a counter and writes
  * the outcome of the test `T::t` for that pass from a comma-separated script:
  *   g = passed, n = failed, c = writes a file that is not XML,
- *   ! = writes nothing (a crashed run),
+ *   ! = writes nothing (a crashed run), h = hangs before writing anything,
  *   p = failed as PHPUnit writes a PDOException, a = as it writes an assertion
  *   whose message carries the number of the pass.
  */
@@ -41,6 +41,10 @@ file_put_contents($counter, (string) ($pass + 1));
 $token = explode(',', $script)[$pass] ?? '!';
 if ($token === '!') {
     exit(2);
+}
+if ($token === 'h') {
+    sleep(5);
+    $token = 'g';
 }
 if ($token === 'c') {
     file_put_contents($out, '<testsuites><unclosed');
@@ -78,10 +82,11 @@ PHP);
 
     /**
      * @param array<string, array<string, mixed>> $jobs
+     * @param array<string, mixed> $flow its options, or its jobs when they are not just the names
      */
-    private function writeConfig(array $jobs): void
+    private function writeConfig(array $jobs, array $flow = []): void
     {
-        $config = ['flows' => ['tests' => ['jobs' => array_keys($jobs)]], 'jobs' => $jobs];
+        $config = ['flows' => ['tests' => $flow + ['jobs' => array_keys($jobs)]], 'jobs' => $jobs];
         file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
     }
 
@@ -107,6 +112,24 @@ PHP);
             }
         }
         $this->fail("No row for $test in the flap report");
+    }
+
+    /**
+     * The report in one line a test (passed/failed), a job
+     * (passed/failed/skipped) and a pass left out.
+     *
+     * @return array<string, string[]>
+     */
+    private function reportInBrief(): array
+    {
+        $report = $this->flapReport();
+
+        return [
+            'tests'        => array_map(static fn(array $row): string => "{$row['job']}: {$row['class']} {$row['passed']}/{$row['failed']}", $report['tests']),
+            'jobs'         => array_map(static fn(array $row): string => "{$row['name']}: {$row['passed']}/{$row['failed']}/{$row['skipped']}", $report['jobs']),
+            'left out'     => array_map(static fn(array $row): string => "{$row['job']}: pass {$row['pass']}, {$row['reason']}", $report['anomalies']),
+            'inconclusive' => $report['inconclusiveJobs'],
+        ];
     }
 
     private function passesRun(string $counter = 'counter'): int
@@ -394,6 +417,159 @@ PHP);
         $this->artisan("flow tests --repeat=2 --save-history --monitor --config=$this->configPath")
             ->assertExitCode(0)
             ->containsStringInOutput('Warning: --save-history, --monitor ignored with --repeat.');
+    }
+
+    /**
+     * Neither what the flags ask for nor what the configuration does. The same
+     * command without `--repeat` writes all of it.
+     *
+     * @test
+     */
+    public function a_repeated_run_writes_neither_history_nor_report_files(): void
+    {
+        $reports = self::TESTS_PATH . '/reports';
+        mkdir($reports);
+        $options = ['history-size' => 5, 'reports' => ['junit' => "$reports/configured.xml"]];
+        $this->writeConfig(['suite' => $this->suiteJob('g,g,g')], ['options' => $options]);
+        $command = "flow tests --save-history --report-json=$reports/asked-for.json --config=$this->configPath";
+
+        $this->artisan("$command --repeat=2")->assertExitCode(0);
+        $this->assertSame([[], false], [$this->entries('reports'), is_dir(self::TESTS_PATH . '/.alfil')]);
+
+        $this->artisan($command)->assertExitCode(0);
+        $this->assertSame(
+            [['asked-for.json', 'configured.xml'], true],
+            [$this->entries('reports'), is_dir(self::TESTS_PATH . '/.alfil/history')]
+        );
+    }
+
+    // ── Table F: the options of the flow, pass by pass ───────────────────
+
+    /**
+     * `prepare` has no junit and runs before the tests. When it fails they do
+     * not run: whatever stopped them, that pass leaves their counts and the
+     * next one starts afresh.
+     *
+     * @test
+     * @dataProvider passesWithoutTests
+     *
+     * @param array<string, string[]> $brief
+     */
+    public function a_pass_in_which_the_tests_do_not_run_is_left_out(
+        string $stopper,
+        string $prepare,
+        int $exitCode,
+        int $ran,
+        array $brief
+    ): void {
+        $before = $this->suiteJob($prepare, 'prepare.xml', 'prepared');
+        unset($before['junit']);
+        $needs = $stopper === 'needs';
+        $this->writeConfig(
+            ['prepare' => $before, 'suite' => $this->suiteJob('g,g,g')],
+            $needs ? ['jobs' => ['prepare', ['job' => 'suite', 'needs' => ['prepare']]]] : []
+        );
+        $flag = $needs ? '' : $stopper;
+
+        $this->artisan("flow tests --repeat=3 $flag --format=json --output=$this->reportPath --config=$this->configPath")
+            ->assertExitCode($exitCode);
+
+        $this->assertSame([3, $ran], [$this->passesRun('prepared'), $this->passesRun()]);
+        $this->assertSame($brief, $this->reportInBrief());
+    }
+
+    /**
+     * @return array<string, array{string, string, int, int, array<string, string[]>}>
+     */
+    public function passesWithoutTests(): array
+    {
+        $rows = [];
+        foreach (['needs', '--fail-fast'] as $stopper) {
+            $rows["$stopper, prepare never fails"] = [$stopper, 'g,g,g', 0, 3, [
+                'tests'        => ['suite: stable-pass 3/0'],
+                'jobs'         => ['prepare: 3/0/0', 'suite: 3/0/0'],
+                'left out'     => [],
+                'inconclusive' => [],
+            ]
+            ];
+            $rows["$stopper, prepare fails in the first pass"] = [$stopper, 'n,g,g', 0, 2, [
+                'tests'        => ['suite: stable-pass 2/0'],
+                'jobs'         => ['prepare: 2/1/0', 'suite: 2/0/1'],
+                'left out'     => ['suite: pass 1, missing'],
+                'inconclusive' => [],
+            ]
+            ];
+            $rows["$stopper, prepare fails in every pass"] = [$stopper, 'n,n,n', 1, 0, [
+                'tests'        => [],
+                'jobs'         => ['prepare: 0/3/0', 'suite: 0/0/3'],
+                'left out'     => ['suite: pass 1, missing', 'suite: pass 2, missing', 'suite: pass 3, missing'],
+                'inconclusive' => ['suite'],
+            ]
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * A job killed by its `timeout` writes no junit either. Both cases share
+     * the run, since a pass that hangs costs a second.
+     *
+     * @test
+     * @group slow
+     */
+    public function a_pass_killed_by_the_timeout_of_its_job_is_left_out(): void
+    {
+        $this->writeConfig([
+            'once'   => ['timeout' => 1] + $this->suiteJob('h,g', 'once.xml', 'counter_once'),
+            'always' => ['timeout' => 1] + $this->suiteJob('h,h', 'always.xml', 'counter_always'),
+        ], ['options' => ['processes' => 2]]);
+
+        $this->artisan("flow tests --repeat=2 --format=json --output=$this->reportPath --config=$this->configPath")
+            ->assertExitCode(1);
+
+        $this->assertSame([2, 2], [$this->passesRun('counter_once'), $this->passesRun('counter_always')]);
+        $this->assertSame(
+            [
+                'tests'        => ['once: stable-pass 1/0'],
+                'jobs'         => ['once: 1/1/0', 'always: 0/2/0'],
+                'left out'     => ['once: pass 1, missing', 'always: pass 1, missing', 'always: pass 2, missing'],
+                'inconclusive' => ['always'],
+            ],
+            $this->reportInBrief()
+        );
+    }
+
+    /**
+     * A repeated run answers for its tests, not for its time. The budget adds
+     * up the time of every job, so four of 0.3 seconds at once exceed one
+     * second without taking it; without `--repeat` the flow fails for that.
+     *
+     * @test
+     */
+    public function an_exceeded_time_budget_does_not_fail_a_repeated_run(): void
+    {
+        $jobs = ['suite' => $this->suiteJob('g,g,g')];
+        foreach (['a', 'b', 'c', 'd'] as $name) {
+            $jobs[$name] = ['type' => 'custom', 'script' => 'sleep 0.3'];
+        }
+        $this->writeConfig($jobs, ['options' => ['processes' => 5, 'time-budget' => ['fail-after' => 1]]]);
+
+        $this->artisan("flow tests --config=$this->configPath")
+            ->assertExitCode(1)
+            ->containsStringInOutput('time-budget exceeded');
+        $this->artisan("flow tests --repeat=2 --format=json --output=$this->reportPath --config=$this->configPath")
+            ->assertExitCode(0);
+
+        $this->assertSame(
+            [
+                'tests'        => ['suite: stable-pass 2/0'],
+                'jobs'         => ['suite: 2/0/0', 'a: 2/0/0', 'b: 2/0/0', 'c: 2/0/0', 'd: 2/0/0'],
+                'left out'     => [],
+                'inconclusive' => [],
+            ],
+            $this->reportInBrief()
+        );
     }
 
     // ── Table E: why a test failed ───────────────────────────────────────

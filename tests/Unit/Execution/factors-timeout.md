@@ -13,6 +13,7 @@ El límite lo aplican dos bucles distintos: `FlowExecutor::collectFinished()` en
 | Cola | vacía · job que cabe al liberarse los cores · job con `needs` del matado |
 | `fail-fast` | no · sí |
 | `fail-after` | ausente · menor que `timeout` · mayor (aviso en `conf:check`) |
+| Espera antes de empezar | ninguna · más larga que el `timeout`: su turno, un hueco (`cores`), un `needs`, memoria |
 
 | # | Caso | Resultado |
 |---|---|---|
@@ -24,6 +25,7 @@ El límite lo aplican dos bucles distintos: `FlowExecutor::collectFinished()` en
 | T6 | dura más; hay un job con `needs` de él | `needs X failed` |
 | T7 | dura más con `fail-fast` | la cola se salta por fail-fast |
 | T8 | sin `timeout`, pasa `fail-after` | KO al terminar, sin matar (lo de siempre) |
+| T9 | espera en la cola más que su `timeout` y luego dura menos | el suyo: el reloj de un job empieza con él |
 
 | `timeout` en la config | Resultado |
 |---|---|

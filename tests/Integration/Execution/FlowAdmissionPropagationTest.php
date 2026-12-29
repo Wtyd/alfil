@@ -41,16 +41,20 @@ class FlowAdmissionPropagationTest extends TestCase
     ): void {
         $executor = new FlowExecutor(new NullOutputHandler());
 
-        // Only `B` is in jobs[] — `A` was discarded by admission and lives
-        // exclusively in skippedJobs[]. The dependency graph still references
-        // A because the graph is built before the admission filter runs
+        // `A` was discarded by admission and lives exclusively in
+        // skippedJobs[]. The dependency graph still references it because the
+        // graph is built before the admission filter runs
         // (FlowPreparer::orderJobRefsTopologically — A is in the refs list).
+        // `C` keeps two jobs in jobs[]: with only one left, the executor takes
+        // the sequential path whatever `processes` says.
         $jobs = [
             new CustomJob(new JobConfiguration('B', 'custom', ['script' => 'echo never'])),
+            new CustomJob(new JobConfiguration('C', 'custom', ['script' => 'echo independent'])),
         ];
         $graph = $this->graphFor([
             $this->ref('A'),
             $this->ref('B', ['A']),
+            $this->ref('C'),
         ]);
         $skippedJobs = [
             'A' => $this->skippedEntry($admissionReason),
@@ -59,22 +63,11 @@ class FlowAdmissionPropagationTest extends TestCase
         $plan = $this->plan($jobs, $graph, $skippedJobs, $processes);
         $result = $executor->execute($plan, false);
 
-        $results = $this->indexResults($result->getJobResults());
-        $this->assertArrayHasKey('A', $results);
-        $this->assertArrayHasKey('B', $results);
-
-        $this->assertTrue($results['A']->isSkipped(), 'A must remain skipped (plan)');
-        $this->assertSame($admissionReason, $results['A']->getSkipReason());
-
-        $this->assertTrue(
-            $results['B']->isSkipped(),
-            "B must be skipped (processes=$processes; A was admission-skipped)"
+        $reasons = array_map(
+            static fn($job) => $job->getSkipReason(),
+            $this->indexResults($result->getJobResults())
         );
-        $this->assertSame(
-            'needs A was skipped',
-            $results['B']->getSkipReason(),
-            'skipReason must follow the "<single need> was skipped" wording'
-        );
+        $this->assertSame(['A' => $admissionReason, 'B' => 'needs A was skipped', 'C' => null], $reasons);
     }
 
     /**
@@ -158,6 +151,9 @@ class FlowAdmissionPropagationTest extends TestCase
         // scenarios below).
         yield 'A OK + C FAIL · sequential' => [
             1, 'exit 1', false, 'needs C failed',
+        ];
+        yield 'A OK + C FAIL · parallel'   => [
+            4, 'exit 1', false, 'needs C failed',
         ];
 
         // Case #10: same admission-skip applied to two needs → "were skipped".
