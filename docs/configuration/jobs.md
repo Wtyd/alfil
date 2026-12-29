@@ -243,10 +243,11 @@ hanging. `timeout` (seconds) puts an end to it:
 
 The job is killed with everything it started (`SIGTERM`, then `SIGKILL`
 after 5 seconds) and is KO, also with `ignore-errors-on-exit`. Its
-`killedReason` is `timeout of 1800s exceeded`, shown in every format. The
-other jobs of the flow keep running; the ones that `need` it are skipped,
-and `fail-fast` applies as with any other failure. The time counts from the
-moment the job starts, not while it waits in the queue.
+`killedReason` is `timeout of 1800s exceeded`, shown in text, JSON and JUnit;
+Code Climate and SARIF only carry what the tools find in the code. The other
+jobs of the flow keep running; the ones that `need` it are skipped, and
+`fail-fast` applies as with any other failure. The time counts from the moment
+the job starts, not while it waits in the queue.
 
 A job without `timeout` has no limit, and neither has one with
 `'timeout' => null`: that is how a job that [`extends`](#job-inheritance-extends)

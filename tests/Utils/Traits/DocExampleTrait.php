@@ -21,4 +21,14 @@ trait DocExampleTrait
 
         return $block[1];
     }
+
+    /**
+     * An example that is only some keys of the configuration, as an array, for
+     * the builder to put the rest.
+     * @return array<string, mixed>
+     */
+    protected function docFragment(string $example): array
+    {
+        return eval("return [\n$example];");
+    }
 }

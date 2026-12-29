@@ -11,8 +11,10 @@ use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
  * The examples of the documentation that take the binary, a shell and git: the
- * hooks of the agents. They run as they are written, in a throwaway git
- * repository with the binary in `vendor/bin`.
+ * hooks of the agents, the one of commit-msg and the move to `.alfil/`. They
+ * run as they are written, in a throwaway git repository with the binary in
+ * `vendor/bin`. The ones that are only configuration are in
+ * tests/System/Docs/HookExamplesTest.php.
  *
  * Factor table: tests/System/Docs/factors-hook-examples.md
  *
@@ -203,6 +205,102 @@ class DocExamplesReleaseTest extends ReleaseTestCase
         ], $answers, 'docs/' . self::AGENTS . ", $after");
     }
 
+    /** @test The commit the page shows as rejected, with what it prints, and the one it says passes. */
+    public function the_commit_msg_hook_of_the_quick_start_judges_the_commits_of_the_page(): void
+    {
+        $page = 'tools/commit-msg.md';
+        $this->configurationFileBuilder->setBody($this->docExample($page, '## Quick start (preset)'));
+        $this->configure();
+        $this->follow($page, 'Then install the hooks so Git runs the job on every commit');
+        $this->succeed('git add alfil.php');
+
+        [$rejected, $printed] = explode("\n", $this->docExample($page, 'Now a commit whose subject'), 2);
+        [$exitCode, $output] = $this->sh((string) substr($rejected, strlen('$ ')));
+
+        $this->assertSame([1, 'initial'], [$exitCode, $this->subject()], "docs/$page, $rejected\n$output");
+        foreach (explode("\n", trim($printed)) as $line) {
+            $this->assertStringContainsString(trim($line), $output, "docs/$page, what this prints: $rejected");
+        }
+
+        $text = (string) file_get_contents(dirname(__DIR__, 3) . "/docs/$page");
+        $found = preg_match('/^A valid one \(`(git commit [^`]+)`\) passes/m', $text, $valid);
+        $this->assertSame(1, $found, "docs/$page no longer has the commit that passes in \"A valid one (`git commit …`) passes\".");
+        $this->succeed($valid[1], "docs/$page, $valid[1]");
+
+        $this->assertSame('feat(api): add user endpoint', $this->subject(), "docs/$page, $valid[1]");
+    }
+
+    /** @test */
+    public function the_manual_invocations_of_commit_msg_accept_the_messages_of_the_page(): void
+    {
+        $page = 'tools/commit-msg.md';
+        $this->configurationFileBuilder->setBody($this->docExample($page, '## Quick start (preset)'));
+        $this->configure();
+        file_put_contents('msg.txt', "feat(api): add user endpoint\n");
+
+        $lines = str_replace('/tmp/msg.txt', 'msg.txt', $this->docExample($page, '## Manual invocation'));
+        $output = $this->succeed($lines, "docs/$page, ## Manual invocation");
+
+        $this->assertSame(2, substr_count($output, 'commit-format - OK'), $output);
+        $this->assertTrue(json_decode((string) strstr($output, '{'), true)['success'] ?? null, $output);
+    }
+
+    /** @test Byte for byte: a reader compares it with the file in their repository. */
+    public function the_hook_script_of_a_custom_command_is_the_one_of_the_page(): void
+    {
+        $page = 'configuration/hooks.md';
+        $after = 'This generates `.alfil/hooks/pre-commit` with:';
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks($this->docFragment($this->docExample($page, '## Custom hook command'))['hooks'])
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Job('lint', 'custom', ['script' => 'true']);
+        $this->configure();
+
+        $this->succeed('alfil hook');
+
+        $this->assertSame($this->docExample($page, $after), file_get_contents('.alfil/hooks/pre-commit'), "docs/$page, $after");
+    }
+
+    /**
+     * @test
+     *
+     * The guide from top to bottom, on a project of 4.0 that has a local
+     * override and a run in its history. The job says which of the two
+     * configurations it comes from.
+     */
+    public function the_guide_to_4_1_moves_a_project_to_the_alfil_directory(): void
+    {
+        $page = 'migration/to-4-1.md';
+        $this->projectOf40();
+
+        $this->follow($page, '## Moving the hooks');
+        $this->follow($page, '## Moving the configuration');
+        $this->succeed('git commit -m "chore: move the configuration" && alfil flow qa --save-history');
+        $this->follow($page, 'To be rid of `.githooks/` sooner');
+        $this->succeed('rmdir .githooks');
+        $checked = $this->follow($page, '## Checking the result');
+        $runs = $this->succeed('alfil profile:list qa --format=json');
+
+        $result = "docs/$page, ## Checking the result";
+        $this->assertStringContainsString('hooks path: .alfil/hooks (configured via core.hooksPath)', $checked, $result);
+        $this->assertStringContainsString('Configuration file: .alfil/alfil.php', $checked, $result);
+        $this->assertStringContainsString('Local override: .alfil/alfil.local.php', $checked, $result);
+        $this->assertStringNotContainsStringIgnoringCase('deprecated', $checked, $result);
+        $this->assertSame("local\nlocal\nlocal\n", file_get_contents('ran.log'), "docs/$page: what two commits and a run did");
+        $this->assertCount(2, json_decode($runs, true)['runs'] ?? [], "docs/$page: the runs before and after the move\n$runs");
+        $this->assertSame(
+            [".alfil/alfil.php\n.alfil/hooks/pre-commit\n.gitignore\n", ''],
+            [$this->succeed('git ls-files'), $this->succeed('git status --short')],
+            "docs/$page: what ends up in git"
+        );
+        $this->assertSame(
+            $this->docExample($page, '## Moving the hooks'),
+            $this->docExample('cli/hook.md', '## Moving the hooks from `.githooks/`'),
+            "docs/$page and docs/cli/hook.md must give the same commands"
+        );
+    }
+
     /**
      * The entry of an example that the agent runs, wherever its configuration
      * nests it.
@@ -252,14 +350,12 @@ class DocExamplesReleaseTest extends ReleaseTestCase
      */
     private function projectWith(array $broken): void
     {
-        $job = [
-            'type'            => 'custom',
-            'executable-path' => 'sh check.sh',
-            'paths'           => ['src'],
-            'accelerable'     => true,
-        ];
         file_put_contents('check.sh', "! grep -rl broken \"\$@\"\n");
-        $this->configure(['flows' => ['qa' => ['jobs' => ['phpcs_src']]], 'jobs' => ['phpcs_src' => $job]]);
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('qa', ['phpcs_src'])
+            ->addV3Job('phpcs_src', 'custom', ['executable-path' => 'sh check.sh', 'paths' => ['src'], 'accelerable' => true]);
+        $this->configure();
         $this->succeed('git add -A && git commit --quiet -m "chore: start"');
 
         mkdir('src');
@@ -269,12 +365,38 @@ class DocExamplesReleaseTest extends ReleaseTestCase
         }
     }
 
-    /**
-     * @param array<string, mixed> $config
-     */
-    private function configure(array $config, string $file = 'alfil.php'): void
+    /** The hooks and the history in `.githooks/`; the configuration in the root, with an override git ignores. */
+    private function projectOf40(): void
     {
-        file_put_contents($file, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa']])
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Job('lint', 'custom', ['script' => 'echo shared >> ran.log']);
+        $this->configure();
+        $this->configurationFileBuilder->withoutDefaults()->addV3Job('lint', 'custom', ['script' => 'echo local >> ran.log']);
+        $this->configure('alfil.local.php');
+        file_put_contents('.gitignore', "/vendor/\nran.log\nalfil.local.php\n.githooks/history/\n");
+        mkdir('.githooks/history', 0755, true);
+        file_put_contents('.githooks/history/20260101-100000-qa.json', (string) json_encode([
+            'version' => 2, 'flow' => 'qa', 'totalTime' => '1.00s', 'passed' => 1, 'failed' => 0, 'skipped' => 0,
+            'runtime' => ['startedAt' => '2026-01-01T10:00:00+00:00'], 'jobs' => [],
+        ]));
+        file_put_contents('.githooks/pre-commit', "#!/bin/sh\nexit 0\n");
+        chmod('.githooks/pre-commit', 0755);
+        $this->succeed('git add -A && git commit --quiet -m "chore: start" && git config core.hooksPath .githooks');
+    }
+
+    /** Writes what the builder has, in the sandbox. */
+    private function configure(string $file = 'alfil.php'): void
+    {
+        file_put_contents($file, $this->configurationFileBuilder->buildV3Php());
+    }
+
+    /** Runs the lines of an example as they are. Returns what they print. */
+    private function follow(string $page, string $after): string
+    {
+        return $this->succeed($this->docExample($page, $after), "docs/$page, $after");
     }
 
     /** Runs lines that all have to succeed. Returns what they print. */
@@ -299,5 +421,10 @@ class DocExamplesReleaseTest extends ReleaseTestCase
         $process->run();
 
         return [$process->getExitCode(), $process->getOutput() . $process->getErrorOutput()];
+    }
+
+    private function subject(): string
+    {
+        return trim((string) shell_exec('git log -1 --format=%s'));
     }
 }
