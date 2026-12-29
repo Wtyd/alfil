@@ -41,6 +41,39 @@ class InterruptedRunReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * The signal arrives while a job out of time is being stopped, which leaves
+     * a free place for the one in the queue.
+     *
+     * @test
+     */
+    public function phar_starts_nothing_after_the_signal(): void
+    {
+        $this->removeProject();
+        $this->makeProject([
+            'flows' => ['qa' => ['options' => ['processes' => 2], 'jobs' => ['late', 'a', 'deploy']]],
+            'jobs'  => [
+                'late'   => [
+                    'type'    => 'custom',
+                    'timeout' => 1,
+                    'script'  => "sh -c 'trap \"echo $$ > late.pid; sleep 0.5; exit\" TERM; sleep 30 & wait'",
+                ],
+                'a'      => $this->sleeper('a'),
+                'deploy' => ['type' => 'custom', 'script' => 'touch deployed'],
+            ],
+        ]);
+
+        $process = $this->interrupt(
+            [(string) realpath($this->alfil), 'flow', 'qa', '--format=json'],
+            ['a', 'late'],
+            [15]
+        );
+
+        $jobs = json_decode($process->getOutput(), true)['jobs'] ?? [];
+        $this->assertSame('interrupted by SIGTERM', array_column($jobs, 'skipReason', 'name')['deploy'] ?? null, $process->getOutput());
+        $this->assertFileDoesNotExist("$this->project/deployed");
+    }
+
+    /**
      * @test
      * @dataProvider stoppedRuns
      * @param string[] $running

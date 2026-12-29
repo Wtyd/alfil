@@ -880,7 +880,8 @@ class FlowExecutor
         }
 
         while ($pool->hasWork()) {
-            if (!$failFastTriggered) {
+            // A signal may arrive while a job is being stopped, which takes a while.
+            if (!$failFastTriggered && $this->signals()->received() === null) {
                 // FEAT-3: drain jobs whose `needs` already failed/skipped BEFORE
                 // attempting admission. Drained jobs surface as JobResults with
                 // a propagated `skipReason` (D2).

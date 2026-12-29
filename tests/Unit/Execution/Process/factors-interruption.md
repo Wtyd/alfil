@@ -15,7 +15,7 @@ y formato. El informe se emite igual, con lo interrumpido marcado como tal.
 |---|---|
 | Señal | SIGHUP (1), SIGINT (2), SIGTERM (15) |
 | Quién la recibe | solo Alfil · Alfil y los jobs a la vez (Ctrl-C, un runner que cancela) · solo un job (el sistema, sin memoria) |
-| Momento | con los jobs corriendo · entre la consulta de la bandera y la recogida de los que han acabado |
+| Momento | con los jobs corriendo · mientras se para uno que se pasó de su `timeout` · entre la consulta de la bandera y la recogida de los que han acabado |
 | Bucle | secuencial (`runJob()`), pool (`executeParallel()`), pool forzado por el muestreo de memoria |
 | Comando | `flow`, `flows`, `job`, `hook:run` con otra ref detrás, `flow --repeat` |
 | Formato | texto, `json`, `agent-hook` (su exit es siempre 0 salvo este caso) |
@@ -36,6 +36,8 @@ Con más de tres factores, la tabla es un pairwise: `InterruptedRunTest::interru
   `Process::wait()`: lanza una excepción si el job murió por una señal, y se lleva el informe y el exit.
 - **Solo muere un job**: no hay interrupción. Es un KO más, con `128 + señal`, y la cola sigue
   (`FlowExecutorTest::signalsFromOutside`).
+- **La señal llega mientras se para otro job**: esa espera dura hasta 5 s y deja un hueco libre. No se
+  llena.
 - **Segunda señal durante la limpieza**: el manejador solo anota la primera. Si hiciera el trabajo,
   la segunda lo dejaría a medias.
 - **`agent-hook`**: `exitCodeFor()` devuelve 0 pase lo que pase; el exit de una interrupción se

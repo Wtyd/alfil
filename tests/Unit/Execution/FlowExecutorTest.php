@@ -391,11 +391,11 @@ class FlowExecutorTest extends UnitTestCase
 
                     public function received(): ?int
                     {
-                        // Asked once before the first poll: to stop the jobs.
-                        if (++$this->asked === 1) {
+                        // Asked twice before the first poll: to start jobs and to stop them.
+                        if (++$this->asked === 2) {
                             usleep(200000);
                         }
-                        return $this->asked > 1 ? 15 : null;
+                        return $this->asked > 2 ? 15 : null;
                     }
                 };
             }

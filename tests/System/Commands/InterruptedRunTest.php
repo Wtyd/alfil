@@ -30,6 +30,7 @@ class InterruptedRunTest extends TestCase
                 'two'    => ['jobs' => ['a', 'b', 'queued'], 'options' => ['processes' => 2]],
                 'serial' => ['jobs' => ['a', 'queued'], 'options' => ['processes' => 1]],
                 'stubborn' => ['jobs' => ['deaf']],
+                'overdue'  => ['jobs' => ['late', 'a', 'queued'], 'options' => ['processes' => 2]],
                 'tests'  => ['jobs' => ['reports', 'a']],
                 'after'  => ['jobs' => ['queued']],
             ],
@@ -38,6 +39,12 @@ class InterruptedRunTest extends TestCase
                 'b'      => $this->sleeper('b'),
                 // SIGTERM is ignored by the whole tree: only SIGKILL ends it.
                 'deaf'   => $this->sleeper('deaf', 'trap "" TERM;'),
+                // Out of time after a second, it needs half another one to end.
+                'late'   => [
+                    'type'    => 'custom',
+                    'timeout' => 1,
+                    'script'  => "sh -c 'trap \"echo $$ > late.pid; sleep 0.5; exit\" TERM; sleep 30 & wait'",
+                ],
                 'queued' => ['type' => 'custom', 'script' => 'touch queued-ran'],
                 'reports' => ['type' => 'custom', 'script' => 'true', 'junit' => 'junit.xml'],
             ],
@@ -128,6 +135,29 @@ class InterruptedRunTest extends TestCase
             'one after another · only Alfil gets it' => ['serial', ['a'], false],
             'one after another · the jobs too'       => ['serial', ['a'], true],
         ];
+    }
+
+    /**
+     * Alfil waits for the job it is stopping. A signal that arrives meanwhile
+     * finds the place of that job free.
+     *
+     * @test
+     * @group slow
+     */
+    public function nothing_starts_after_a_signal_that_finds_it_stopping_a_job(): void
+    {
+        $process = $this->interrupt($this->alfil(['flow', 'overdue', '--format=json']), ['a', 'late'], [15]);
+
+        $jobs = [];
+        foreach (json_decode($process->getOutput(), true)['jobs'] as $job) {
+            $jobs[$job['name']] = [$job['killedReason'], $job['skipReason']];
+        }
+        ksort($jobs);
+        $this->assertSame([
+            'a'      => ['interrupted by SIGTERM', null],
+            'late'   => ['timeout of 1s exceeded', null],
+            'queued' => [null, 'interrupted by SIGTERM'],
+        ], $jobs);
     }
 
     /** @test */
