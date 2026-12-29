@@ -56,12 +56,13 @@ class LinuxRssSampler implements MemorySampler
 
     /**
      * Sum VmRSS across the process tree rooted at $rootPid. Returns null
-     * when even the root cannot be read (process gone before sampling);
-     * partial reads of descendants are tolerated silently.
+     * when even the root cannot be read (process gone before sampling) or
+     * does not run its own command yet; partial reads of descendants are
+     * tolerated silently.
      */
     private function readTreeRssMb(int $rootPid): ?int
     {
-        if ($rootPid <= 0) {
+        if ($rootPid <= 0 || $this->isStillACopyOfAlfil($rootPid)) {
             return null;
         }
 
@@ -79,6 +80,18 @@ class LinuxRssSampler implements MemorySampler
         }
 
         return (int) ($totalKb / 1024);
+    }
+
+    /**
+     * From the fork to the exec, the process of a job is a copy of Alfil, with
+     * its memory. To be asked before reading the memory: afterwards, the exec
+     * may have happened in between.
+     */
+    private function isStillACopyOfAlfil(int $pid): bool
+    {
+        $own = $this->readProcFile('/proc/self/cmdline');
+
+        return $own !== null && $own === $this->readProcFile("/proc/{$pid}/cmdline");
     }
 
     /**

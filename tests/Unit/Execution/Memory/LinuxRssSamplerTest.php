@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Execution\Memory;
 
+use Symfony\Component\Process\Process;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Execution\Memory\LinuxRssSampler;
 use Wtyd\Alfil\Execution\Process\LinuxProcessTree;
@@ -14,7 +15,7 @@ use Wtyd\Alfil\Execution\Process\LinuxProcessTree;
  * and in microseconds. The integration test that actually walks /proc
  * lives in LinuxRssSamplerIntegrationTest with @group integration.
  *
- * The 5 smoke tests below (it_reads_a_positive_rss_value_for_the_current_php_process,
+ * The 5 smoke tests below (it_reads_the_memory_of_a_real_job_and_not_that_of_its_launcher,
  * it_silently_skips_pids_that_do_not_exist, etc.) keep instantiating the
  * real LinuxRssSampler and require Linux to run — they verify the binding
  * to /proc still works on hosts that have it, and skip elsewhere.
@@ -26,31 +27,28 @@ class LinuxRssSamplerTest extends UnitTestCase
     // Smoke tests against the real /proc — Linux only
 
     /** @test */
-    public function it_reads_a_positive_rss_value_for_the_current_php_process(): void
+    public function it_reads_the_memory_of_a_real_job_and_not_that_of_its_launcher(): void
     {
         $this->skipUnlessLinuxProc();
+        $job = $this->launch();
 
-        $sampler = new LinuxRssSampler();
-        $samples = $sampler->sample(['self' => getmypid()]);
+        $samples = $this->sampleOnceMeasured(['job' => $job->getPid()]);
 
-        $this->assertArrayHasKey('self', $samples);
-        $this->assertGreaterThan(0, $samples['self']);
-        $this->assertLessThan(2048, $samples['self'], 'PHPUnit RSS should fit in 2 GB');
+        $job->stop(0);
+        $this->assertArrayHasKey('job', $samples);
+        $this->assertLessThan(20, $samples['job'], 'PHPUnit, which launches it, uses more than 20 MB');
     }
 
     /** @test */
     public function it_silently_skips_pids_that_do_not_exist(): void
     {
         $this->skipUnlessLinuxProc();
+        $job = $this->launch();
 
-        $sampler = new LinuxRssSampler();
-        $samples = $sampler->sample([
-            'alive' => getmypid(),
-            'gone'  => 9999999,
-        ]);
+        $samples = $this->sampleOnceMeasured(['gone' => 9999999, 'alive' => $job->getPid()]);
 
-        $this->assertArrayHasKey('alive', $samples);
-        $this->assertArrayNotHasKey('gone', $samples);
+        $job->stop(0);
+        $this->assertSame(['alive'], array_keys($samples));
     }
 
     /** @test */
@@ -77,6 +75,43 @@ class LinuxRssSamplerTest extends UnitTestCase
 
         $this->assertTrue($sampler->isAvailable());
         $this->assertSame('', $sampler->getUnavailableReason());
+    }
+
+    /**
+     * From the fork to the exec, the process of a job is a copy of Alfil: its command line and its memory.
+     *
+     * @test
+     * @dataProvider commandLines
+     * @param array<string, int> $expected
+     */
+    public function it_measures_a_job_from_the_moment_it_runs_its_own_command(
+        ?string $ofAlfil,
+        ?string $ofTheJob,
+        array $expected
+    ): void {
+        $sampler = $this->fakeSamplerWith(array_filter([
+            '/proc/self/cmdline' => $ofAlfil,
+            '/proc/100/cmdline'  => $ofTheJob,
+            '/proc/100/status'   => $this->statusWithRss(4096),
+            '/proc/200/cmdline'  => "sh\0-c\0sleep 2\0",
+            '/proc/200/status'   => $this->statusWithRss(2048),
+        ], 'is_string'));
+
+        $this->assertSame($expected, $sampler->sample(['just launched' => 100, 'running' => 200]));
+    }
+
+    /** @return array<string, array{?string, ?string, array<string, int>}> */
+    public function commandLines(): array
+    {
+        $alfil = "php\0vendor/bin/alfil\0flow\0qa\0";
+        $both = ['just launched' => 4, 'running' => 2];
+        return [
+            'that of Alfil'                         => [$alfil, $alfil, ['running' => 2]],
+            'its own'                               => [$alfil, "sh\0-c\0sleep 1\0", $both],
+            'none, in the middle of the exec'       => [$alfil, '', $both],
+            'only that of Alfil can be read'        => [$alfil, null, $both],
+            'neither can be read'                   => [null, null, $both],
+        ];
     }
 
     /** @test */
@@ -409,6 +444,27 @@ class LinuxRssSamplerTest extends UnitTestCase
                 return $this->procMap[$path] ?? null;
             }
         };
+    }
+
+    private function launch(): Process
+    {
+        $job = Process::fromShellCommandLine('exec sleep 5');
+        $job->start();
+        return $job;
+    }
+
+    /**
+     * @param array<string, ?int> $pids
+     * @return array<string, int>
+     */
+    private function sampleOnceMeasured(array $pids): array
+    {
+        $sampler = new LinuxRssSampler();
+        $limit = microtime(true) + 4;
+        do {
+            $samples = $sampler->sample($pids);
+        } while ($samples === [] && microtime(true) < $limit);
+        return $samples;
     }
 
     private function statusWithRss(int $kb): string

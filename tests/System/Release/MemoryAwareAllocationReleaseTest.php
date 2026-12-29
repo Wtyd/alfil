@@ -49,10 +49,39 @@ class MemoryAwareAllocationReleaseTest extends ReleaseTestCase
         parent::tearDown();
     }
 
-    private function alfil(string $arguments): array
+    private function alfil(string $arguments, string $prefix = ''): array
     {
-        $output = (string) shell_exec("cd " . escapeshellarg($this->project) . " && $this->binary $arguments 2>/dev/null");
+        $output = (string) shell_exec(
+            "cd " . escapeshellarg($this->project) . " && $prefix $this->binary $arguments 2>/dev/null"
+        );
         return (array) json_decode($output, true);
+    }
+
+    /**
+     * With one CPU, a job waits for its turn while it is still a copy of Alfil, with the memory of Alfil.
+     * It is a matter of luck which ones are measured then: with 30 jobs there is always some.
+     *
+     * @test
+     */
+    public function phar_does_not_count_its_own_memory_as_that_of_a_job(): void
+    {
+        if (trim((string) shell_exec('command -v taskset')) === '') {
+            $this->markTestSkipped('It needs taskset (Linux) to run on one CPU');
+        }
+        preg_match('/^Cpus_allowed_list:\s+(\d+)/m', (string) file_get_contents('/proc/self/status'), $cpu);
+        $names = array_map(static fn (int $number): string => "nap_$number", range(1, 30));
+        $jobs = array_fill_keys($names, ['type' => 'custom', 'script' => 'exec sleep 0.05']);
+        file_put_contents("$this->project/naps.php", "<?php\nreturn " . var_export([
+            'flows' => ['options' => ['processes' => 6], 'qa' => ['jobs' => $names]],
+            'jobs'  => $jobs,
+        ], true) . ";\n");
+
+        $payload = $this->alfil('flow qa --config=naps.php --stats --format=json', "taskset -c $cpu[1]");
+
+        $peaks = array_column($payload['jobs'], 'memoryPeak', 'name');
+        $this->assertCount(30, $peaks);
+        // A `sleep` uses 3 MB; Alfil, more than 20.
+        $this->assertLessThan(10, max($peaks));
     }
 
     /** @test */
