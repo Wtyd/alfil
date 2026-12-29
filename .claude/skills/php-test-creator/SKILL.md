@@ -521,7 +521,24 @@ Nunca aceptar "el test pasa porque no crashea": eso permite que se elimine la ll
 - **Namespace** espeja la estructura de directorios.
 - **Una clase de test por clase testeada**.
 - **No usar `setUp()`** si no es necesario (fixtures específicas van en el método del test).
-- **`@group slow`** para tests que usen `sleep`, `usleep` o procesos con latencia deliberada. Permite excluirlos del ciclo rápido: `php7.4 vendor/bin/phpunit --exclude-group slow`. No se excluyen por defecto — en CI corren igual.
+- **Un test no escribe en pantalla**: si el código avisa por stderr, el test recoge el mensaje (`emitStderr()` y similares son seams) y comprueba su texto. Un aviso suelto entre los puntos de PHPUnit es un comportamiento que nadie verifica.
+
+## Tests que dependen del tiempo
+
+**Primero la intención y la cobertura; la velocidad, después.** Acelerar un test es cambiar cómo espera, no qué prueba: mismas filas del provider, mismos factores (proceso real o en memoria, secuencial o paralelo, señales, salida y exit code) y mismos asserts. Si solo se puede acelerar perdiendo algo de eso, se queda lento, con un comentario que diga por qué.
+
+**`sleep` es el último recurso.** En orden de preferencia:
+
+1. **Mover el reloj.** Un `timeout`, un `fail-after` o los 5 s que tiene un job para acabar tras SIGTERM no se esperan:
+   - En memoria: `ClockedFlowExecutor`, con el adelanto que diga el test. Ejemplo: `FlowExecutorTimeoutTest`.
+   - Alfil como proceso: `clockedAlfil()` de `InterruptedRunTrait`. El reloj salta diez segundos cuando un job escribe el fichero indicado. Ejemplos: `JobTimeoutTest`, `InterruptedRunTest`.
+2. **Acortar el plazo**, si es un parámetro. Ejemplo: el intervalo de `HeartbeatTest`.
+3. **Esperar a un hecho, no a un rato.** El job escribe un fichero al estar en marcha (`sleeper()`) o espera a que aparezca otro (`while [ ! -e signalled ]; do sleep 0.01; done`), y el test consulta cada pocos milisegundos con un límite. Una espera fija es lenta cuando sobra y falla con la máquina cargada cuando falta.
+4. **`sleep` de duración fija**, solo si nada de lo anterior sirve, lo más corto posible, con `@group slow` y un comentario con el motivo. Ejemplo: `the_time_waiting_for_cores_a_need_or_memory_does_not_count`.
+
+**250 ms por test** es el umbral del aviso de PHPUnit («You should really speed up these slow tests»). Quien lo supera lleva un comentario con el motivo, salvo que sea lo que tarda una herramienta real en arrancar (`ToolFlagsExistTest`). No es un assert: con la máquina cargada daría fallos falsos.
+
+Tras acelerar un test, comprobar que sigue detectando lo suyo: romper a mano el código que protege (en una copia) y verlo en rojo.
 
 ## Opciones CLI — sección crítica
 
@@ -610,6 +627,12 @@ Leer la referencia antes de escribir el primer test del tipo correspondiente.
 ### Warnings/errores
 - [ ] Tests que verifican un warning/error usan `assertWarningEquals`/`assertErrorEquals` (trait `AssertWarningsTrait`), **no** `assertStringContainsString` sobre un substring
 - [ ] Factorías que hacen `addError` y `return null` tienen tanto el assert del error como `assertNull($instance)`
+
+### Tiempo y salida
+- [ ] Ningún `sleep` de duración fija que se pueda sustituir por mover el reloj, acortar el plazo o esperar a un hecho; el que quede, con su motivo
+- [ ] Ningún test nuevo en el aviso de >250 ms sin un comentario que lo justifique
+- [ ] Si se ha acelerado un test: mismas filas, factores y asserts que antes, y sigue en rojo al romper el código que protege
+- [ ] La suite no imprime nada más que lo de PHPUnit
 
 ### Side effects
 - [ ] Toda llamada a `exec`/`shell_exec`/`chdir`/`file_put_contents` tiene un assert sobre el estado resultante
