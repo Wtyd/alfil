@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Windows;
 
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Utils\FileUtils;
@@ -157,14 +158,12 @@ class GitOnWindowsTest extends UnitTestCase
      */
     public function a_real_commit_runs_the_hook_and_obeys_it(bool $jobPasses, int $commits): void
     {
-        $this->write('alfil.php', <<<'PHP'
-<?php return [
-    'hooks' => ['pre-commit' => ['check']],
-    'flows' => ['check' => ['jobs' => ['witness']]],
-    'jobs'  => ['witness' => ['type' => 'custom', 'script' => 'php hook-job.php']],
-];
-PHP
-        );
+        $this->write('alfil.php', (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['check']])
+            ->addV3Flow('check', ['witness'])
+            ->addV3Job('witness', 'custom', ['script' => 'php hook-job.php'])
+            ->buildPhp());
         $this->write('hook-job.php', '<?php file_put_contents(__DIR__ . "/hook-ran", "yes"); exit(is_file(__DIR__ . "/reject") ? 1 : 0);');
         if (!$jobPasses) {
             $this->write('reject', '');
@@ -190,14 +189,16 @@ PHP
      */
     public function a_pre_commit_hook_gives_the_job_the_files_being_committed(): void
     {
-        $this->write('alfil.php', <<<'PHP'
-<?php return [
-    'hooks' => ['pre-commit' => [['flow' => 'check', 'execution' => 'fast']]],
-    'flows' => ['check' => ['jobs' => ['lint']]],
-    'jobs'  => ['lint' => ['type' => 'custom', 'script' => 'php hook-job.php', 'paths' => ['src'], 'accelerable' => true]],
-];
-PHP
-        );
+        $this->write('alfil.php', (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => [['flow' => 'check', 'execution' => 'fast']]])
+            ->addV3Flow('check', ['lint'])
+            ->addV3Job('lint', 'custom', [
+                'script' => 'php hook-job.php',
+                'paths' => ['src'],
+                'accelerable' => true,
+            ])
+            ->buildPhp());
         $this->write(
             'hook-job.php',
             '<?php file_put_contents(__DIR__ . "/hook-args.json", json_encode(array_slice($argv, 1), JSON_UNESCAPED_SLASHES));'

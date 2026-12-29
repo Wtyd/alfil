@@ -53,9 +53,10 @@ class LocalOverrideReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        file_put_contents($this->localConfigPath, '<?php return [
-            "flows" => ["options" => ["executable-prefix" => "/bin/echo DOCKER"]],
-        ];');
+        file_put_contents($this->localConfigPath, $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(["executable-prefix" => "/bin/echo DOCKER"])
+            ->buildPhp());
 
         passthru("$this->alfil flow qa --dry-run --config=$this->configPath 2>&1", $exitCode);
 
@@ -79,11 +80,10 @@ class LocalOverrideReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        file_put_contents($this->localConfigPath, '<?php return [
-            "jobs" => [
-                "my_job" => ["other-arguments" => "--overridden"],
-            ],
-        ];');
+        file_put_contents($this->localConfigPath, $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Jobs(["my_job" => ["other-arguments" => "--overridden"]])
+            ->buildPhp());
 
         passthru("$this->alfil flow qa --dry-run --config=$this->configPath 2>&1", $exitCode);
 
@@ -178,9 +178,10 @@ class LocalOverrideReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        file_put_contents($this->localConfigPath, '<?php return [
-            "flows" => ["options" => ["executable-prefix" => "/bin/echo DOCKER"]],
-        ];');
+        file_put_contents($this->localConfigPath, $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(["executable-prefix" => "/bin/echo DOCKER"])
+            ->buildPhp());
 
         passthru("$this->alfil flow qa --dry-run --config=$this->configPath 2>&1", $exitCode);
 

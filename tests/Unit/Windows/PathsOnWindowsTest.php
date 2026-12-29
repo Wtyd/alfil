@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Windows;
 
 use Tests\Doubles\FileUtilsFake;
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Execution\ExecutionContext;
@@ -26,8 +27,6 @@ class PathsOnWindowsTest extends UnitTestCase
 {
     use WindowsSandbox;
 
-    private const CONFIG = "<?php return ['jobs' => ['phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']]]];";
-
     /** The project: the sandbox, as realpath() spells it. */
     private string $project;
 
@@ -38,7 +37,10 @@ class PathsOnWindowsTest extends UnitTestCase
         $this->project = $this->makeSandbox('alfil-paths');
         $this->write('src/Foo.php', '<?php');
         $this->write('tests/Bar.php', '<?php');
-        $this->write('qa/alfil.php', self::CONFIG);
+        $this->write('qa/alfil.php', (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp());
         mkdir($this->project . '-other/src', 0777, true);
         file_put_contents($this->project . '-other/src/Foo.php', '<?php');
         $this->previousCwd = (string) getcwd();

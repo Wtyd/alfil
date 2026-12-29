@@ -6,6 +6,7 @@ namespace Tests\System\Commands;
 
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
+use Tests\Utils\ConfigurationFileBuilder;
 
 /**
  * The commands that run jobs say once, on stderr, that Xdebug slows them down.
@@ -24,12 +25,13 @@ class XdebugWarningTest extends TestCase
     {
         $this->project = sys_get_temp_dir() . '/alfil-xdebug-' . bin2hex(random_bytes(6));
         mkdir($this->project);
-        $config = [
-            'hooks' => ['pre-commit' => ['qa']],
-            'flows' => ['qa' => ['jobs' => ['fine']]],
-            'jobs'  => ['fine' => ['type' => 'custom', 'script' => 'true']],
-        ];
-        file_put_contents("$this->project/alfil.php", "<?php\nreturn " . var_export($config, true) . ";\n");
+        (new ConfigurationFileBuilder($this->project))
+            ->setName('alfil.php')
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa']])
+            ->addV3Flow('qa', ['fine'])
+            ->addV3Job('fine', 'custom', ['script' => 'true'])
+            ->buildInFileSystem();
     }
 
     protected function tearDown(): void

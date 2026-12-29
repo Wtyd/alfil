@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Configuration;
 
 use PHPUnit\Framework\TestCase;
+use Tests\Utils\ConfigurationFileBuilder;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 
 /**
@@ -31,24 +32,18 @@ class JobRefLocalOverrideTest extends TestCase
         @rmdir($this->fixturesPath);
     }
 
+    private function configuration(): ConfigurationFileBuilder
+    {
+        return (new ConfigurationFileBuilder(''))->withoutDefaults();
+    }
+
     /** @test */
     public function D1_shared_rule_with_no_local_keeps_shared_rule()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/A/**']],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'tests_a' => ['type' => 'phpstan', 'paths' => ['src/A']],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/A/**']]])
+            ->addV3Job('tests_a', 'phpstan', ['paths' => ['src/A']])
+            ->buildPhp();
         $this->writeMain($main);
 
         $refs = $this->parseFlowJobRefs('qa');
@@ -61,33 +56,13 @@ PHP;
     /** @test */
     public function D2_local_null_cancels_shared_rule()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/A/**']],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'tests_a' => ['type' => 'phpstan', 'paths' => ['src/A']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => null],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/A/**']]])
+            ->addV3Job('tests_a', 'phpstan', ['paths' => ['src/A']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => null]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 
@@ -102,33 +77,13 @@ PHP;
     /** @test */
     public function D3_shared_null_with_local_list_keeps_local_list()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => null],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'tests_a' => ['type' => 'phpstan', 'paths' => ['src/A']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/**']],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => null]])
+            ->addV3Job('tests_a', 'phpstan', ['paths' => ['src/A']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/**']]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 
@@ -140,33 +95,13 @@ PHP;
     /** @test */
     public function D4_no_shared_rule_with_local_list_adopts_local_list()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a'],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'tests_a' => ['type' => 'phpstan', 'paths' => ['src/A']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/X/**']],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a']])
+            ->addV3Job('tests_a', 'phpstan', ['paths' => ['src/A']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/X/**']]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 
@@ -178,33 +113,13 @@ PHP;
     /** @test */
     public function D5_lists_of_same_length_replace_cleanly()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/A/**']],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'tests_a' => ['type' => 'phpstan', 'paths' => ['src/A']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/X/**']],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/A/**']]])
+            ->addV3Job('tests_a', 'phpstan', ['paths' => ['src/A']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/X/**']]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 
@@ -224,33 +139,13 @@ PHP;
      */
     public function D6_lists_of_different_length_merge_per_index_caveat()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/A/**', 'composer.json']],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'tests_a' => ['type' => 'phpstan', 'paths' => ['src/A']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                ['job' => 'tests_a', 'only-files' => ['src/X/**']],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/A/**', 'composer.json']]])
+            ->addV3Job('tests_a', 'phpstan', ['paths' => ['src/A']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Flow('qa', [['job' => 'tests_a', 'only-files' => ['src/X/**']]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 

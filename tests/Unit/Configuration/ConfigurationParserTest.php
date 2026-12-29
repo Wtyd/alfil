@@ -25,6 +25,11 @@ class ConfigurationParserTest extends UnitTestCase
         $this->removeTree($this->fixturesPath);
     }
 
+    private function configuration(): ConfigurationFileBuilder
+    {
+        return (new ConfigurationFileBuilder(''))->withoutDefaults();
+    }
+
     private function removeTree(string $path): void
     {
         if (is_dir($path) && !is_link($path)) {
@@ -55,7 +60,9 @@ class ConfigurationParserTest extends UnitTestCase
     public function it_does_not_look_up_the_legacy_name_inside_the_alfil_directory()
     {
         mkdir($this->fixturesPath . '/.alfil');
-        file_put_contents($this->fixturesPath . '/.alfil/githooks.php', "<?php return ['jobs' => []];");
+        file_put_contents($this->fixturesPath . '/.alfil/githooks.php', $this->configuration()
+            ->addRootKey('jobs', [])
+            ->buildPhp());
 
         $this->expectException(\Wtyd\Alfil\Configuration\Exception\ConfigurationFileNotFoundException::class);
 
@@ -95,15 +102,18 @@ class ConfigurationParserTest extends UnitTestCase
             . "Migrate it with GitHooks 3.8 ('githooks conf:migrate') before upgrading.";
         $yaml = "YAML configuration files are not supported since 4.0: <path>. "
             . "Migrate it with GitHooks 3.8 ('githooks conf:migrate') to githooks.php before upgrading.";
+        $options = $this->configuration()->addRootKey('Options', ['execution' => 'full']);
+        $tools = $this->configuration()->addRootKey('Tools', ['phpstan']);
+        $processes = $this->configuration()->addRootKey('Options', ['processes' => 2]);
 
         return [
             'v2: Options and Tools' => [
                 'githooks.php',
-                "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];",
+                $options->addRootKey('Tools', ['phpstan'])->buildPhp(),
                 $v2,
             ],
-            'v2: Tools only' => ['githooks.php', "<?php return ['Tools' => ['phpstan']];", $v2],
-            'v2: Options only' => ['githooks.php', "<?php return ['Options' => ['processes' => 2]];", $v2],
+            'v2: Tools only' => ['githooks.php', $tools->buildPhp(), $v2],
+            'v2: Options only' => ['githooks.php', $processes->buildPhp(), $v2],
             'yaml: not even parsed' => ['githooks.yml', "this is: [not yaml at all", $yaml],
             'yaml: long extension' => ['githooks.yaml', "Tools:\n  - phpstan\n", $yaml],
             'unknown extension' => [
@@ -142,14 +152,18 @@ class ConfigurationParserTest extends UnitTestCase
 
     public function v3LookalikesProvider(): array
     {
-        $jobs = "'jobs' => ['phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']]]";
+        $jobs = $this->configuration()->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']]);
+        $options = $this->configuration()->addRootKey('Options', ['execution' => 'full'])->buildPhp();
+        $with = static function (string $key, array $value) use ($jobs): string {
+            return (clone $jobs)->addRootKey($key, $value)->buildPhp();
+        };
 
         return [
-            'Options next to jobs' => ["<?php return ['Options' => ['execution' => 'full'], $jobs];", null, 'Options'],
-            'lowercase options at the root is not v2' => ["<?php return ['options' => [], $jobs];", null, 'options'],
+            'Options next to jobs' => [$with('Options', ['execution' => 'full']), null, 'Options'],
+            'lowercase options at the root is not v2' => [$with('options', []), null, 'options'],
             'v2 keys only in the local override' => [
-                "<?php return [$jobs];",
-                "<?php return ['Options' => ['execution' => 'full']];",
+                $jobs->buildPhp(),
+                $options,
                 'Options',
             ],
         ];
@@ -160,7 +174,9 @@ class ConfigurationParserTest extends UnitTestCase
     {
         file_put_contents(
             $this->fixturesPath . '/alfil.php',
-            "<?php return ['jobs' => ['phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']]]];"
+            $this->configuration()
+                ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+                ->buildPhp()
         );
         file_put_contents($this->fixturesPath . '/githooks.yml', "Tools:\n  - phpstan\n");
 
@@ -175,7 +191,9 @@ class ConfigurationParserTest extends UnitTestCase
         mkdir($this->fixturesPath . '/qa');
         file_put_contents(
             $this->fixturesPath . '/qa/alfil.php',
-            "<?php return ['jobs' => ['phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']]]];"
+            $this->configuration()
+                ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+                ->buildPhp()
         );
 
         try {
@@ -252,8 +270,12 @@ class ConfigurationParserTest extends UnitTestCase
 
     public function configurationFileNameProvider(): array
     {
-        $v3 = "<?php return ['jobs' => ['phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']]]];";
-        $local = "<?php return ['flows' => ['options' => ['processes' => 3]]];";
+        $v3 = $this->configuration()
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3GlobalOptions(['processes' => 3])
+            ->buildPhp();
 
         return [
             '1 alfil.php' => [['alfil.php' => $v3], '', 'alfil.php', false, [], null],
@@ -380,17 +402,14 @@ class ConfigurationParserTest extends UnitTestCase
      */
     public function it_records_the_jobs_it_rejects_with_their_errors()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => ['qa' => ['jobs' => ['good', 'bad_type', 'not_an_array']]],
-    'jobs' => [
-        'good'         => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-        'bad_type'     => ['type' => 'inventado', 'paths' => ['src']],
-        'not_an_array' => 'nope',
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['good', 'bad_type', 'not_an_array'])
+            ->setV3Jobs([
+                'good' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
+                'bad_type' => ['type' => 'inventado', 'paths' => ['src']],
+                'not_an_array' => 'nope',
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $result = (new ConfigurationParser($this->fixturesPath))->parse();
@@ -411,16 +430,13 @@ PHP;
      */
     public function a_non_array_job_alone_makes_the_config_invalid()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => ['qa' => ['jobs' => ['good']]],
-    'jobs' => [
-        'good'         => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-        'not_an_array' => 'nope',
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['good'])
+            ->setV3Jobs([
+                'good' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
+                'not_an_array' => 'nope',
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $result = (new ConfigurationParser($this->fixturesPath))->parse();
@@ -431,13 +447,10 @@ PHP;
     /** @test A config whose jobs all parse records no rejections */
     public function it_records_no_rejected_jobs_for_a_valid_config()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => ['qa' => ['jobs' => ['good']]],
-    'jobs' => ['good' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12']],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['good'])
+            ->addV3Job('good', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $result = (new ConfigurationParser($this->fixturesPath))->parse();
@@ -448,33 +461,13 @@ PHP;
     /** @test */
     public function it_parses_a_complete_v3_config()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'hooks' => [
-        'pre-commit' => ['lint'],
-    ],
-    'flows' => [
-        'options' => ['fail-fast' => false, 'processes' => 2],
-        'lint' => [
-            'options' => ['fail-fast' => true],
-            'jobs'    => ['phpcs_src', 'phpmd_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpcs_src' => [
-            'type'     => 'phpcs',
-            'paths'    => ['src'],
-            'standard' => 'PSR12',
-        ],
-        'phpmd_src' => [
-            'type'  => 'phpmd',
-            'paths' => ['src'],
-            'rules' => 'cleancode',
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Hooks(['pre-commit' => ['lint']])
+            ->setV3GlobalOptions(['fail-fast' => false, 'processes' => 2])
+            ->addV3Flow('lint', ['phpcs_src', 'phpmd_src'], ['fail-fast' => true])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->addV3Job('phpmd_src', 'phpmd', ['paths' => ['src'], 'rules' => 'cleancode'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -535,18 +528,11 @@ PHP;
     /** @test */
     public function it_reports_errors_for_invalid_v3_config()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'hooks' => [
-        'not-a-hook' => ['lint'],
-    ],
-    'flows' => [
-        'lint' => ['jobs' => ['missing_job']],
-    ],
-    'jobs' => [],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Hooks(['not-a-hook' => ['lint']])
+            ->addV3Flow('lint', ['missing_job'])
+            ->addRootKey('jobs', [])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -560,17 +546,10 @@ PHP;
     /** @test */
     public function it_parses_config_without_hooks_section()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'lint' => ['jobs' => ['phpcs_src']],
-    ],
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('lint', ['phpcs_src'])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -584,20 +563,10 @@ PHP;
     /** @test */
     public function it_supports_custom_job_type()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => ['jobs' => ['lint_js']],
-    ],
-    'jobs' => [
-        'lint_js' => [
-            'type'   => 'custom',
-            'script' => 'npm run lint',
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('ci', ['lint_js'])
+            ->addV3Job('lint_js', 'custom', ['script' => 'npm run lint'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -613,17 +582,10 @@ PHP;
     /** @test */
     public function it_reports_type_error_without_confusing_undefined_warning()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['bad_job']],
-    ],
-    'jobs' => [
-        'bad_job' => ['type' => 'nonexistent_tool'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['bad_job'])
+            ->addV3Job('bad_job', 'nonexistent_tool')
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -652,7 +614,7 @@ PHP;
     /** @test */
     public function it_treats_empty_array_as_v3_with_errors()
     {
-        $config = '<?php return [];';
+        $config = $this->configuration()->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -675,26 +637,14 @@ PHP;
     /** @test */
     public function it_merges_local_override_replacing_scalar_string()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['main-branch' => 'master'],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['main-branch' => 'develop'],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->setV3GlobalOptions(['main-branch' => 'master'])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3GlobalOptions(['main-branch' => 'develop'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
 
@@ -708,26 +658,14 @@ PHP;
     /** @test */
     public function it_merges_local_override_replacing_scalar_int()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['processes' => 1],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['processes' => 8],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->setV3GlobalOptions(['processes' => 1])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3GlobalOptions(['processes' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
 
@@ -741,26 +679,14 @@ PHP;
     /** @test */
     public function it_merges_local_override_replacing_scalar_bool()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['fail-fast' => false],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['fail-fast' => true],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->setV3GlobalOptions(['fail-fast' => false])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3GlobalOptions(['fail-fast' => true])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
 
@@ -774,26 +700,14 @@ PHP;
     /** @test */
     public function it_merges_local_override_adding_new_option()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['processes' => 2],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['executable-prefix' => 'docker exec -i app'],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->setV3GlobalOptions(['processes' => 2])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3GlobalOptions(['executable-prefix' => 'docker exec -i app'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
 
@@ -808,25 +722,13 @@ PHP;
     /** @test */
     public function it_merges_local_override_replacing_nested_job_property()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src'], 'level' => '5'],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'jobs' => [
-        'phpstan_src' => ['level' => '8'],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src'], 'level' => '5'])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3Jobs(['phpstan_src' => ['level' => '8']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
 
@@ -843,25 +745,13 @@ PHP;
     /** @test */
     public function it_merges_local_override_adding_new_job()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_src', 'phpcs_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src', 'phpcs_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
 
@@ -877,25 +767,13 @@ PHP;
     /** @test */
     public function it_merges_local_override_indexed_array_replaces_by_index()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src', 'tests']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'jobs' => [
-        'phpstan_src' => ['paths' => ['app']],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src', 'tests']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3Jobs(['phpstan_src' => ['paths' => ['app']]])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
 
@@ -911,17 +789,10 @@ PHP;
     /** @test */
     public function it_works_without_local_override_file()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -934,18 +805,11 @@ PHP;
     /** @test */
     public function it_stores_local_file_path_in_result()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = '<?php return [];';
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()->buildPhp();
 
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
         file_put_contents($this->fixturesPath . '/alfil.local.php', $local);
@@ -960,17 +824,10 @@ PHP;
     /** @test */
     public function it_reports_null_local_path_when_no_local_file()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $main);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -983,9 +840,9 @@ PHP;
     {
         return [
             // what the child declares => its timeout
-            'nothing: the timeout of the parent' => ['', 60],
-            'its own: that one'                  => ["'timeout' => 5,", 5],
-            'null: no limit'                     => ["'timeout' => null,", null],
+            'nothing: the timeout of the parent' => [[], 60],
+            'its own: that one'                  => [['timeout' => 5], 5],
+            'null: no limit'                     => [['timeout' => null], null],
         ];
     }
 
@@ -994,18 +851,15 @@ PHP;
      * @dataProvider inheritedTimeoutProvider
      * A job that extends one with a timeout could change it but not drop it.
      */
-    public function a_job_keeps_changes_or_drops_the_timeout_it_extends(string $declared, ?int $timeout)
+    public function a_job_keeps_changes_or_drops_the_timeout_it_extends(array $declared, ?int $timeout)
     {
-        $config = <<<PHP
-<?php
-return [
-    'flows' => ['qa' => ['jobs' => ['child']]],
-    'jobs'  => [
-        'parent' => ['type' => 'custom', 'script' => 'true', 'timeout' => 60],
-        'child'  => ['extends' => 'parent', $declared],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['child'])
+            ->setV3Jobs([
+                'parent' => ['type' => 'custom', 'script' => 'true', 'timeout' => 60],
+                'child'  => ['extends' => 'parent'] + $declared,
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $result = (new ConfigurationParser($this->fixturesPath))->parse();
@@ -1019,17 +873,10 @@ PHP;
     /** @test */
     public function it_reports_error_when_job_extends_itself()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['self_ref']],
-    ],
-    'jobs' => [
-        'self_ref' => ['extends' => 'self_ref', 'type' => 'phpstan'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['self_ref'])
+            ->setV3Jobs(['self_ref' => ['extends' => 'self_ref', 'type' => 'phpstan']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1045,18 +892,13 @@ PHP;
     /** @test */
     public function it_detects_a_two_way_circular_extends()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['a']],
-    ],
-    'jobs' => [
-        'a' => ['extends' => 'b', 'type' => 'phpstan'],
-        'b' => ['extends' => 'a', 'type' => 'phpstan'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['a'])
+            ->setV3Jobs([
+                'a' => ['extends' => 'b', 'type' => 'phpstan'],
+                'b' => ['extends' => 'a', 'type' => 'phpstan'],
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1073,19 +915,14 @@ PHP;
     /** @test */
     public function it_detects_a_three_way_circular_extends()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['a']],
-    ],
-    'jobs' => [
-        'a' => ['extends' => 'b', 'type' => 'phpstan'],
-        'b' => ['extends' => 'c', 'type' => 'phpstan'],
-        'c' => ['extends' => 'a', 'type' => 'phpstan'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['a'])
+            ->setV3Jobs([
+                'a' => ['extends' => 'b', 'type' => 'phpstan'],
+                'b' => ['extends' => 'c', 'type' => 'phpstan'],
+                'c' => ['extends' => 'a', 'type' => 'phpstan'],
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1102,17 +939,10 @@ PHP;
     /** @test */
     public function it_reports_error_when_parent_job_is_not_defined()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['child']],
-    ],
-    'jobs' => [
-        'child' => ['extends' => 'ghost_parent', 'type' => 'phpstan'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['child'])
+            ->setV3Jobs(['child' => ['extends' => 'ghost_parent', 'type' => 'phpstan']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1133,18 +963,13 @@ PHP;
      */
     public function an_error_of_a_parent_resolved_on_behalf_of_its_child_is_reported_once()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['child']],
-    ],
-    'jobs' => [
-        'child'  => ['extends' => 'parent'],
-        'parent' => ['extends' => 'ghost_parent', 'type' => 'phpstan'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['child'])
+            ->setV3Jobs([
+                'child' => ['extends' => 'parent'],
+                'parent' => ['extends' => 'ghost_parent', 'type' => 'phpstan'],
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1159,17 +984,10 @@ PHP;
     /** @test */
     public function it_reports_error_when_extends_is_not_a_string()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['child']],
-    ],
-    'jobs' => [
-        'child' => ['extends' => 42, 'type' => 'phpstan'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['child'])
+            ->setV3Jobs(['child' => ['extends' => 42, 'type' => 'phpstan']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1185,19 +1003,14 @@ PHP;
     /** @test */
     public function it_resolves_a_three_level_inheritance_chain()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_strict_tests']],
-    ],
-    'jobs' => [
-        'phpstan_base'         => ['type' => 'phpstan', 'paths' => ['src']],
-        'phpstan_strict'       => ['extends' => 'phpstan_base', 'level' => '8'],
-        'phpstan_strict_tests' => ['extends' => 'phpstan_strict', 'paths' => ['tests']],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_strict_tests'])
+            ->setV3Jobs([
+                'phpstan_base' => ['type' => 'phpstan', 'paths' => ['src']],
+                'phpstan_strict' => ['extends' => 'phpstan_base', 'level' => '8'],
+                'phpstan_strict_tests' => ['extends' => 'phpstan_strict', 'paths' => ['tests']],
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1215,23 +1028,15 @@ PHP;
     /** @test */
     public function it_parses_a_meta_flow_referencing_normal_flows()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'      => ['jobs' => ['phpcs_src']],
-        'lint'    => ['jobs' => ['phpmd_src']],
-        'ci-pack' => [
-            'flows'   => ['qa', 'lint'],
-            'options' => ['processes' => 4, 'fail-fast' => true],
-        ],
-    ],
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-        'phpmd_src' => ['type' => 'phpmd', 'paths' => ['src'], 'rules' => 'cleancode'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows([
+                'qa' => ['jobs' => ['phpcs_src']],
+                'lint' => ['jobs' => ['phpmd_src']],
+                'ci-pack' => ['flows' => ['qa', 'lint'], 'options' => ['processes' => 4, 'fail-fast' => true]],
+            ])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->addV3Job('phpmd_src', 'phpmd', ['paths' => ['src'], 'rules' => 'cleancode'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1249,18 +1054,10 @@ PHP;
     /** @test */
     public function it_reports_error_when_meta_flow_references_unknown_flow()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'      => ['jobs' => ['phpcs_src']],
-        'ci-pack' => ['flows' => ['qa', 'nope']],
-    ],
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows(['qa' => ['jobs' => ['phpcs_src']], 'ci-pack' => ['flows' => ['qa', 'nope']]])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1276,19 +1073,14 @@ PHP;
     /** @test */
     public function it_reports_error_when_meta_flow_nests_another_meta_flow()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'        => ['jobs' => ['phpcs_src']],
-        'inner'     => ['flows' => ['qa']],
-        'outer'     => ['flows' => ['inner']],
-    ],
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows([
+                'qa' => ['jobs' => ['phpcs_src']],
+                'inner' => ['flows' => ['qa']],
+                'outer' => ['flows' => ['inner']],
+            ])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1305,17 +1097,10 @@ PHP;
     /** @test */
     public function it_reports_error_when_a_name_collides_between_jobs_and_flows()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'dup' => ['jobs' => ['dup']],
-    ],
-    'jobs' => [
-        'dup' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('dup', ['dup'])
+            ->addV3Job('dup', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1331,18 +1116,13 @@ PHP;
     /** @test */
     public function it_reports_error_when_flow_declares_both_jobs_and_flows()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'    => ['jobs' => ['phpcs_src']],
-        'mixed' => ['jobs' => ['phpcs_src'], 'flows' => ['qa']],
-    ],
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows([
+                'qa' => ['jobs' => ['phpcs_src']],
+                'mixed' => ['jobs' => ['phpcs_src'], 'flows' => ['qa']],
+            ])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1358,18 +1138,10 @@ PHP;
     /** @test */
     public function it_emits_warning_when_meta_flow_has_no_flows_declared()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'    => ['jobs' => ['phpcs_src']],
-        'empty' => ['flows' => []],
-    ],
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows(['qa' => ['jobs' => ['phpcs_src']], 'empty' => ['flows' => []]])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1384,18 +1156,10 @@ PHP;
     /** @test */
     public function it_emits_warning_when_meta_flow_contains_a_single_flow()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'    => ['jobs' => ['phpcs_src']],
-        'solo'  => ['flows' => ['qa']],
-    ],
-    'jobs' => [
-        'phpcs_src' => ['type' => 'phpcs', 'paths' => ['src'], 'standard' => 'PSR12'],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows(['qa' => ['jobs' => ['phpcs_src']], 'solo' => ['flows' => ['qa']]])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src'], 'standard' => 'PSR12'])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1412,25 +1176,13 @@ PHP;
     /** @test */
     public function child_keys_override_parent_keys_when_extending()
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['child']],
-    ],
-    'jobs' => [
-        'parent' => [
-            'type'     => 'phpstan',
-            'paths'    => ['src'],
-            'level'    => '5',
-        ],
-        'child' => [
-            'extends' => 'parent',
-            'level'   => '9',
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['child'])
+            ->setV3Jobs([
+                'parent' => ['type' => 'phpstan', 'paths' => ['src'], 'level' => '5'],
+                'child' => ['extends' => 'parent', 'level' => '9'],
+            ])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1554,23 +1306,11 @@ PHP;
     /** @test */
     public function it_reports_error_when_job_memory_exceeds_global_memory_budget(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => [
-            'memory-budget' => ['warn-above' => 3000, 'fail-above' => 3500],
-        ],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'memory' => 5000,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3GlobalOptions(['memory-budget' => ['warn-above' => 3000, 'fail-above' => 3500]])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 5000])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1588,25 +1328,10 @@ PHP;
     /** @test */
     public function it_reports_error_when_job_memory_exceeds_per_flow_memory_budget(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'options' => [
-                'memory-budget' => ['warn-above' => 1000],
-            ],
-            'jobs' => ['phpstan_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'memory' => 2000,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'], ['memory-budget' => ['warn-above' => 1000]])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 2000])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1622,23 +1347,11 @@ PHP;
     /** @test */
     public function it_does_not_report_error_when_job_memory_fits_budget(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => [
-            'memory-budget' => ['warn-above' => 3000, 'fail-above' => 3500],
-        ],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'memory' => 2000,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3GlobalOptions(['memory-budget' => ['warn-above' => 3000, 'fail-above' => 3500]])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 2000])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1653,21 +1366,11 @@ PHP;
         // processes=4 covers phpstan's default 4 workers so the cores cross-flow
         // validator stays silent — the focus of this test is that no
         // memory-related error is emitted when memory-budget is absent.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['processes' => 4],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'memory' => 2000,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3GlobalOptions(['processes' => 4])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 2000])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1684,23 +1387,11 @@ PHP;
         // Kills GreaterThan `>` -> `>=` boundary on reserve > ref at line 176
         // (validateReserveAgainstGlobalBudget). Reserve == ref must be
         // accepted; with `>=` the mutant would error at the boundary.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => [
-            'memory-budget' => ['warn-above' => 3000, 'fail-above' => 4000],
-        ],
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'memory' => 3000,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3GlobalOptions(['memory-budget' => ['warn-above' => 3000, 'fail-above' => 4000]])
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 3000])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1713,25 +1404,10 @@ PHP;
     public function it_does_not_report_error_when_job_memory_equals_per_flow_budget_reference(): void
     {
         // Same boundary, this time on the per-flow validator at line 202.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'options' => [
-                'memory-budget' => ['warn-above' => 2000, 'fail-above' => 3000],
-            ],
-            'jobs' => ['phpstan_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'memory' => 2000,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'], ['memory-budget' => ['warn-above' => 2000, 'fail-above' => 3000]])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 2000])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1750,35 +1426,12 @@ PHP;
         // a different job and a tiny budget that the job's memory would
         // violate, so a Continue_ removal would surface a spurious error
         // saying the job exceeds 'lint's budget.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'options' => [
-                'memory-budget' => ['warn-above' => 2000],
-            ],
-            'jobs' => ['phpstan_src'],
-        ],
-        'lint' => [
-            'options' => [
-                'memory-budget' => ['warn-above' => 100],
-            ],
-            'jobs' => ['phpcs_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'memory' => 1500,
-        ],
-        'phpcs_src' => [
-            'type'  => 'phpcs',
-            'paths' => ['src'],
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'], ['memory-budget' => ['warn-above' => 2000]])
+            ->addV3Flow('lint', ['phpcs_src'], ['memory-budget' => ['warn-above' => 100]])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 1500])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1798,24 +1451,12 @@ PHP;
      */
     public function validate_continues_after_flow_without_the_job(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'unrelated' => [
-            'jobs' => ['phpcs_src'],
-        ],
-        'qa' => [
-            'options' => ['memory-budget' => ['warn-above' => 50]],
-            'jobs' => ['phpstan_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'memory' => 100],
-        'phpcs_src'   => ['type' => 'phpcs', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('unrelated', ['phpcs_src'])
+            ->addV3Flow('qa', ['phpstan_src'], ['memory-budget' => ['warn-above' => 50]])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 100])
+            ->addV3Job('phpcs_src', 'phpcs', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1834,23 +1475,11 @@ PHP;
      */
     public function validate_continues_after_flow_with_no_memory_budget(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'no_budget' => [
-            'jobs' => ['phpstan_src'],
-        ],
-        'tight' => [
-            'options' => ['memory-budget' => ['warn-above' => 50]],
-            'jobs' => ['phpstan_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'memory' => 100],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('no_budget', ['phpstan_src'])
+            ->addV3Flow('tight', ['phpstan_src'], ['memory-budget' => ['warn-above' => 50]])
+            ->addV3Job('phpstan_src', 'phpstan', ['memory' => 100])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1870,19 +1499,14 @@ PHP;
      */
     public function meta_flow_validation_continues_after_empty_meta_flow(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'    => ['jobs' => ['phpstan_src']],
-        'empty' => ['flows' => []],
-        'bad'   => ['flows' => ['nonexistent_flow']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows([
+                'qa' => ['jobs' => ['phpstan_src']],
+                'empty' => ['flows' => []],
+                'bad' => ['flows' => ['nonexistent_flow']],
+            ])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1904,15 +1528,10 @@ PHP;
         // difference is subtle: with the return, no jobs map is built;
         // without it, the empty map is still built and returned. Pin
         // the error contract.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => ['jobs' => ['phpstan_src']],
-    ],
-    'jobs' => [],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('qa', ['phpstan_src'])
+            ->addRootKey('jobs', [])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1934,18 +1553,10 @@ PHP;
         // zero times). We keep this test for assertion strength on
         // the warning text — the Continue_ mutant is documented as
         // an equivalent escape and does NOT need extra coverage.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'    => ['jobs' => ['phpstan_src']],
-        'empty' => ['flows' => []],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows(['qa' => ['jobs' => ['phpstan_src']], 'empty' => ['flows' => []]])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1962,18 +1573,10 @@ PHP;
         // line 359 (single-flow meta-flow). Pin the full message
         // structure: the meta-flow name + the "single flow" keyword +
         // the "consider declaring options on the flow itself" tail.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'    => ['jobs' => ['phpstan_src']],
-        'solo'  => ['flows' => ['qa']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows(['qa' => ['jobs' => ['phpstan_src']], 'solo' => ['flows' => ['qa']]])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -1995,19 +1598,14 @@ PHP;
         // try to access $flows['nope']->isMetaFlow() on the next
         // statement and crash. With the continue, the validator skips
         // 'nope' and proceeds to flag 'inner' as nested.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa'    => ['jobs' => ['phpstan_src']],
-        'inner' => ['flows' => ['qa']],
-        'pack'  => ['flows' => ['qa', 'nope', 'inner']],
-    ],
-    'jobs' => [
-        'phpstan_src' => ['type' => 'phpstan', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3Flows([
+                'qa' => ['jobs' => ['phpstan_src']],
+                'inner' => ['flows' => ['qa']],
+                'pack' => ['flows' => ['qa', 'nope', 'inner']],
+            ])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src']])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2029,24 +1627,10 @@ PHP;
     /** @test */
     public function it_warns_when_custom_cores_exceeds_per_flow_processes(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'local' => [
-            'options' => ['processes' => 4],
-            'jobs' => ['eslint'],
-        ],
-    ],
-    'jobs' => [
-        'eslint' => [
-            'type'   => 'custom',
-            'script' => 'npx eslint src/',
-            'cores'  => 8,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('local', ['eslint'], ['processes' => 4])
+            ->addV3Job('eslint', 'custom', ['script' => 'npx eslint src/', 'cores' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2070,22 +1654,11 @@ PHP;
     /** @test */
     public function it_warns_when_custom_cores_exceeds_global_processes(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['processes' => 2],
-        'qa' => ['jobs' => ['eslint']],
-    ],
-    'jobs' => [
-        'eslint' => [
-            'type'   => 'custom',
-            'script' => 'npx eslint src/',
-            'cores'  => 8,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->setV3GlobalOptions(['processes' => 2])
+            ->addV3Flow('qa', ['eslint'])
+            ->addV3Job('eslint', 'custom', ['script' => 'npx eslint src/', 'cores' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2100,24 +1673,10 @@ PHP;
     /** @test */
     public function it_does_not_warn_when_custom_cores_fits_flow_processes(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'options' => ['processes' => 16],
-            'jobs' => ['eslint'],
-        ],
-    ],
-    'jobs' => [
-        'eslint' => [
-            'type'   => 'custom',
-            'script' => 'npx eslint src/',
-            'cores'  => 8,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('ci', ['eslint'], ['processes' => 16])
+            ->addV3Job('eslint', 'custom', ['script' => 'npx eslint src/', 'cores' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2134,28 +1693,11 @@ PHP;
         // (processes=16 → fits). The job declaration is the maximum
         // capacity; each flow caps it. Warning only fires for the flow
         // that cannot accommodate it.
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'local' => [
-            'options' => ['processes' => 4],
-            'jobs' => ['eslint'],
-        ],
-        'ci' => [
-            'options' => ['processes' => 16],
-            'jobs' => ['eslint'],
-        ],
-    ],
-    'jobs' => [
-        'eslint' => [
-            'type'   => 'custom',
-            'script' => 'npx eslint src/',
-            'cores'  => 8,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('local', ['eslint'], ['processes' => 4])
+            ->addV3Flow('ci', ['eslint'], ['processes' => 16])
+            ->addV3Job('eslint', 'custom', ['script' => 'npx eslint src/', 'cores' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2172,24 +1714,10 @@ PHP;
         $neonPath = $this->fixturesPath . '/phpstan-test.neon';
         file_put_contents($neonPath, "parameters:\n    maximumNumberOfProcesses: 8\n");
 
-        $config = <<<PHP
-<?php
-return [
-    'flows' => [
-        'local' => [
-            'options' => ['processes' => 2],
-            'jobs' => ['phpstan_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'paths'  => ['src'],
-            'config' => '$neonPath',
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('local', ['phpstan_src'], ['processes' => 2])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src'], 'config' => $neonPath])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2216,24 +1744,10 @@ PHP;
         $neonPath = $this->fixturesPath . '/phpstan-test.neon';
         file_put_contents($neonPath, "parameters:\n    maximumNumberOfProcesses: 4\n");
 
-        $config = <<<PHP
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'options' => ['processes' => 8],
-            'jobs' => ['phpstan_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'paths'  => ['src'],
-            'config' => '$neonPath',
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('ci', ['phpstan_src'], ['processes' => 8])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src'], 'config' => $neonPath])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2251,24 +1765,10 @@ PHP;
      */
     public function memory_exceeds_budget_message_is_assembled_with_exact_text(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'options' => ['memory-budget' => ['warn-above' => 1000]],
-            'jobs' => ['phpstan_src'],
-        ],
-    ],
-    'jobs' => [
-        'phpstan_src' => [
-            'type'   => 'phpstan',
-            'paths'  => ['src'],
-            'memory' => 2000,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('ci', ['phpstan_src'], ['memory-budget' => ['warn-above' => 1000]])
+            ->addV3Job('phpstan_src', 'phpstan', ['paths' => ['src'], 'memory' => 2000])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2290,25 +1790,12 @@ PHP;
      */
     public function cores_against_flows_continues_past_flows_that_do_not_contain_the_job(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'other_flow' => [
-            'options' => ['processes' => 1],
-            'jobs' => ['some_other'],
-        ],
-        'ci' => [
-            'options' => ['processes' => 2],
-            'jobs' => ['custom_heavy'],
-        ],
-    ],
-    'jobs' => [
-        'some_other'   => ['type' => 'custom', 'script' => 'true'],
-        'custom_heavy' => ['type' => 'custom', 'script' => 'true', 'cores' => 8],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('other_flow', ['some_other'], ['processes' => 1])
+            ->addV3Flow('ci', ['custom_heavy'], ['processes' => 2])
+            ->addV3Job('some_other', 'custom', ['script' => 'true'])
+            ->addV3Job('custom_heavy', 'custom', ['script' => 'true', 'cores' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2331,24 +1818,11 @@ PHP;
      */
     public function cores_against_flows_continues_past_flows_where_job_fits(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'fits_flow' => [
-            'options' => ['processes' => 16],
-            'jobs' => ['custom_heavy'],
-        ],
-        'exceeds_flow' => [
-            'options' => ['processes' => 2],
-            'jobs' => ['custom_heavy'],
-        ],
-    ],
-    'jobs' => [
-        'custom_heavy' => ['type' => 'custom', 'script' => 'true', 'cores' => 8],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('fits_flow', ['custom_heavy'], ['processes' => 16])
+            ->addV3Flow('exceeds_flow', ['custom_heavy'], ['processes' => 2])
+            ->addV3Job('custom_heavy', 'custom', ['script' => 'true', 'cores' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);
@@ -2368,20 +1842,10 @@ PHP;
      */
     public function cores_exceeds_processes_warning_message_is_assembled_with_exact_text(): void
     {
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'options' => ['processes' => 2],
-            'jobs' => ['custom_heavy'],
-        ],
-    ],
-    'jobs' => [
-        'custom_heavy' => ['type' => 'custom', 'script' => 'true', 'cores' => 8],
-    ],
-];
-PHP;
+        $config = $this->configuration()
+            ->addV3Flow('ci', ['custom_heavy'], ['processes' => 2])
+            ->addV3Job('custom_heavy', 'custom', ['script' => 'true', 'cores' => 8])
+            ->buildPhp();
         file_put_contents($this->fixturesPath . '/alfil.php', $config);
 
         $parser = new ConfigurationParser($this->fixturesPath);

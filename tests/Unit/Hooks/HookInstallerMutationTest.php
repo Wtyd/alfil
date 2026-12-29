@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Hooks;
 
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Hooks\HooksDirectory;
@@ -355,7 +356,9 @@ class HookInstallerMutationTest extends UnitTestCase
     {
         $installer = new HookInstaller($this->tempDir);
         $installer->install(['pre-commit']);
-        file_put_contents($this->tempDir . '/.alfil/alfil.php', '<?php return [];');
+        file_put_contents($this->tempDir . '/.alfil/alfil.php', (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->buildPhp());
 
         $this->assertSame(['removed' => ['.alfil/hooks'], 'kept' => []], $installer->clean());
 

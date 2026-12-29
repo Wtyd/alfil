@@ -99,8 +99,12 @@ class HookV3ReleaseTest extends ReleaseTestCase
      */
     public function it_refuses_to_install_from_a_configuration_with_validation_errors()
     {
-        file_put_contents($this->configPath, "<?php return ['hooks' => ['pre-commit' => ['qa']], "
-            . "'flows' => ['qa' => ['jobs' => ['lint']]], 'jobs' => ['lint' => ['type' => 'nonexistent']]];");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa']])
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Job('lint', 'nonexistent');
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
         $before = self::hookScripts();
 
         passthru("$this->alfil hook --config=$this->configPath 2>&1", $exitCode);
@@ -120,9 +124,12 @@ class HookV3ReleaseTest extends ReleaseTestCase
      */
     public function it_prints_the_validation_warnings_before_installing()
     {
-        file_put_contents($this->configPath, "<?php return ['hooks' => ['command' => 'php vendor/bin/githooks', "
-            . "'pre-commit' => ['qa']], 'flows' => ['qa' => ['jobs' => ['lint']]], "
-            . "'jobs' => ['lint' => ['type' => 'custom', 'script' => 'true']]];");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['command' => 'php vendor/bin/githooks', 'pre-commit' => ['qa']])
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Job('lint', 'custom', ['script' => 'true']);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
         $warning = "'hooks.command' calls the githooks binary, removed in 4.0: point it at alfil "
             . "(e.g. 'php vendor/bin/alfil') and run 'alfil hook'.";
 
@@ -379,13 +386,13 @@ class HookV3ReleaseTest extends ReleaseTestCase
         $outside = sys_get_temp_dir() . '/githooks_release_outside_' . uniqid();
         mkdir($outside, 0755, true);
         $marker = "$outside/hook-ran.marker";
-        $config = [
+        $this->configurationFileBuilder
+            ->withoutDefaults()
             // Absolute command: the hook is triggered from $outside, not from the repo.
-            'hooks' => ['command' => PHP_BINARY . ' ' . realpath($this->alfil), 'pre-push' => ['mark']],
-            'flows' => ['mark' => ['jobs' => ['touch_marker']]],
-            'jobs'  => ['touch_marker' => ['type' => 'custom', 'script' => "touch $marker"]],
-        ];
-        file_put_contents("$outside/githooks.php", "<?php\nreturn " . var_export($config, true) . ";\n");
+            ->setV3Hooks(['command' => PHP_BINARY . ' ' . realpath($this->alfil), 'pre-push' => ['mark']])
+            ->addV3Flow('mark', ['touch_marker'])
+            ->addV3Job('touch_marker', 'custom', ['script' => "touch $marker"]);
+        file_put_contents("$outside/githooks.php", $this->configurationFileBuilder->buildPhp());
 
         try {
             passthru("$this->alfil hook --config=$outside/githooks.php 2>&1", $installExit);

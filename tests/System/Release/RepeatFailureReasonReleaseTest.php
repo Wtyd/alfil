@@ -59,8 +59,11 @@ PHP);
             'script' => PHP_BINARY . ' ' . self::TESTS_PATH . "/replay.php $dir $dir/junit.xml",
             'junit'  => "$dir/junit.xml",
         ];
-        $config = ['flows' => ['tests' => ['jobs' => array_keys($this->jobs)]], 'jobs' => $this->jobs];
-        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('tests', array_keys($this->jobs))
+            ->setV3Jobs($this->jobs);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
     }
 
     private static function fixture(string $file): string

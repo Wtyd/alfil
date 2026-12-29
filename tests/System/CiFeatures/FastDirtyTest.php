@@ -196,22 +196,17 @@ class FastDirtyTest extends CiFeatureTestCase
         $paths = $opts['paths'] ?? ['src'];
         $flowEntries = $opts['flowEntries'] ?? ['lint_src'];
 
-        $config = [
-            'flows' => [
-                'qa' => ['jobs' => $flowEntries],
-            ],
-            'jobs' => [
-                'lint_src' => [
-                    'type'        => 'custom',
-                    'script'      => PHP_BINARY . ' qa/noop.php',
-                    'paths'       => $paths,
-                    'accelerable' => true,
-                ],
-            ],
-        ];
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('qa', $flowEntries)
+            ->addV3Job('lint_src', 'custom', [
+                'script' => PHP_BINARY . ' qa/noop.php',
+                'paths' => $paths,
+                'accelerable' => true,
+            ]);
         file_put_contents(
             $this->repoConfigPath,
-            "<?php\nreturn " . var_export($config, true) . ";\n"
+            $this->configurationFileBuilder->buildPhp()
         );
     }
 

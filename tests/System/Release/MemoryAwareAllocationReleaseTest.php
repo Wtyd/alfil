@@ -31,16 +31,15 @@ class MemoryAwareAllocationReleaseTest extends ReleaseTestCase
             'jobs' => [['name' => 'a', 'memoryPeak' => 800], ['name' => 'b', 'memoryPeak' => 800]],
         ]));
         $job = ['type' => 'custom', 'script' => 'sleep 1'];
-        file_put_contents("$this->project/alfil.php", "<?php\nreturn " . var_export([
-            'flows' => [
-                'options' => ['processes' => 2],
-                'qa'      => ['jobs' => ['a', 'b'], 'options' => ['memory-budget' => ['warn-above' => 1000]]],
-                'loose'   => ['jobs' => ['a', 'b']],
-                'single'  => ['jobs' => ['a']],
-                'chain'   => ['jobs' => ['a', ['job' => 'b', 'needs' => ['a']]]],
-            ],
-            'jobs'  => ['a' => $job, 'b' => $job],
-        ], true) . ";\n");
+        file_put_contents("$this->project/alfil.php", $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['processes' => 2])
+            ->addV3Flow('qa', ['a', 'b'], ['memory-budget' => ['warn-above' => 1000]])
+            ->addV3Flow('loose', ['a', 'b'])
+            ->addV3Flow('single', ['a'])
+            ->addV3Flow('chain', ['a', ['job' => 'b', 'needs' => ['a']]])
+            ->setV3Jobs(['a' => $job, 'b' => $job])
+            ->buildPhp());
     }
 
     protected function tearDown(): void
@@ -71,10 +70,12 @@ class MemoryAwareAllocationReleaseTest extends ReleaseTestCase
         preg_match('/^Cpus_allowed_list:\s+(\d+)/m', (string) file_get_contents('/proc/self/status'), $cpu);
         $names = array_map(static fn (int $number): string => "nap_$number", range(1, 30));
         $jobs = array_fill_keys($names, ['type' => 'custom', 'script' => 'exec sleep 0.05']);
-        file_put_contents("$this->project/naps.php", "<?php\nreturn " . var_export([
-            'flows' => ['options' => ['processes' => 6], 'qa' => ['jobs' => $names]],
-            'jobs'  => $jobs,
-        ], true) . ";\n");
+        file_put_contents("$this->project/naps.php", $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['processes' => 6])
+            ->addV3Flow('qa', $names)
+            ->setV3Jobs($jobs)
+            ->buildPhp());
 
         $payload = $this->alfil('flow qa --config=naps.php --stats --format=json', "taskset -c $cpu[1]");
 

@@ -59,13 +59,14 @@ class JobTimeoutReleaseTest extends ReleaseTestCase
      */
     public function phar_lets_a_job_drop_the_timeout_it_extends(): void
     {
-        file_put_contents("$this->project/alfil.php", "<?php\nreturn " . var_export([
-            'flows' => ['qa' => ['jobs' => ['patient']]],
-            'jobs'  => [
-                'hasty'   => ['type' => 'custom', 'script' => 'sleep 2', 'timeout' => 1],
+        file_put_contents("$this->project/alfil.php", $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('qa', ['patient'])
+            ->setV3Jobs([
+                'hasty' => ['type' => 'custom', 'script' => 'sleep 2', 'timeout' => 1],
                 'patient' => ['extends' => 'hasty', 'timeout' => null],
-            ],
-        ], true) . ";\n");
+            ])
+            ->buildPhp());
 
         $process = new Process([(string) realpath($this->alfil), 'flow', 'qa', '--format=json'], $this->project);
         $process->setTimeout(30);

@@ -113,16 +113,12 @@ SH;
     {
         file_put_contents('Subject.php', "<?php\n// before\n");
 
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => ['qa' => ['jobs' => ['pint_fix', 'pint_check']]],
-    'jobs' => [
-        'pint_fix'   => ['type' => 'pint', 'paths' => ['Subject.php']],
-        'pint_check' => ['type' => 'pint', 'paths' => ['Subject.php'], 'test' => true],
-    ],
-];
-PHP;
+        $config = $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('qa', ['pint_fix', 'pint_check'])
+            ->addV3Job('pint_fix', 'pint', ['paths' => ['Subject.php']])
+            ->addV3Job('pint_check', 'pint', ['paths' => ['Subject.php'], 'test' => true])
+            ->buildPhp();
         file_put_contents('githooks.php', $config);
 
         exec("$this->binary flow qa --dry-run --format=json --config=githooks.php 2>/dev/null", $output, $exitCode);
@@ -174,24 +170,11 @@ PHP;
         file_put_contents('Subject.php', $subjectContents);
         shell_exec('git add Subject.php');
 
-        $keys = '';
-        foreach ($extraJobKeys as $key => $value) {
-            $keys .= sprintf("            '%s' => %s,\n", $key, var_export($value, true));
-        }
-
-        $config = <<<PHP
-<?php
-return [
-    'flows' => ['fix' => ['jobs' => ['formatter']]],
-    'jobs' => [
-        'formatter' => [
-            'type'            => 'pint',
-            'executable-path' => '$pint',
-            'paths'           => ['Subject.php'],
-$keys        ],
-    ],
-];
-PHP;
+        $config = $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('fix', ['formatter'])
+            ->addV3Job('formatter', 'pint', ['executable-path' => $pint, 'paths' => ['Subject.php']] + $extraJobKeys)
+            ->buildPhp();
         file_put_contents('githooks.php', $config);
 
         exec("$this->binary flow fix --format=json --config=githooks.php 2>/dev/null", $output, $exitCode);

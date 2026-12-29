@@ -59,19 +59,14 @@ class RestageScopeReleaseTest extends ReleaseTestCase
         // The author keeps editing the bystander but does not stage that edit.
         file_put_contents('Bystander.php', "<?php\n// staged version\n// NOT meant for this commit\n");
 
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => ['fix' => ['jobs' => ['formatter']]],
-    'jobs' => [
-        'formatter' => [
-            'type'     => 'custom',
-            'script'   => "printf '<?php\n// after\n' > Fixable.php",
-            're-stage' => true,
-        ],
-    ],
-];
-PHP;
+        $config = $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('fix', ['formatter'])
+            ->addV3Job('formatter', 'custom', [
+                'script' => "printf '<?php\n// after\n' > Fixable.php",
+                're-stage' => true,
+            ])
+            ->buildPhp();
         file_put_contents('githooks.php', $config);
 
         exec("$this->binary flow fix --config=githooks.php 2>&1", $output, $exitCode);
@@ -235,14 +230,15 @@ PHP;
             . "Fixable.php  1      0\\n------\\nA TOTAL OF 1 ERROR WERE FIXED IN 1 FILE\\n------\\n'\n"
             . "exit $exitCode\n");
         chmod('fake-phpcbf', 0755);
-        file_put_contents('githooks.php', "<?php\nreturn " . var_export([
-            'flows' => ['fix' => ['jobs' => ['phpcbf_src']]],
-            'jobs'  => [
-                'phpcbf_src' => [
-                    'type' => 'phpcbf', 'executable-path' => './fake-phpcbf', 'standard' => 'PSR12', 'paths' => ['Fixable.php'],
-                ],
-            ],
-        ], true) . ";\n");
+        file_put_contents('githooks.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('fix', ['phpcbf_src'])
+            ->addV3Job('phpcbf_src', 'phpcbf', [
+                'executable-path' => './fake-phpcbf',
+                'standard' => 'PSR12',
+                'paths' => ['Fixable.php'],
+            ])
+            ->buildPhp());
 
         exec("$this->binary flow fix --format=json --config=githooks.php 2>/dev/null", $output, $code);
         $decoded = json_decode(implode("\n", $output), true);
@@ -273,10 +269,11 @@ PHP;
     {
         file_put_contents('fake-phpcbf', "#!/bin/sh\necho '$says' >&2\nexit $exitCode\n");
         chmod('fake-phpcbf', 0755);
-        file_put_contents('githooks.php', "<?php\nreturn " . var_export([
-            'flows' => ['fix' => ['jobs' => ['phpcbf_src']]],
-            'jobs'  => ['phpcbf_src' => ['type' => 'phpcbf', 'executable-path' => './fake-phpcbf', 'paths' => ['.']]],
-        ], true) . ";\n");
+        file_put_contents('githooks.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('fix', ['phpcbf_src'])
+            ->addV3Job('phpcbf_src', 'phpcbf', ['executable-path' => './fake-phpcbf', 'paths' => ['.']])
+            ->buildPhp());
 
         exec("$this->binary flow fix --format=json --config=githooks.php 2>/dev/null", $output, $code);
         $job = json_decode(implode("\n", $output), true)['jobs'][0];

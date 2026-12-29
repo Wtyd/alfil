@@ -212,23 +212,18 @@ class FastBranchTest extends CiFeatureTestCase
 
     private function writeRepoConfig(): void
     {
-        $config = [
-            'flows' => [
-                'options' => ['main-branch' => 'main'],
-                'qa'      => ['jobs' => ['lint_src']],
-            ],
-            'jobs' => [
-                'lint_src' => [
-                    'type'        => 'custom',
-                    'script'      => PHP_BINARY . ' qa/noop.php',
-                    'paths'       => ['src'],
-                    'accelerable' => true,
-                ],
-            ],
-        ];
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['main-branch' => 'main'])
+            ->addV3Flow('qa', ['lint_src'])
+            ->addV3Job('lint_src', 'custom', [
+                'script' => PHP_BINARY . ' qa/noop.php',
+                'paths' => ['src'],
+                'accelerable' => true,
+            ]);
         file_put_contents(
             $this->repoConfigPath,
-            "<?php\nreturn " . var_export($config, true) . ";\n"
+            $this->configurationFileBuilder->buildPhp()
         );
     }
 

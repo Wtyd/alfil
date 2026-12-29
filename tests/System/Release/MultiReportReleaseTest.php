@@ -258,23 +258,12 @@ class MultiReportReleaseTest extends ReleaseTestCase
         $reportPath = self::TESTS_PATH . '/qa.sarif';
         @unlink($reportPath);
 
-        $config = [
-            'flows' => [
-                'options' => ['reports' => ['sarif' => $reportPath]],
-                'qa' => [
-                    'options' => ['fail-fast' => true],
-                    'jobs' => ['noop_job'],
-                ],
-            ],
-            'jobs' => [
-                'noop_job' => [
-                    'type'            => 'custom',
-                    'executable-path' => 'true',
-                    'paths'           => ['.'],
-                ],
-            ],
-        ];
-        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['reports' => ['sarif' => $reportPath]])
+            ->addV3Flow('qa', ['noop_job'], ['fail-fast' => true])
+            ->addV3Job('noop_job', 'custom', ['executable-path' => 'true', 'paths' => ['.']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
 
         passthru(
             sprintf('%s flow qa --config=%s > /dev/null 2>&1', $this->alfil, $this->configPath),

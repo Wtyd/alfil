@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Utils\Traits;
 
 use Symfony\Component\Process\Process;
+use Tests\Utils\ConfigurationFileBuilder;
 use Wtyd\Alfil\Execution\Process\ProcessTreeFactory;
 
 /**
@@ -22,7 +23,7 @@ trait InterruptedRunTrait
     {
         $this->project = sys_get_temp_dir() . '/alfil-interrupt-' . bin2hex(random_bytes(6));
         mkdir($this->project);
-        file_put_contents("$this->project/alfil.php", "<?php\nreturn " . var_export($config, true) . ";\n");
+        file_put_contents("$this->project/alfil.php", (new ConfigurationFileBuilder(''))->setV3Config($config)->buildPhp());
     }
 
     protected function removeProject(): void

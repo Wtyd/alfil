@@ -31,17 +31,11 @@ class HistorySizeCascadeReleaseTest extends ReleaseTestCase
      */
     private function writeConfig(array $flows): void
     {
-        $config = [
-            'flows' => $flows,
-            'jobs' => [
-                'noop_job' => [
-                    'type' => 'custom',
-                    'executable-path' => 'true',
-                    'paths' => ['.'],
-                ],
-            ],
-        ];
-        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Flows($flows)
+            ->addV3Job('noop_job', 'custom', ['executable-path' => 'true', 'paths' => ['.']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
     }
 
     /**

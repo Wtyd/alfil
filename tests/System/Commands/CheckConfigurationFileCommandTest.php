@@ -33,7 +33,11 @@ class CheckConfigurationFileCommandTest extends SystemTestCase
     function it_rejects_a_v2_configuration_file()
     {
         $configPath = self::TESTS_PATH . '/githooks.php';
-        file_put_contents($configPath, "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addRootKey('Options', ['execution' => 'full'])
+            ->addRootKey('Tools', ['phpstan'])
+            ->buildInFileSystem();
 
         $this->artisan('conf:check')
             ->assertExitCode(1)

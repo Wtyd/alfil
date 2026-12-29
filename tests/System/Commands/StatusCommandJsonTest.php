@@ -123,7 +123,11 @@ class StatusCommandJsonTest extends SystemTestCase
     /** @test A v2 config yields a structured error and exit 1 (parseable stdout) */
     public function it_emits_structured_error_for_a_v2_config()
     {
-        file_put_contents($this->configPath, "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addRootKey('Options', ['execution' => 'full'])
+            ->addRootKey('Tools', ['phpstan'])
+            ->buildInFileSystem();
 
         $payload = $this->runJsonCommand("status --format=json --config=$this->configPath");
 

@@ -16,8 +16,15 @@ use Tests\ReleaseTestCase;
  */
 class AlfilRenameReleaseTest extends ReleaseTestCase
 {
-    private const V3 = "<?php return ['hooks' => ['pre-commit' => ['qa']], "
-        . "'flows' => ['qa' => ['jobs' => ['ok']]], 'jobs' => ['ok' => ['type' => 'custom', 'script' => 'true']]];";
+    private function v3(): string
+    {
+        return $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa']])
+            ->addV3Flow('qa', ['ok'])
+            ->addV3Job('ok', 'custom', ['script' => 'true'])
+            ->buildPhp();
+    }
 
     /** Run the binary from testsDir (with an optional `VAR=value` prefix) and return [exit code, stdout]. */
     private function runInTestsDir(string $arguments, string $env = ''): array
@@ -31,7 +38,7 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
     /** @test A 3.x githooks.php is still read, reported as a config-file-rename deprecation. */
     public function it_reads_a_githooks_php_with_a_deprecation()
     {
-        file_put_contents(self::TESTS_PATH . '/githooks.php', self::V3);
+        file_put_contents(self::TESTS_PATH . '/githooks.php', $this->v3());
 
         [$exitCode, $stdout] = $this->runInTestsDir('conf:check --format=json');
         $payload = json_decode($stdout, true);
@@ -52,8 +59,8 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
     /** @test alfil.php is the 4.0 name and wins over a githooks.php left next to it. */
     public function it_prefers_alfil_php_and_reports_the_ignored_githooks_php()
     {
-        file_put_contents(self::TESTS_PATH . '/alfil.php', self::V3);
-        file_put_contents(self::TESTS_PATH . '/githooks.php', self::V3);
+        file_put_contents(self::TESTS_PATH . '/alfil.php', $this->v3());
+        file_put_contents(self::TESTS_PATH . '/githooks.php', $this->v3());
 
         [$exitCode, $stdout] = $this->runInTestsDir('conf:check --format=json');
         $payload = json_decode($stdout, true);
@@ -70,7 +77,7 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
     /** @test A hook script installed by 3.x still runs the removed binary: status flags it. */
     public function status_flags_a_script_that_calls_the_removed_binary()
     {
-        file_put_contents(self::TESTS_PATH . '/alfil.php', self::V3);
+        file_put_contents(self::TESTS_PATH . '/alfil.php', $this->v3());
         mkdir(self::TESTS_PATH . '/.githooks', 0777, true);
         file_put_contents(
             self::TESTS_PATH . '/.githooks/pre-commit',
@@ -89,7 +96,7 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
     /** @test The JSON runtime block carries alfilVersion and, until 5.0, githooksVersion. */
     public function the_json_runtime_block_carries_both_version_keys()
     {
-        file_put_contents(self::TESTS_PATH . '/alfil.php', self::V3);
+        file_put_contents(self::TESTS_PATH . '/alfil.php', $this->v3());
 
         [$exitCode, $stdout] = $this->runInTestsDir('flow qa --format=json');
         $runtime = json_decode($stdout, true)['runtime'] ?? [];
@@ -118,8 +125,8 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
     public function qa_alfil_php_wins_over_a_githooks_php_in_the_root()
     {
         mkdir(self::TESTS_PATH . '/qa', 0777, true);
-        file_put_contents(self::TESTS_PATH . '/qa/alfil.php', self::V3);
-        file_put_contents(self::TESTS_PATH . '/githooks.php', self::V3);
+        file_put_contents(self::TESTS_PATH . '/qa/alfil.php', $this->v3());
+        file_put_contents(self::TESTS_PATH . '/githooks.php', $this->v3());
 
         [$exitCode, $stdout] = $this->runInTestsDir('conf:check --format=json');
         $payload = json_decode($stdout, true);
@@ -138,10 +145,13 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
      */
     public function alfil_local_php_overrides_alfil_php()
     {
-        file_put_contents(self::TESTS_PATH . '/alfil.php', self::V3);
+        file_put_contents(self::TESTS_PATH . '/alfil.php', $this->v3());
         file_put_contents(
             self::TESTS_PATH . '/alfil.local.php',
-            "<?php return ['flows' => ['options' => ['processes' => 3, 'memory-budget' => ['warn-above' => 4096]]]];"
+            $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->setV3GlobalOptions(['processes' => 3, 'memory-budget' => ['warn-above' => 4096]])
+                ->buildPhp()
         );
 
         [$exitCode, $stdout] = $this->runInTestsDir('conf:check --format=json');
@@ -154,8 +164,11 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
     /** @test An override named after the other file is ignored, and the hint says which one to rename. */
     public function an_override_named_after_the_other_file_is_ignored_with_a_hint()
     {
-        file_put_contents(self::TESTS_PATH . '/githooks.php', self::V3);
-        file_put_contents(self::TESTS_PATH . '/alfil.local.php', "<?php return ['flows' => ['options' => ['processes' => 3]]];");
+        file_put_contents(self::TESTS_PATH . '/githooks.php', $this->v3());
+        file_put_contents(self::TESTS_PATH . '/alfil.local.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['processes' => 3])
+            ->buildPhp());
 
         [$exitCode, $stdout] = $this->runInTestsDir('conf:check --format=json');
         $payload = json_decode($stdout, true);
@@ -183,9 +196,16 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
         string $expectedMode,
         array $expectedDeprecations
     ) {
-        file_put_contents(self::TESTS_PATH . '/alfil.php', "<?php return ['flows' => ['qa' => ["
-            . "'on' => ['release/*' => ['execution' => 'full'], '*' => ['execution' => 'fast']], 'jobs' => ['ok']]], "
-            . "'jobs' => ['ok' => ['type' => 'custom', 'script' => 'true']]];");
+        file_put_contents(self::TESTS_PATH . '/alfil.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Flows([
+                'qa' => [
+                    'on'   => ['release/*' => ['execution' => 'full'], '*' => ['execution' => 'fast']],
+                    'jobs' => ['ok'],
+                ],
+            ])
+            ->addV3Job('ok', 'custom', ['script' => 'true'])
+            ->buildPhp());
 
         [$exitCode, $stdout] = $this->runInTestsDir("flow qa $flags --format=json", $env);
         $payload = json_decode($stdout, true);
@@ -212,8 +232,12 @@ class AlfilRenameReleaseTest extends ReleaseTestCase
     /** @test conf:check warns about a hooks.command that still calls the removed binary. */
     public function conf_check_warns_about_a_hooks_command_that_calls_the_removed_binary()
     {
-        file_put_contents(self::TESTS_PATH . '/alfil.php', "<?php return ['hooks' => ['command' => 'php7.4 vendor/bin/githooks', "
-            . "'pre-commit' => ['qa']], 'flows' => ['qa' => ['jobs' => ['ok']]], 'jobs' => ['ok' => ['type' => 'custom', 'script' => 'true']]];");
+        file_put_contents(self::TESTS_PATH . '/alfil.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['command' => 'php7.4 vendor/bin/githooks', 'pre-commit' => ['qa']])
+            ->addV3Flow('qa', ['ok'])
+            ->addV3Job('ok', 'custom', ['script' => 'true'])
+            ->buildPhp());
 
         [$exitCode, $stdout] = $this->runInTestsDir('conf:check --format=json');
         $payload = json_decode($stdout, true);

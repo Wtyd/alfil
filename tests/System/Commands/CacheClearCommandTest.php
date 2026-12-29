@@ -192,7 +192,11 @@ class CacheClearCommandTest extends SystemTestCase
     /** @test The message goes to stderr (BUG-5), which the harness does not capture: here, not a word of it on stdout. */
     public function it_rejects_a_v2_configuration()
     {
-        file_put_contents($this->configPath, "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addRootKey('Options', ['execution' => 'full'])
+            ->addRootKey('Tools', ['phpstan'])
+            ->buildInFileSystem();
 
         $exitCode = \Illuminate\Support\Facades\Artisan::call("cache:clear --config=$this->configPath");
 

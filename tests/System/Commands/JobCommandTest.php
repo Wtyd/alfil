@@ -63,7 +63,11 @@ class JobCommandTest extends SystemTestCase
     /** @test */
     public function it_rejects_a_v2_configuration()
     {
-        file_put_contents($this->configPath, "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addRootKey('Options', ['execution' => 'full'])
+            ->addRootKey('Tools', ['phpstan'])
+            ->buildInFileSystem();
 
         $this->artisan("job phpcs_src --config=$this->configPath")
             ->assertExitCode(1)

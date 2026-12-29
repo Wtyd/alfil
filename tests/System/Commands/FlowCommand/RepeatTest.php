@@ -86,8 +86,11 @@ PHP);
      */
     private function writeConfig(array $jobs, array $flow = []): void
     {
-        $config = ['flows' => ['tests' => $flow + ['jobs' => array_keys($jobs)]], 'jobs' => $jobs];
-        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Flows(['tests' => $flow + ['jobs' => array_keys($jobs)]])
+            ->setV3Jobs($jobs)
+            ->buildInFileSystem();
     }
 
     /**

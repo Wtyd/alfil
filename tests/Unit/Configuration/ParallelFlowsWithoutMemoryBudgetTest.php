@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Configuration;
 
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Configuration\ConfigurationChecker;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
@@ -94,7 +95,7 @@ class ParallelFlowsWithoutMemoryBudgetTest extends UnitTestCase
     private function config(array $raw): ConfigurationResult
     {
         $file = sys_get_temp_dir() . '/alfil-' . uniqid('', true) . '.php';
-        file_put_contents($file, "<?php\nreturn " . var_export($raw, true) . ";\n");
+        file_put_contents($file, (new ConfigurationFileBuilder(''))->setV3Config($raw)->buildPhp());
         try {
             return (new ConfigurationParser())->parse($file);
         } finally {

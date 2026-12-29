@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Configuration;
 
 use PHPUnit\Framework\TestCase;
+use Tests\Utils\ConfigurationFileBuilder;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 
 /**
@@ -30,26 +31,23 @@ class FlowOnLocalOverrideTest extends TestCase
         @rmdir($this->fixturesPath);
     }
 
+    private function configuration(): ConfigurationFileBuilder
+    {
+        return (new ConfigurationFileBuilder(''))->withoutDefaults();
+    }
+
     /** @test */
     public function E1_shared_on_with_no_local_keeps_shared_on()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'on' => [
-                'master' => ['execution' => 'full'],
-                '*'      => ['execution' => 'fast-branch'],
-            ],
-            'jobs' => ['lint'],
-        ],
-    ],
-    'jobs' => [
-        'lint' => ['type' => 'parallel-lint', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->setV3Flows([
+                'ci' => [
+                    'on' => ['master' => ['execution' => 'full'], '*' => ['execution' => 'fast-branch']],
+                    'jobs' => ['lint'],
+                ],
+            ])
+            ->addV3Job('lint', 'parallel-lint', ['paths' => ['src']])
+            ->buildPhp();
         $this->writeMain($main);
 
         $rules = $this->parseFlowOn('ci');
@@ -65,33 +63,18 @@ PHP;
     /** @test */
     public function E2_local_null_cancels_inherited_on()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'on' => [
-                'master' => ['execution' => 'full'],
-                '*'      => ['execution' => 'fast-branch'],
-            ],
-            'jobs' => ['lint'],
-        ],
-    ],
-    'jobs' => [
-        'lint' => ['type' => 'parallel-lint', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'on' => null,
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->setV3Flows([
+                'ci' => [
+                    'on' => ['master' => ['execution' => 'full'], '*' => ['execution' => 'fast-branch']],
+                    'jobs' => ['lint'],
+                ],
+            ])
+            ->addV3Job('lint', 'parallel-lint', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3Flows(['ci' => ['on' => null]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 
@@ -103,32 +86,13 @@ PHP;
     /** @test */
     public function E3_no_shared_with_local_on_adopts_local_on()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'jobs' => ['lint'],
-        ],
-    ],
-    'jobs' => [
-        'lint' => ['type' => 'parallel-lint', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'on' => [
-                'master' => ['execution' => 'full'],
-                '*'      => ['execution' => 'fast'],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('ci', ['lint'])
+            ->addV3Job('lint', 'parallel-lint', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3Flows(['ci' => ['on' => ['master' => ['execution' => 'full'], '*' => ['execution' => 'fast']]]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 
@@ -149,35 +113,18 @@ PHP;
      */
     public function E4_local_pattern_overrides_shared_same_pattern()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'on' => [
-                'master' => ['execution' => 'full'],
-                '*'      => ['execution' => 'fast-branch'],
-            ],
-            'jobs' => ['lint'],
-        ],
-    ],
-    'jobs' => [
-        'lint' => ['type' => 'parallel-lint', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'ci' => [
-            'on' => [
-                'master' => ['execution' => 'fast'],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->setV3Flows([
+                'ci' => [
+                    'on' => ['master' => ['execution' => 'full'], '*' => ['execution' => 'fast-branch']],
+                    'jobs' => ['lint'],
+                ],
+            ])
+            ->addV3Job('lint', 'parallel-lint', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->setV3Flows(['ci' => ['on' => ['master' => ['execution' => 'fast']]]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 

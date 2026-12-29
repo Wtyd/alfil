@@ -241,23 +241,12 @@ class ExecutablePrefixReleaseTest extends ReleaseTestCase
      */
     public function phar_cascades_executable_prefix_per_key_when_flow_declares_options(): void
     {
-        $config = [
-            'flows' => [
-                'options' => ['executable-prefix' => 'echo PREFIX_HIT'],
-                'qa' => [
-                    'options' => ['fail-fast' => true],
-                    'jobs' => ['noop_job'],
-                ],
-            ],
-            'jobs' => [
-                'noop_job' => [
-                    'type' => 'custom',
-                    'executable-path' => 'true',
-                    'paths' => ['.'],
-                ],
-            ],
-        ];
-        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['executable-prefix' => 'echo PREFIX_HIT'])
+            ->addV3Flow('qa', ['noop_job'], ['fail-fast' => true])
+            ->addV3Job('noop_job', 'custom', ['executable-path' => 'true', 'paths' => ['.']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
 
         passthru(
             sprintf(

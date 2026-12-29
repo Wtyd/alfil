@@ -91,19 +91,14 @@ class ProcessTreeKillReleaseTest extends ReleaseTestCase
     private function runFlowOverTheBudget(string $format): array
     {
         $burner = getcwd() . '/tests/Fixtures/scripts/memory-burner.php';
-        $config = [
-            'flows' => [
-                'options' => ['memory-budget' => ['warn-above' => 16, 'fail-above' => 32]],
-                'qa' => ['jobs' => ['tree']],
-            ],
-            'jobs' => [
-                'tree' => [
-                    'type'   => 'custom',
-                    'script' => $this->sleeperTreeScript($this->shellPidFile, $this->sleeperPidFile, $this->burnerPidFile, $burner, 64),
-                ],
-            ],
-        ];
-        file_put_contents($this->base . '/githooks.php', "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['memory-budget' => ['warn-above' => 16, 'fail-above' => 32]])
+            ->addV3Flow('qa', ['tree'])
+            ->addV3Job('tree', 'custom', [
+                'script' => $this->sleeperTreeScript($this->shellPidFile, $this->sleeperPidFile, $this->burnerPidFile, $burner, 64),
+            ]);
+        file_put_contents($this->base . '/githooks.php', $this->configurationFileBuilder->buildPhp());
 
         $output = [];
         exec(

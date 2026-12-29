@@ -15,7 +15,9 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
         // conf:init looks for qa/alfil.dist.php (local development path)
         $templatePath = $this->path . '/qa/';
         mkdir($templatePath, 0777, true);
-        file_put_contents($templatePath . 'alfil.dist.php', '<?php return [];');
+        file_put_contents($templatePath . 'alfil.dist.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->buildPhp());
 
         $this->artisan('conf:init', ['--no-interaction' => true])
             ->containsStringInOutput('Configuration file .alfil/alfil.php has been created')
@@ -57,7 +59,9 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
     {
         $templatePath = $this->path . '/qa/';
         mkdir($templatePath, 0777, true);
-        file_put_contents($templatePath . 'alfil.dist.php', '<?php return [];');
+        file_put_contents($templatePath . 'alfil.dist.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->buildPhp());
         $before = file_get_contents($this->path . '/.gitignore');
 
         $this->artisan('conf:init', ['--no-interaction' => true])->assertExitCode(0);
@@ -70,7 +74,10 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
     {
         $templatePath = $this->path . '/qa/';
         mkdir($templatePath, 0777, true);
-        file_put_contents($templatePath . 'alfil.dist.php', "<?php return ['jobs' => ['lint' => ['type' => 'custom', 'script' => 'true']]];");
+        file_put_contents($templatePath . 'alfil.dist.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Job('lint', 'custom', ['script' => 'true'])
+            ->buildPhp());
 
         $this->artisan('conf:init', ['--no-interaction' => true])->assertExitCode(0);
 
@@ -94,7 +101,10 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
     {
         $vendorTemplatePath = $this->path . '/vendor/wtyd/alfil/qa/';
         mkdir($vendorTemplatePath, 0777, true);
-        file_put_contents($vendorTemplatePath . 'alfil.dist.php', "<?php return ['source' => 'vendor'];");
+        file_put_contents($vendorTemplatePath . 'alfil.dist.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addRootKey('source', 'vendor')
+            ->buildPhp());
 
         $this->artisan('conf:init', ['--no-interaction' => true])
             ->containsStringInOutput('Configuration file .alfil/alfil.php has been created')
@@ -108,7 +118,9 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
     {
         $templatePath = $this->path . '/qa/';
         mkdir($templatePath, 0777, true);
-        file_put_contents($templatePath . 'alfil.dist.php', '<?php return [];');
+        file_put_contents($templatePath . 'alfil.dist.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->buildPhp());
 
         // ToolDetectorFake defaults to empty detected list
         $this->artisan('conf:init')
@@ -123,7 +135,9 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
     {
         $templatePath = $this->path . '/qa/';
         mkdir($templatePath, 0777, true);
-        file_put_contents($templatePath . 'alfil.dist.php', '<?php return [];');
+        file_put_contents($templatePath . 'alfil.dist.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->buildPhp());
 
         /** @var ToolDetectorFake $detector */
         $detector = $this->app->make(ToolDetector::class);

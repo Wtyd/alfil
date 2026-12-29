@@ -465,7 +465,11 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
     {
         file_put_contents(
             $this->configPath,
-            "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];"
+            $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->addRootKey('Options', ['execution' => 'full'])
+                ->addRootKey('Tools', ['phpstan'])
+                ->buildPhp()
         );
 
         $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
@@ -515,10 +519,11 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
     public function it_keeps_a_command_that_reads_like_console_markup_intact()
     {
         $script = "grep -rE '\\<TODO\\>' <info>src</info>";
-        file_put_contents($this->configPath, '<?php return ' . var_export([
-            'flows' => ['qa' => ['jobs' => ['todo']]],
-            'jobs'  => ['todo' => ['type' => 'custom', 'script' => $script]],
-        ], true) . ';');
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('qa', ['todo'])
+            ->addV3Job('todo', 'custom', ['script' => $script])
+            ->buildInFileSystem();
 
         $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
 
@@ -535,10 +540,12 @@ class CheckConfigurationFileJsonTest extends SystemTestCase
     public function it_reports_an_unknown_key_of_any_length_as_a_warning()
     {
         $key = str_repeat('k', 300);
-        file_put_contents($this->configPath, '<?php return ' . var_export([
-            'flows' => ['options' => [$key => 1], 'qa' => ['jobs' => ['noop']]],
-            'jobs'  => ['noop' => ['type' => 'custom', 'script' => 'true', $key => 1]],
-        ], true) . ';');
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions([$key => 1])
+            ->addV3Flow('qa', ['noop'])
+            ->addV3Job('noop', 'custom', ['script' => 'true', $key => 1])
+            ->buildInFileSystem();
 
         $payload = $this->runJsonCommand("conf:check --format=json --config=$this->configPath");
 

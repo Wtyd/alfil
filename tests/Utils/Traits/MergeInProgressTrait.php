@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Utils\Traits;
 
+use Tests\Utils\ConfigurationFileBuilder;
+
 /**
  * A project in the middle of a merge, ready to be committed: `theirs.php`
  * comes as it is from the other branch and `conflict.php` had a conflict,
@@ -21,17 +23,24 @@ trait MergeInProgressTrait
         // Declared, or `fast-branch` would take the one of the pull request in CI.
         $options = ['main-branch' => 'main'] + ($mergeFiles === '' ? [] : ['merge-files' => $mergeFiles]);
         mkdir('src');
-        file_put_contents('alfil.php', "<?php\nreturn " . var_export([
-            'hooks' => [
+        file_put_contents('alfil.php', (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->setV3Hooks([
                 'pre-commit' => [['flow' => 'qa', 'execution' => 'fast', 'only-files' => ['src/conflict.php']]],
-                'pre-push'   => [['flow' => 'qa', 'execution' => 'fast', 'only-files' => ['src/theirs.php']]],
-            ],
-            'flows' => ['options' => $options, 'qa' => ['jobs' => ['seen']], 'all' => ['jobs' => ['seen', 'tests']]],
-            'jobs'  => [
-                'seen'  => ['type' => 'custom', 'executable-path' => 'echo files:', 'paths' => ['src'], 'accelerable' => true],
-                'tests' => ['type' => 'custom', 'script' => 'echo tests'],
-            ],
-        ], true) . ";\n");
+                'pre-push' => [['flow' => 'qa', 'execution' => 'fast', 'only-files' => ['src/theirs.php']]],
+            ])
+            ->setV3Flows([
+                'options' => $options,
+                'qa' => ['jobs' => ['seen']],
+                'all' => ['jobs' => ['seen', 'tests']],
+            ])
+            ->addV3Job('seen', 'custom', [
+                'executable-path' => 'echo files:',
+                'paths' => ['src'],
+                'accelerable' => true,
+            ])
+            ->addV3Job('tests', 'custom', ['script' => 'echo tests'])
+            ->buildPhp());
         $this->commitVersion('base', ['conflict']);
         exec('git branch -M main && git switch --quiet -c theirs');
         $this->commitVersion('theirs', $conflict ? ['conflict', 'theirs'] : ['theirs']);

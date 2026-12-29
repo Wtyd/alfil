@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Hooks;
 
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Hooks\HookInstaller;
 
@@ -263,7 +264,9 @@ class HookInstallerTest extends UnitTestCase
         mkdir("$root/qa", 0755, true);
         mkdir("$root/my conf", 0755, true);
         foreach (["$root/githooks.php", "$root/qa/githooks.php", "$root/my conf/githooks.php", "$outside/githooks.php"] as $file) {
-            file_put_contents($file, '<?php return [];');
+            file_put_contents($file, (new ConfigurationFileBuilder(''))
+                ->withoutDefaults()
+                ->buildPhp());
         }
         $replace = ['{root}' => $root, '{outside}' => $outside, '{outsideName}' => basename($outside)];
 

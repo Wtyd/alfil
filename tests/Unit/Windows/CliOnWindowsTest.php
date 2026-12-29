@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Windows;
 
 use Symfony\Component\Process\Process;
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\UnitTestCase;
 
 /**
@@ -44,22 +45,6 @@ fwrite(STDERR, "err-marker\n");
 exit($exit);
 PHP;
 
-    private const CONFIG = <<<'PHP'
-<?php return [
-    'hooks' => ['pre-commit' => ['qa']],
-    'flows' => [
-        'options' => ['processes' => 2],
-        'qa'      => ['jobs' => ['ok', 'ko']],
-    ],
-    'jobs' => [
-        'ok'      => ['type' => 'custom', 'script' => 'php tools/witness.php --exit=0'],
-        'ko'      => ['type' => 'custom', 'script' => 'php tools/witness.php --exit=2'],
-        'lint'    => ['type' => 'custom', 'script' => 'php tools/witness.php --exit=0', 'paths' => ['src'], 'accelerable' => true],
-        'lint_ko' => ['type' => 'custom', 'script' => 'php tools/witness.php --exit=1', 'paths' => ['src'], 'accelerable' => true],
-    ],
-];
-PHP;
-
     /** The checkout of Alfil under test. */
     private string $alfil;
 
@@ -69,7 +54,17 @@ PHP;
     {
         $this->alfil = (string) getcwd();
         $this->project = $this->makeSandbox('alfil-cli');
-        $this->write('alfil.php', self::CONFIG);
+        $lint = ['paths' => ['src'], 'accelerable' => true];
+        $this->write('alfil.php', (new ConfigurationFileBuilder(''))
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa']])
+            ->setV3GlobalOptions(['processes' => 2])
+            ->addV3Flow('qa', ['ok', 'ko'])
+            ->addV3Job('ok', 'custom', ['script' => 'php tools/witness.php --exit=0'])
+            ->addV3Job('ko', 'custom', ['script' => 'php tools/witness.php --exit=2'])
+            ->addV3Job('lint', 'custom', ['script' => 'php tools/witness.php --exit=0'] + $lint)
+            ->addV3Job('lint_ko', 'custom', ['script' => 'php tools/witness.php --exit=1'] + $lint)
+            ->buildPhp());
         $this->write('tools/witness.php', self::WITNESS);
         foreach (['Foo.php', 'Bar.php', 'my file.php', '100%.php', 'hey!.php', 'a&b.php'] as $file) {
             $this->write("src/$file", '<?php');

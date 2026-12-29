@@ -46,11 +46,12 @@ class MergeFilesReleaseTest extends ReleaseTestCase
         $binary = (string) realpath($this->alfil);
         $this->setUpGitSandbox();
         $reference = [['flow' => 'qa', 'execution' => 'fast']];
-        file_put_contents('alfil.php', "<?php\nreturn " . var_export([
-            'hooks' => ['command' => "'$binary'", 'pre-merge-commit' => $reference, 'pre-commit' => $reference],
-            'flows' => ['qa' => ['jobs' => ['tests']]],
-            'jobs'  => ['tests' => ['type' => 'custom', 'script' => 'echo run >> runs.log; exit 1']],
-        ], true) . ";\n");
+        file_put_contents('alfil.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['command' => "'$binary'", 'pre-merge-commit' => $reference, 'pre-commit' => $reference])
+            ->addV3Flow('qa', ['tests'])
+            ->addV3Job('tests', 'custom', ['script' => 'echo run >> runs.log; exit 1'])
+            ->buildPhp());
         exec('git switch --quiet -c theirs && echo theirs > theirs.php && git add theirs.php && git commit --quiet -m theirs'
             . " && git switch --quiet - && '$binary' hook 2>&1", $output, $exitCode);
         $this->assertSame(0, $exitCode, implode("\n", $output));

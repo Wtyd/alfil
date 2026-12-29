@@ -3,6 +3,7 @@
 namespace Tests\System\Commands;
 
 use Tests\Doubles\HookInstallerFake;
+use Tests\Utils\ConfigurationFileBuilder;
 use Tests\Utils\TestCase\SystemTestCase;
 use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Utils\Storage;
@@ -299,7 +300,11 @@ class CreateHookCommandTest extends SystemTestCase
             'missing file' => ['does-not-exist.php', null, 'Configuration file not found: <path>'],
             'v2 shape' => [
                 'githooks.php',
-                "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];",
+                (new ConfigurationFileBuilder(''))
+                    ->withoutDefaults()
+                    ->addRootKey('Options', ['execution' => 'full'])
+                    ->addRootKey('Tools', ['phpstan'])
+                    ->buildPhp(),
                 'v2 configuration format (Options/Tools) is not supported since 4.0: <path>',
             ],
             'yaml' => ['githooks.yml', "Tools:\n  - phpstan\n", 'YAML configuration files are not supported since 4.0: <path>'],
@@ -352,7 +357,7 @@ class CreateHookCommandTest extends SystemTestCase
     public function validationOutcomeProvider(): array
     {
         $php = static function (array $config): string {
-            return '<?php return ' . var_export($config, true) . ';';
+            return (new ConfigurationFileBuilder(''))->setV3Config($config)->buildPhp();
         };
         $flows = ['qa' => ['jobs' => ['lint']]];
         $jobs = ['lint' => ['type' => 'custom', 'script' => 'true']];

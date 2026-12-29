@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Configuration;
 
 use PHPUnit\Framework\TestCase;
+use Tests\Utils\ConfigurationFileBuilder;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 
 /**
@@ -30,26 +31,19 @@ class FlowNeedsLocalOverrideTest extends TestCase
         @rmdir($this->fixturesPath);
     }
 
+    private function configuration(): ConfigurationFileBuilder
+    {
+        return (new ConfigurationFileBuilder(''))->withoutDefaults();
+    }
+
     /** @test */
     public function J1_shared_needs_with_no_local_keeps_shared_needs()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                'compile',
-                ['job' => 'lint', 'needs' => ['compile']],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'compile' => ['type' => 'parallel-lint', 'paths' => ['src']],
-        'lint'    => ['type' => 'parallel-lint', 'paths' => ['src']],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['compile', ['job' => 'lint', 'needs' => ['compile']]])
+            ->addV3Job('compile', 'parallel-lint', ['paths' => ['src']])
+            ->addV3Job('lint', 'parallel-lint', ['paths' => ['src']])
+            ->buildPhp();
         $this->writeMain($main);
 
         $refs = $this->parseFlowJobRefs('qa');
@@ -62,36 +56,14 @@ PHP;
     /** @test */
     public function J2_local_null_cancels_inherited_needs()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                'compile',
-                ['job' => 'lint', 'needs' => ['compile']],
-            ],
-        ],
-    ],
-    'jobs' => [
-        'compile' => ['type' => 'parallel-lint', 'paths' => ['src']],
-        'lint'    => ['type' => 'parallel-lint', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                'compile',
-                ['job' => 'lint', 'needs' => null],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['compile', ['job' => 'lint', 'needs' => ['compile']]])
+            ->addV3Job('compile', 'parallel-lint', ['paths' => ['src']])
+            ->addV3Job('lint', 'parallel-lint', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Flow('qa', ['compile', ['job' => 'lint', 'needs' => null]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 
@@ -104,33 +76,14 @@ PHP;
     /** @test */
     public function J3_no_shared_with_local_needs_adopts_local_needs()
     {
-        $main = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => ['compile', 'lint'],
-        ],
-    ],
-    'jobs' => [
-        'compile' => ['type' => 'parallel-lint', 'paths' => ['src']],
-        'lint'    => ['type' => 'parallel-lint', 'paths' => ['src']],
-    ],
-];
-PHP;
-        $local = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'qa' => [
-            'jobs' => [
-                'compile',
-                ['job' => 'lint', 'needs' => ['compile']],
-            ],
-        ],
-    ],
-];
-PHP;
+        $main = $this->configuration()
+            ->addV3Flow('qa', ['compile', 'lint'])
+            ->addV3Job('compile', 'parallel-lint', ['paths' => ['src']])
+            ->addV3Job('lint', 'parallel-lint', ['paths' => ['src']])
+            ->buildPhp();
+        $local = $this->configuration()
+            ->addV3Flow('qa', ['compile', ['job' => 'lint', 'needs' => ['compile']]])
+            ->buildPhp();
         $this->writeMain($main);
         $this->writeLocal($local);
 

@@ -247,7 +247,10 @@ class AlfilDirectoryReleaseTest extends ReleaseTestCase
     public function an_override_left_behind_in_the_root_is_reported(): void
     {
         $this->config('.alfil/alfil.php');
-        file_put_contents('alfil.local.php', "<?php return ['flows' => ['options' => ['processes' => 3]]];");
+        file_put_contents('alfil.local.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['processes' => 3])
+            ->buildPhp());
 
         $check = $this->payload('conf:check --format=json');
 
@@ -266,7 +269,10 @@ class AlfilDirectoryReleaseTest extends ReleaseTestCase
     public function conf_init_creates_the_configuration_in_the_alfil_directory(): void
     {
         mkdir('qa');
-        file_put_contents('qa/alfil.dist.php', "<?php return ['jobs' => ['lint' => ['type' => 'custom', 'script' => 'true']]];");
+        file_put_contents('qa/alfil.dist.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Job('lint', 'custom', ['script' => 'true'])
+            ->buildPhp());
 
         [$exitCode, $stdout] = $this->alfil('conf:init -n');
 
@@ -325,7 +331,10 @@ class AlfilDirectoryReleaseTest extends ReleaseTestCase
         $this->assertCount(1, glob('.alfil/history/*.json') ?: []);
 
         // A fourth run under a window of three: the oldest leaves, and it lives in the old directory.
-        file_put_contents('alfil.local.php', "<?php return ['flows' => ['options' => ['history-size' => 3]]];");
+        file_put_contents('alfil.local.php', $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['history-size' => 3])
+            ->buildPhp());
         sleep(1);
         $this->alfil('flow qa');
 

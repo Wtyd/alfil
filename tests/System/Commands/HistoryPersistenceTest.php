@@ -225,8 +225,8 @@ class HistoryPersistenceTest extends SystemTestCase
             ->enableV3Mode()
             ->setV3Flows(['qa' => ['options' => ['processes' => 2], 'jobs' => ['ok']]])
             ->setV3Jobs(['ok' => ['type' => 'custom', 'script' => 'true']])
-            ->setV3GlobalOptions(['history-size' => 30]);
-        $this->configurationFileBuilder->buildInFileSystem();
+            ->setV3GlobalOptions(['history-size' => 30])
+            ->buildInFileSystem();
 
         $this->artisan("flow qa --config=$this->configPath")->assertExitCode(0);
 
@@ -248,8 +248,8 @@ class HistoryPersistenceTest extends SystemTestCase
                 'ci' => ['flows' => ['qa'], 'options' => ['processes' => 2]],
             ])
             ->setV3Jobs(['ok' => ['type' => 'custom', 'script' => 'true']])
-            ->setV3GlobalOptions(['history-size' => 30]);
-        $this->configurationFileBuilder->buildInFileSystem();
+            ->setV3GlobalOptions(['history-size' => 30])
+            ->buildInFileSystem();
 
         $this->artisan("flows ci --config=$this->configPath")->assertExitCode(0);
 
@@ -268,8 +268,8 @@ class HistoryPersistenceTest extends SystemTestCase
             ->enableV3Mode()
             ->setV3Flows(['qa' => ['options' => ['processes' => 2], 'jobs' => ['ok']]])
             ->setV3Jobs(['ok' => ['type' => 'custom', 'script' => 'true']])
-            ->setV3GlobalOptions(['history-size' => 30]);
-        $this->configurationFileBuilder->buildInFileSystem();
+            ->setV3GlobalOptions(['history-size' => 30])
+            ->buildInFileSystem();
 
         $output = $this->runJson("flow qa --format=json --config=$this->configPath");
 

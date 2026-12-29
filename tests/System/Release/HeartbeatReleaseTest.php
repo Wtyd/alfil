@@ -19,10 +19,11 @@ class HeartbeatReleaseTest extends ReleaseTestCase
     public function phar_says_what_is_running_after_a_minute_of_silence(): void
     {
         $config = getcwd() . '/' . self::TESTS_PATH . '/alfil.php';
-        file_put_contents($config, "<?php\nreturn " . var_export([
-            'flows' => ['qa' => ['jobs' => ['long']]],
-            'jobs'  => ['long' => ['type' => 'custom', 'script' => 'sleep 61']],
-        ], true) . ";\n");
+        file_put_contents($config, $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('qa', ['long'])
+            ->addV3Job('long', 'custom', ['script' => 'sleep 61'])
+            ->buildPhp());
 
         $process = new Process([
             (string) realpath($this->alfil), 'flow', 'qa', '--format=json', '--show-progress', "--config=$config",

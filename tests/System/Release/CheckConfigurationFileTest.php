@@ -521,7 +521,7 @@ class CheckConfigurationFileTest extends ReleaseTestCase
     function a_config_file_with_a_syntax_error_still_surfaces_the_real_error()
     {
         $broken = self::TESTS_PATH . '/broken.php';
-        file_put_contents($broken, "<?php\nreturn [ this is not php;\n");
+        file_put_contents($broken, $this->configurationFileBuilder->setBody('return [ this is not php;')->buildPhp());
 
         passthru("$this->alfil conf:check --config=$broken 2>&1", $exitCode);
 

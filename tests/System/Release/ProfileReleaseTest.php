@@ -42,16 +42,12 @@ class ProfileReleaseTest extends ReleaseTestCase
 
         $this->setUpGitSandbox();
 
-        $config = <<<'PHP'
-<?php
-return [
-    'flows' => [
-        'options' => ['history-size' => 5],
-        'qa'      => ['jobs' => ['noop']],
-    ],
-    'jobs' => ['noop' => ['type' => 'custom', 'script' => 'true']],
-];
-PHP;
+        $config = $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['history-size' => 5])
+            ->addV3Flow('qa', ['noop'])
+            ->addV3Job('noop', 'custom', ['script' => 'true'])
+            ->buildPhp();
         file_put_contents('githooks.php', $config);
     }
 

@@ -96,19 +96,22 @@ class ConfigurationFileBuilder
 
     /**
      * Replace everything at once, for the configurations that are the rows of
-     * a data provider. A section that is empty is left out of the file.
+     * a data provider. What is empty is written too.
      * @param array<string, mixed> $config
      */
     public function setV3Config(array $config): self
     {
         $this->withoutDefaults();
 
-        $flows = $config['flows'] ?? [];
-        $this->v3Hooks = $config['hooks'] ?? [];
-        $this->v3GlobalOptions = $flows['options'] ?? [];
-        $this->v3Flows = array_diff_key($flows, ['options' => true]);
-        $this->v3Jobs = $config['jobs'] ?? [];
-        $this->rootKeys = array_diff_key($config, ['hooks' => true, 'flows' => true, 'jobs' => true]);
+        $sections = array_filter(array_intersect_key($config, ['hooks' => true, 'flows' => true, 'jobs' => true]));
+        $this->v3Hooks = $sections['hooks'] ?? [];
+        $this->v3Flows = $sections['flows'] ?? [];
+        $this->v3Jobs = $sections['jobs'] ?? [];
+        $this->rootKeys = array_diff_key($config, $sections);
+        if (!empty($this->v3Flows['options'])) {
+            $this->v3GlobalOptions = $this->v3Flows['options'];
+            unset($this->v3Flows['options']);
+        }
 
         return $this;
     }

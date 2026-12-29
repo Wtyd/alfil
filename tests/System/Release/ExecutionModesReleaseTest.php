@@ -77,21 +77,23 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             file_put_contents('src/AppB/Bar.php', "<?php\n// dirty\n");
 
             $configFile = 'githooks.php';
-            $config = [
-                'flows' => [
-                    'qa' => [
-                        'jobs' => [
-                            ['job' => 'lint_appA', 'only-files' => ['src/AppA/**']],
-                            ['job' => 'lint_appB', 'only-files' => ['src/AppB/**']],
-                        ],
-                    ],
-                ],
-                'jobs' => [
-                    'lint_appA' => ['type' => 'custom', 'script' => 'true', 'paths' => ['src/AppA'], 'accelerable' => true],
-                    'lint_appB' => ['type' => 'custom', 'script' => 'true', 'paths' => ['src/AppB'], 'accelerable' => true],
-                ],
-            ];
-            file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
+            $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->addV3Flow('qa', [
+                    ['job' => 'lint_appA', 'only-files' => ['src/AppA/**']],
+                    ['job' => 'lint_appB', 'only-files' => ['src/AppB/**']],
+                ])
+                ->addV3Job('lint_appA', 'custom', [
+                    'script' => 'true',
+                    'paths' => ['src/AppA'],
+                    'accelerable' => true,
+                ])
+                ->addV3Job('lint_appB', 'custom', [
+                    'script' => 'true',
+                    'paths' => ['src/AppB'],
+                    'accelerable' => true,
+                ]);
+            file_put_contents($configFile, $this->configurationFileBuilder->buildPhp());
 
             $binary = $cwd . DIRECTORY_SEPARATOR . $this->alfil;
 
@@ -205,22 +207,11 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             shell_exec('git config commit.gpgsign false');
             file_put_contents('src/Clean.php', "<?php\n");
             $configFile = 'githooks.php';
-            $config = [
-                'flows' => [
-                    'qa' => [
-                        'jobs' => ['lint_src'],
-                    ],
-                ],
-                'jobs' => [
-                    'lint_src' => [
-                        'type'        => 'custom',
-                        'script'      => 'true',
-                        'paths'       => ['src'],
-                        'accelerable' => true,
-                    ],
-                ],
-            ];
-            file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
+            $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->addV3Flow('qa', ['lint_src'])
+                ->addV3Job('lint_src', 'custom', ['script' => 'true', 'paths' => ['src'], 'accelerable' => true]);
+            file_put_contents($configFile, $this->configurationFileBuilder->buildPhp());
             shell_exec('git add -A');
             shell_exec('git commit --quiet -m baseline');
 
@@ -330,27 +321,12 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             shell_exec('git commit --quiet -m baseline');
 
             $configFile = 'githooks.php';
-            $config = [
-                'flows' => [
-                    'options' => [
-                        'main-branch'          => 'no-such-branch-xyz',
-                        'fast-branch-fallback' => 'fast',
-                    ],
-                    'qa' => [
-                        'options' => ['fail-fast' => true],
-                        'jobs'    => ['lint_src'],
-                    ],
-                ],
-                'jobs' => [
-                    'lint_src' => [
-                        'type'        => 'custom',
-                        'script'      => 'true',
-                        'paths'       => ['src'],
-                        'accelerable' => true,
-                    ],
-                ],
-            ];
-            file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
+            $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->setV3GlobalOptions(['main-branch' => 'no-such-branch-xyz', 'fast-branch-fallback' => 'fast'])
+                ->addV3Flow('qa', ['lint_src'], ['fail-fast' => true])
+                ->addV3Job('lint_src', 'custom', ['script' => 'true', 'paths' => ['src'], 'accelerable' => true]);
+            file_put_contents($configFile, $this->configurationFileBuilder->buildPhp());
 
             $binary = $cwd . DIRECTORY_SEPARATOR . $this->alfil;
 
@@ -411,20 +387,22 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             shell_exec('git commit --quiet -m change');
 
             $configFile = 'githooks.php';
-            $config = [
-                'flows' => [
-                    'options' => ['main-branch' => 'master'],
+            $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->setV3GlobalOptions(['main-branch' => 'master'])
+                ->setV3Flows([
                     'qa' => ['jobs' => ['lint_src']],
                     'ci' => [
                         'flows' => ['qa'],
-                        'on'    => ['feature-*' => ['execution' => 'fast-branch'], '*' => ['execution' => 'full']],
+                        'on' => ['feature-*' => ['execution' => 'fast-branch'], '*' => ['execution' => 'full']],
                     ],
-                ],
-                'jobs' => [
-                    'lint_src' => ['type' => 'custom', 'script' => 'echo >> seen', 'paths' => ['src'], 'accelerable' => true],
-                ],
-            ];
-            file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
+                ])
+                ->addV3Job('lint_src', 'custom', [
+                    'script' => 'echo >> seen',
+                    'paths' => ['src'],
+                    'accelerable' => true,
+                ]);
+            file_put_contents($configFile, $this->configurationFileBuilder->buildPhp());
 
             $binary = $cwd . DIRECTORY_SEPARATOR . $this->alfil;
 
@@ -537,13 +515,15 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             shell_exec('git config commit.gpgsign false');
             file_put_contents('tests/ATest.php', "<?php\n");
             $configFile = 'githooks.php';
-            $config = [
-                'flows' => ['solo' => ['jobs' => ['tests_check']]],
-                'jobs'  => [
-                    'tests_check' => ['type' => 'custom', 'script' => 'true', 'paths' => ['tests'], 'accelerable' => true],
-                ],
-            ];
-            file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
+            $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->addV3Flow('solo', ['tests_check'])
+                ->addV3Job('tests_check', 'custom', [
+                    'script' => 'true',
+                    'paths' => ['tests'],
+                    'accelerable' => true,
+                ]);
+            file_put_contents($configFile, $this->configurationFileBuilder->buildPhp());
             shell_exec('git add -A');
             shell_exec('git commit --quiet -m baseline');
             foreach ($stagedFiles as $file) {
@@ -726,10 +706,11 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
                 . " && mkdir ../clone && cd ../clone && $checkOut 2>&1"
             );
             chdir("$root/clone");
-            file_put_contents('alfil.php', "<?php\nreturn " . var_export([
-                'flows' => ['options' => $options, 'qa' => ['jobs' => ['lint']]],
-                'jobs'  => ['lint' => ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true]],
-            ], true) . ';');
+            file_put_contents('alfil.php', $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->setV3Flows(['options' => $options, 'qa' => ['jobs' => ['lint']]])
+                ->addV3Job('lint', 'custom', ['script' => 'true', 'paths' => ['.'], 'accelerable' => true])
+                ->buildPhp());
 
             $stdout = [];
             exec("$environment $binary flow qa --fast-branch --format=json 2>/dev/null", $stdout, $exitCode);
@@ -812,10 +793,12 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
                 . " && git clone --quiet --depth=1 --branch feature file://$root/origin clone 2>&1"
             );
             chdir("$root/clone");
-            file_put_contents('alfil.php', "<?php\nreturn " . var_export([
-                'flows' => ['options' => ['main-branch' => 'main'], 'qa' => ['jobs' => ['lint']]],
-                'jobs'  => ['lint' => ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true]],
-            ], true) . ';');
+            file_put_contents('alfil.php', $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->setV3GlobalOptions(['main-branch' => 'main'])
+                ->addV3Flow('qa', ['lint'])
+                ->addV3Job('lint', 'custom', ['script' => 'true', 'paths' => ['.'], 'accelerable' => true])
+                ->buildPhp());
 
             $stdout = [];
             exec("$binary flow qa --fast-branch --format=json 2>/dev/null", $stdout, $exitCode);
@@ -856,20 +839,23 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             );
             chdir("$root/clone");
             $job = ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true];
-            file_put_contents('alfil.php', "<?php\nreturn " . var_export([
-                'hooks' => [
+            file_put_contents('alfil.php', $this->configurationFileBuilder
+                ->withoutDefaults()
+                ->setV3Hooks([
                     'pre-push' => [
                         ['flow' => 'qa', 'execution' => 'fast-branch'],
                         ['job' => 'suite', 'execution' => 'fast-branch'],
                     ],
-                ],
-                'flows' => [
-                    'options' => ['main-branch' => 'main'],
-                    'qa'      => ['jobs' => ['lint_a', 'lint_b']],
-                    'tests'   => ['jobs' => ['suite']],
-                ],
-                'jobs'  => ['lint_a' => $job, 'lint_b' => $job, 'suite' => ['type' => 'custom', 'script' => 'true']],
-            ], true) . ';');
+                ])
+                ->setV3GlobalOptions(['main-branch' => 'main'])
+                ->addV3Flow('qa', ['lint_a', 'lint_b'])
+                ->addV3Flow('tests', ['suite'])
+                ->setV3Jobs([
+                    'lint_a' => $job,
+                    'lint_b' => $job,
+                    'suite' => ['type' => 'custom', 'script' => 'true'],
+                ])
+                ->buildPhp());
             $expected = 'fast-branch: no common ancestor with origin/main (could not fetch main from origin). Running full.';
 
             $stdout = [];

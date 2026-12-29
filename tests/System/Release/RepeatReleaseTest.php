@@ -60,11 +60,11 @@ PHP);
             'script' => PHP_BINARY . " $dir/writer.php $script $dir/counter $dir/junit.xml",
             'junit'  => "$dir/junit.xml",
         ];
-        $config = [
-            'flows' => ['tests' => ['jobs' => $twinJob ? ['suite', 'twin'] : ['suite']]],
-            'jobs'  => $twinJob ? ['suite' => $suite, 'twin' => $suite] : ['suite' => $suite],
-        ];
-        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('tests', $twinJob ? ['suite', 'twin'] : ['suite'])
+            ->setV3Jobs($twinJob ? ['suite' => $suite, 'twin' => $suite] : ['suite' => $suite]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
     }
 
     /** @test */
@@ -363,11 +363,11 @@ PHP);
                 'junit'  => "$dir/$name.xml",
             ];
         };
-        $config = [
-            'flows' => ['tests' => ['jobs' => ['api/tests', 'api-tests']]],
-            'jobs'  => ['api/tests' => $job('a'), 'api-tests' => $job('b')],
-        ];
-        file_put_contents($this->configPath, "<?php\nreturn " . var_export($config, true) . ";\n");
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->addV3Flow('tests', ['api/tests', 'api-tests'])
+            ->setV3Jobs(['api/tests' => $job('a'), 'api-tests' => $job('b')]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
 
         passthru("$this->alfil flow tests --repeat=2 --keep-junit=$dir/kept --config=$this->configPath 2>&1", $exitCode);
 
