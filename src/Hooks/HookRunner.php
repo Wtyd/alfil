@@ -88,6 +88,7 @@ class HookRunner
             }
 
             $results = $this->run($event, $config, $hookArgs);
+            $this->emitFastBranchFallback($config, $output);
 
             if (empty($results)) {
                 $conditionWarning = $this->extractConditionWarning($config);
@@ -104,6 +105,19 @@ class HookRunner
         } catch (Throwable $e) {
             $this->emitError($output, $e->getMessage());
             return 1;
+        }
+    }
+
+    /**
+     * Say why fast-branch fell back, as `flow` and `job` do. The rest of the
+     * warnings of the configuration stay out of a hook: `conf:check` has them.
+     */
+    private function emitFastBranchFallback(ConfigurationResult $config, OutputInterface $output): void
+    {
+        foreach ($config->getValidation()->getWarnings() as $warning) {
+            if (strpos($warning, 'fast-branch: ') === 0) {
+                $this->emitStderr($output, "<comment>Warning:</comment> $warning");
+            }
         }
     }
 
@@ -215,7 +229,7 @@ class HookRunner
         $jobConfig = $config->getJob($target);
 
         if ($jobConfig !== null) {
-            $plan = $this->preparer->prepareSingleJob($jobConfig, $config->getGlobalOptions(), $context, $invocationMode);
+            $plan = $this->preparer->prepareSingleJob($jobConfig, $config->getGlobalOptions(), $context, $invocationMode, '', $config);
             return $this->executor->execute($plan);
         }
 

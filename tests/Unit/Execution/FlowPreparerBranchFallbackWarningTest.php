@@ -21,16 +21,16 @@ use Wtyd\Alfil\Jobs\JobRegistry;
  * the run falls back to `fast-branch-fallback` and says why, once per run.
  *
  * Factors: reason (the finder's, or none) × fallback (full, fast) × accelerable
- * jobs in the run (1, several) × base found or not.
+ * jobs in the run (0, 1, several) × base found or not.
  * Invariant: exactly one warning when the base is not found, none when it is.
  */
 class FlowPreparerBranchFallbackWarningTest extends UnitTestCase
 {
-    private function config(array $jobNames, array $options): ConfigurationResult
+    private function config(array $jobNames, array $options, array $job = ['type' => 'phpstan', 'paths' => ['src']]): ConfigurationResult
     {
         $jobs = [];
         foreach ($jobNames as $name) {
-            $jobs[$name] = new JobConfiguration($name, 'phpstan', ['type' => 'phpstan', 'paths' => ['src']]);
+            $jobs[$name] = new JobConfiguration($name, $job['type'], $job);
         }
 
         return new ConfigurationResult(
@@ -103,6 +103,42 @@ class FlowPreparerBranchFallbackWarningTest extends UnitTestCase
         );
 
         $this->assertSame([$expected], $this->fallbackWarnings($config));
+    }
+
+    /**
+     * With the diff, these jobs would not run when the branch changes nothing:
+     * without it they always do.
+     *
+     * @test
+     * @dataProvider jobsThatTheModeDoesNotFilter
+     */
+    public function a_run_without_accelerable_jobs_says_why_once_too(array $job, string $fallback): void
+    {
+        $config = $this->config(['first', 'second'], ['fast-branch-fallback' => $fallback], $job);
+
+        $plan = (new FlowPreparer(new JobRegistry()))->prepare(
+            $config->getFlows()['qa'],
+            $config,
+            $this->context(null, null),
+            [],
+            [],
+            ExecutionMode::FAST_BRANCH
+        );
+
+        $this->assertCount(2, $plan->getJobs());
+        $this->assertSame(
+            ["fast-branch: no common ancestor with origin/master. Running $fallback."],
+            $this->fallbackWarnings($config)
+        );
+    }
+
+    public function jobsThatTheModeDoesNotFilter(): array
+    {
+        return [
+            'not accelerable, fallback full' => [['type' => 'phpunit'], 'full'],
+            'not accelerable, fallback fast' => [['type' => 'phpunit'], 'fast'],
+            'without paths'                  => [['type' => 'phpstan'], 'full'],
+        ];
     }
 
     /** @test */

@@ -400,6 +400,10 @@ class FlowPreparer
             return null;
         }
 
+        if ($mode === ExecutionMode::FAST_BRANCH && $context !== null && $context->getEffectiveSet($mode) === null) {
+            $this->warnBranchDiffFailed($context, $options->getFastBranchFallback(), $config);
+        }
+
         if (!$jobConfig->isAccelerable($this->jobRegistry) || empty($jobConfig->getPaths())) {
             return $jobConfig;
         }
@@ -411,9 +415,7 @@ class FlowPreparer
         $filteredFiles = $this->keepReadableFiles($jobConfig, $context->filterFilesForMode($mode, $jobConfig->getPaths()));
 
         if ($filteredFiles === null && $mode === ExecutionMode::FAST_BRANCH) {
-            $fallbackMode = $options->getFastBranchFallback();
-            $this->warnBranchDiffFailed($context, $fallbackMode, $config);
-            if ($fallbackMode === ExecutionMode::FULL) {
+            if ($options->getFastBranchFallback() === ExecutionMode::FULL) {
                 return $jobConfig;
             }
             $filteredFiles = $this->keepReadableFiles(
@@ -441,8 +443,8 @@ class FlowPreparer
     }
 
     /**
-     * Say once per run why fast-branch fell back: every accelerable job of the
-     * run reaches this point for the same reason.
+     * Say once per run why fast-branch fell back: every job of the run reaches
+     * this point for the same reason.
      */
     private function warnBranchDiffFailed(ExecutionContext $context, string $fallbackMode, ?ConfigurationResult $config): void
     {

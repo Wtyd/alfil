@@ -582,7 +582,7 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
      * BUG-53 — when the common commit cannot be found the run falls back to
      * `fast-branch-fallback`. Up to 4.1 nothing said so: every job ran in full
      * and neither stderr nor the JSON report said why. The run now says it
-     * once, whatever the number of jobs.
+     * once, whatever the number and the kind of the jobs, and in a hook too.
      *
      * @test
      */
@@ -606,8 +606,18 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             chdir("$root/clone");
             $job = ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true];
             file_put_contents('alfil.php', "<?php\nreturn " . var_export([
-                'flows' => ['options' => ['main-branch' => 'main'], 'qa' => ['jobs' => ['lint_a', 'lint_b']]],
-                'jobs'  => ['lint_a' => $job, 'lint_b' => $job],
+                'hooks' => [
+                    'pre-push' => [
+                        ['flow' => 'qa', 'execution' => 'fast-branch'],
+                        ['job' => 'suite', 'execution' => 'fast-branch'],
+                    ],
+                ],
+                'flows' => [
+                    'options' => ['main-branch' => 'main'],
+                    'qa'      => ['jobs' => ['lint_a', 'lint_b']],
+                    'tests'   => ['jobs' => ['suite']],
+                ],
+                'jobs'  => ['lint_a' => $job, 'lint_b' => $job, 'suite' => ['type' => 'custom', 'script' => 'true']],
             ], true) . ';');
             $expected = 'fast-branch: no common ancestor with origin/main (could not fetch main from origin). Running full.';
 
@@ -620,8 +630,10 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             $this->assertSame(['.'], $decoded['jobs'][0]['paths'], 'The fallback is full: the job keeps its paths');
             $this->assertSame([$expected], $decoded['warnings']);
 
-            $stderr = (string) shell_exec("$binary flow qa --fast-branch 2>&1 >/dev/null");
-            $this->assertSame(1, substr_count($stderr, $expected), $stderr);
+            foreach (['flow qa --fast-branch', 'flow tests --fast-branch', 'hook:run pre-push'] as $command) {
+                $stderr = (string) shell_exec("$binary $command 2>&1 >/dev/null");
+                $this->assertSame(1, substr_count($stderr, $expected), "$command: $stderr");
+            }
         } finally {
             chdir($cwd);
             shell_exec('rm -rf ' . escapeshellarg($root));

@@ -9,6 +9,7 @@ use Tests\Utils\TestCase\UnitTestCase;
 use Tests\Doubles\FileUtilsFake;
 use Wtyd\Alfil\Configuration\ConfigurationParser;
 use Wtyd\Alfil\Configuration\ConfigurationResult;
+use Wtyd\Alfil\Configuration\FlowConfiguration;
 use Wtyd\Alfil\Configuration\HookConfiguration;
 use Wtyd\Alfil\Configuration\HookRef;
 use Wtyd\Alfil\Configuration\JobConfiguration;
@@ -828,6 +829,64 @@ class HookRunnerTest extends UnitTestCase
             ],
             [$exitCode, $output->fetch()]
         );
+    }
+
+    /**
+     * A hook says it as `flow` and `job` do: once per run and on stderr, with
+     * the reason. Factors: what the hook runs × its mode × the diff × the fallback.
+     *
+     * @test
+     * @dataProvider fallenFastBranch
+     *
+     * @param HookRef[] $refs
+     * @param string[]|null $branchDiff null when it cannot be computed
+     */
+    public function run_event_says_that_fast_branch_fell_back(
+        array $refs,
+        ?array $branchDiff,
+        string $fallback,
+        string $expected
+    ): void {
+        $this->fileUtils->setDetectedMainBranch('main');
+        $this->fileUtils->setBranchDiffFiles($branchDiff);
+        $validation = new ValidationResult();
+        $validation->addWarning("Job 'phpstan_src': key 'foo' is unknown.");
+        $config = new ConfigurationResult(
+            'alfil.php',
+            OptionsConfiguration::fromArray(['fast-branch-fallback' => $fallback], new ValidationResult()),
+            ['phpstan_src' => new JobConfiguration('phpstan_src', 'phpstan', ['paths' => ['src']])],
+            ['qa' => new FlowConfiguration('qa', ['phpstan_src'])],
+            new HookConfiguration(['pre-push' => $refs]),
+            $validation
+        );
+        $parser = $this->createMock(ConfigurationParser::class);
+        $parser->method('parse')->willReturn($config);
+        $this->executor->method('execute')->willReturn(new FlowResult('any', [], '0.00s'));
+        $preparer = new FlowPreparer(new JobRegistry());
+        $output = new BufferedOutput();
+
+        (new HookRunner($preparer, $this->executor, $this->fileUtils, null, $parser))
+            ->runEvent('pre-push', 'alfil.php', $output);
+
+        $this->assertSame($expected, $output->fetch());
+    }
+
+    /** @return array<string, array{0: HookRef[], 1: string[]|null, 2: string, 3: string}> */
+    public function fallenFastBranch(): array
+    {
+        $ref = static fn(string $target, string $mode): HookRef => new HookRef($target, [], [], [], [], $mode);
+        $flow = $ref('qa', 'fast-branch');
+        $job = $ref('phpstan_src', 'fast-branch');
+        $says = 'Warning: fast-branch: no common ancestor with origin/main. Running %s.' . PHP_EOL;
+
+        return [
+            'a flow'                             => [[$flow], null, 'full', sprintf($says, 'full')],
+            'a job'                              => [[$job], null, 'full', sprintf($says, 'full')],
+            'both: once'                         => [[$flow, $job], null, 'full', sprintf($says, 'full')],
+            'nothing staged and fallback fast'   => [[$flow], null, 'fast', sprintf($says, 'fast')],
+            'the diff can be computed'           => [[$flow, $job], [], 'full', ''],
+            'another mode'                       => [[$ref('qa', 'fast'), $ref('phpstan_src', 'full')], null, 'full', ''],
+        ];
     }
 
     /**
