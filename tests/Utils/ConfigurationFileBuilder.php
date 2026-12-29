@@ -5,7 +5,9 @@ namespace Tests\Utils;
 /**
  * Builds v3 (hooks/flows/jobs) configuration files for tests. The default is
  * a `qa` flow with two always-passing custom jobs wired to pre-commit; every
- * part can be replaced with the setters before building:
+ * part can be replaced with the setters before building, and withoutDefaults()
+ * leaves only what the test says. What it cannot express yet is added here, not
+ * written by hand in the test.
  *      1. buildV3Array: the configuration as an associative array.
  *      2. buildPhp: the same as the body of a `<?php return [...];` file.
  *      3. buildInFileSystem: writes that file under the root path (or a sub path).
@@ -30,6 +32,12 @@ class ConfigurationFileBuilder
     /** @var array{fail-fast: bool, processes: int} */
     protected $v3GlobalOptions = ['fail-fast' => false, 'processes' => 1];
 
+    /** @var array<string, mixed> Keys beside hooks, flows and jobs */
+    protected $rootKeys = [];
+
+    /** @var string|null Code of the file, instead of the configuration */
+    protected $body = null;
+
     /**
      * @param string $rootPath Customize what path you would as project root
      */
@@ -47,6 +55,8 @@ class ConfigurationFileBuilder
      */
     public function enableV3Mode(): self
     {
+        $this->withoutDefaults();
+
         $this->v3Hooks = ['pre-commit' => ['qa']];
 
         $this->v3GlobalOptions = ['fail-fast' => false, 'processes' => 1];
@@ -68,6 +78,56 @@ class ConfigurationFileBuilder
             ],
         ];
 
+        return $this;
+    }
+
+    /** Start from an empty configuration: the file has only what is set from now on. */
+    public function withoutDefaults(): self
+    {
+        $this->v3Hooks = [];
+        $this->v3GlobalOptions = [];
+        $this->v3Flows = [];
+        $this->v3Jobs = [];
+        $this->rootKeys = [];
+        $this->body = null;
+
+        return $this;
+    }
+
+    /**
+     * Replace everything at once, for the configurations that are the rows of
+     * a data provider. A section that is empty is left out of the file.
+     * @param array<string, mixed> $config
+     */
+    public function setV3Config(array $config): self
+    {
+        $this->withoutDefaults();
+
+        $flows = $config['flows'] ?? [];
+        $this->v3Hooks = $config['hooks'] ?? [];
+        $this->v3GlobalOptions = $flows['options'] ?? [];
+        $this->v3Flows = array_diff_key($flows, ['options' => true]);
+        $this->v3Jobs = $config['jobs'] ?? [];
+        $this->rootKeys = array_diff_key($config, ['hooks' => true, 'flows' => true, 'jobs' => true]);
+
+        return $this;
+    }
+
+    /**
+     * A key at the root of the file that v3 does not have, such as `Options`
+     * and `Tools`, the ones of v2.
+     * @param mixed $value
+     */
+    public function addRootKey(string $key, $value): self
+    {
+        $this->rootKeys[$key] = $value;
+        return $this;
+    }
+
+    /** The code of a file that is not a configuration: `return true;`. */
+    public function setBody(string $php): self
+    {
+        $this->body = $php;
         return $this;
     }
 
@@ -155,12 +215,14 @@ class ConfigurationFileBuilder
             $config['jobs'] = $this->v3Jobs;
         }
 
-        return $config;
+        return $config + $this->rootKeys;
     }
 
     public function buildV3Php(): string
     {
-        return '<?php' . PHP_EOL . 'return ' . var_export($this->buildV3Array(), true) . ';';
+        $body = $this->body ?? 'return ' . var_export($this->buildV3Array(), true) . ';';
+
+        return '<?php' . PHP_EOL . $body;
     }
 
     public function buildPhp(): string

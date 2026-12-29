@@ -94,6 +94,9 @@ timeout 30 php7.4 vendor/bin/phpunit --filter='it_applies_fail_fast_via_cli_opti
 
 ### ConfigurationFileBuilder
 
+La config de un test sale **siempre** del builder. Si no sabe expresar algo, se le añade el método
+que falte; no se escribe el fichero a mano ni con `var_export`.
+
 Genera config hooks/flows/jobs. Recién construido (o tras `enableV3Mode()`) produce un flow `qa`
 con dos jobs `custom` que pasan (`phpcs_src`, `phpstan_src`) enganchado a `pre-commit`.
 
@@ -119,11 +122,32 @@ $this->configurationFileBuilder
 El nombre por defecto es `githooks.php`, que el parser acepta como fallback deprecado. Usar
 `setName('alfil.php')` cuando el test trate del lookup por nombre o del aviso de deprecación.
 
-Para una config que el builder no sabe expresar (v2, claves inválidas), escribir el fichero a mano:
+Cuando los defaults estorban, o el fichero no es una config v3 normal:
+
+| Método | Para |
+|---|---|
+| `withoutDefaults()` | empezar de cero: el fichero lleva solo lo que diga el test (también un `alfil.local.php`) |
+| `setV3Config($config)` | una config entera que llega como fila de un `@dataProvider` |
+| `addRootKey('Options', [...])` | claves raíz que no son de v3 (v2, desconocidas) |
+| `setBody('return true;')` | un fichero que no es una config |
 
 ```php
-file_put_contents($this->configPath, "<?php return ['Options' => [], 'Tools' => ['phpstan']];");
+$this->configurationFileBuilder
+    ->withoutDefaults()
+    ->addRootKey('Options', ['execution' => 'full'])
+    ->addRootKey('Tools', ['phpstan'])
+    ->buildInFileSystem();
 ```
+
+Fuera de los tests con builder propio (`Unit`, un sandbox): `new ConfigurationFileBuilder($directorio)`,
+o `file_put_contents('alfil.php', $this->configurationFileBuilder->buildV3Php())`.
+
+### Capturas de herramientas
+
+La salida de phpstan, phpcs, paratest, etc. **no** se genera: se captura de la herramienta real y va
+en `tests/fixtures/tool-outputs/` (su README dice cómo). Inventada, el test solo comprobaría que
+Alfil entiende lo que creemos que la herramienta escribe. Es la única clase de datos que no sale
+de un builder, junto con los ejemplos de `docs/`, que se leen de la página (`DocExampleTrait`).
 
 ### PhpFileBuilder
 
