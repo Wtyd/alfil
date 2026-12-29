@@ -158,6 +158,32 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
     /**
      * @test
+     * Psalm takes a relative cacheDirectory from the directory of its XML too.
+     * 3.3.0 did not read it: it looked in `.psalm/cache/` and deleted nothing.
+     */
+    public function release_psalm_takes_a_relative_cache_directory_from_the_directory_of_its_xml()
+    {
+        $qa = self::TESTS_PATH . '/qa';
+        $this->mkArtifactDir($qa);
+        $jobs = [];
+        foreach (['outside_qa' => '../.psalm-cache', 'inside_qa' => 'cache'] as $job => $cacheDirectory) {
+            $this->mkArtifactDir("$qa/$cacheDirectory");
+            file_put_contents("$qa/$cacheDirectory/file.php", 'fake');
+            file_put_contents("$qa/$job.xml", "<?xml version=\"1.0\"?>\n<psalm cacheDirectory=\"$cacheDirectory\"/>\n");
+            $jobs[$job] = ['type' => 'psalm', 'config' => "$qa/$job.xml", 'paths' => [self::TESTS_PATH . '/src']];
+        }
+        $this->writeJobConfig($jobs);
+
+        passthru("$this->alfil cache:clear --config=$this->configPath 2>&1", $exitCode);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertDirectoryDoesNotExist(self::TESTS_PATH . '/.psalm-cache');
+        $this->assertDirectoryDoesNotExist("$qa/cache");
+        $this->assertStringNotContainsString('not found', $this->getActualOutput());
+    }
+
+    /**
+     * @test
      * `%rootDir%` is the directory PHPStan is installed in, and the classic
      * way back to the project from it is `%rootDir%/../../..`. cache:clear
      * took it for the directory of the .neon and looked somewhere else.
@@ -240,13 +266,15 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
         $neon = "services:\n    -\n        class: My\\Service\n        arguments:\n            tmpDir: '/wrong'\nparameters:\n    level: 8\n";
         $this->writeArtifact(self::TESTS_PATH . '/phpstan-services.neon', $neon);
+        $defaultCache = $this->ownTmpDir() . '/phpstan';
+        $this->mkArtifactDir($defaultCache);
+        file_put_contents("$defaultCache/resultCache.php", 'fake');
 
-        passthru("$this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
+        passthru("TMPDIR={$this->ownTmpDir()} $this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
-        $output = $this->getActualOutput();
-        $this->assertStringNotContainsString('/wrong', $output);
-        $this->assertStringContainsString('phpstan', $output);
+        $this->assertStringNotContainsString('/wrong', $this->getActualOutput());
+        $this->assertFileDoesNotExist("$defaultCache/resultCache.php");
     }
 
     /**
@@ -266,7 +294,7 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
         $this->writeArtifact(self::TESTS_PATH . '/phpstan-env.neon', "parameters:\n    tmpDir: %env.HOME%/qa-cache\n");
 
-        passthru("$this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
+        passthru("TMPDIR={$this->ownTmpDir()} $this->alfil cache:clear phpstan_src --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
         $this->assertStringContainsString('placeholder', $this->getActualOutput());
@@ -315,11 +343,11 @@ class CacheClearReleaseTest extends ReleaseTestCase
             ],
         ]);
 
-        $expected = sys_get_temp_dir() . '/rector_cached_files';
+        $expected = $this->ownTmpDir() . '/rector_cached_files';
         $this->mkArtifactDir($expected);
         file_put_contents("$expected/cache.bin", 'fake');
 
-        passthru("$this->alfil cache:clear rector_src --config=$this->configPath 2>&1", $exitCode);
+        passthru("TMPDIR={$this->ownTmpDir()} $this->alfil cache:clear rector_src --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
         $this->assertDirectoryDoesNotExist($expected);
@@ -400,7 +428,7 @@ class CacheClearReleaseTest extends ReleaseTestCase
             ],
         ]);
 
-        passthru("$this->alfil cache:clear rector_src --config=$this->configPath 2>&1", $exitCode);
+        passthru("TMPDIR={$this->ownTmpDir()} $this->alfil cache:clear rector_src --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
         $output = $this->getActualOutput();
@@ -511,7 +539,7 @@ class CacheClearReleaseTest extends ReleaseTestCase
             ],
         ]);
 
-        passthru("$this->alfil cache:clear rector_src --config=$this->configPath 2>&1", $exitCode);
+        passthru("TMPDIR={$this->ownTmpDir()} $this->alfil cache:clear rector_src --config=$this->configPath 2>&1", $exitCode);
 
         $this->assertEquals(0, $exitCode);
         $output = $this->getActualOutput();
@@ -531,6 +559,16 @@ class CacheClearReleaseTest extends ReleaseTestCase
             ->setV3Flows(['qa' => ['jobs' => array_keys($jobs)]])
             ->setV3Jobs($jobs);
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+    }
+
+    /**
+     * A temp dir for the command alone: the default caches are in it, and the
+     * ones in /tmp belong to whoever runs the tests.
+     */
+    private function ownTmpDir(): string
+    {
+        $this->mkArtifactDir(self::TESTS_PATH . '/tmp');
+        return self::TESTS_PATH . '/tmp';
     }
 
     private function writeArtifact(string $path, string $content): string

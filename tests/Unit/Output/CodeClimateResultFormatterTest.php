@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Output;
 
+use Tests\Unit\Output\ToolOutputParser\FixtureOutput;
 use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Execution\FlowResult;
 use Wtyd\Alfil\Execution\JobResult;
@@ -11,6 +12,8 @@ use Wtyd\Alfil\Output\CodeClimateResultFormatter;
 
 class CodeClimateResultFormatterTest extends UnitTestCase
 {
+    use FixtureOutput;
+
     /** @test */
     function it_produces_valid_code_climate_json()
     {
@@ -134,6 +137,39 @@ class CodeClimateResultFormatterTest extends UnitTestCase
         $data2 = json_decode($formatter->format($result), true);
 
         $this->assertSame($data1[0]['fingerprint'], $data2[0]['fingerprint']);
+    }
+
+    /** @return array<string, array{0: string, 1: string, 2: string}> */
+    function firstIssueOfEachTool(): array
+    {
+        return [
+            'psalm'         => ['psalm', 'psalm/F_json_errors.stdout', 'f1902fa53059b44884a38378f97fa215'],
+            'phpmd'         => ['phpmd', 'phpmd/F_json_errors.stdout', 'cc325513f036c7574a960327a904915b'],
+            'parallel-lint' => ['parallel-lint', 'parallel-lint/F_json_errors.stdout', 'ca0eae5cc9b5f0aa4256ffb845235b09'],
+            'php-cs-fixer'  => ['php-cs-fixer', 'php-cs-fixer/D_gitlab_diff.stdout', '5fce78bba27a4eeb6cfa64fd607729b5'],
+            'rector'        => ['rector', 'rector/D_json_changes_and_error.stdout', 'bb755f01b71e0a7d43cf49e8d1b66f8b'],
+            'phpcpd'        => ['phpcpd', 'phpcpd-next/E_tags_and_scores.stdout', 'f648223ce9b7badf5a4ab3538746ed3a'],
+        ];
+    }
+
+    /**
+     * GitLab matches the issues of two pipelines by this value. If it changes, the
+     * first merge request after updating Alfil shows all of them as new: change it
+     * only on purpose, and say so in the changelog. phpstan and phpcs are not here
+     * because theirs depends on the folder of the project; on Windows, that of
+     * phpmd does too.
+     *
+     * @test
+     * @dataProvider firstIssueOfEachTool
+     * @requires OS Linux|Darwin
+     */
+    function the_fingerprint_of_an_issue_does_not_change_from_one_version_to_the_next(string $tool, string $sample, string $fingerprint)
+    {
+        $job = new JobResult('job', false, '', '1s', false, null, $tool, 1, ['src'], false, null, $this->fixture($sample));
+
+        $issues = json_decode((new CodeClimateResultFormatter())->format(new FlowResult('qa', [$job], '1s')), true);
+
+        $this->assertSame($fingerprint, $issues[0]['fingerprint']);
     }
 
     /** @test */

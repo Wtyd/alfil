@@ -57,15 +57,27 @@ class RuntimeDiagnosticsReleaseTest extends ReleaseTestCase
         $this->assertSame($version, $decoded['runtime']['githooksVersion'] ?? null);
     }
 
-    /** @test */
-    public function diag_block_version_is_the_real_version_not_unknown(): void
+    /** @return array<string, array{0: string}> */
+    public function commandsThatRunJobs(): array
     {
-        passthru("$this->alfil flow qa --diag --config=$this->configPath 2>&1", $exitCode);
+        return ['flow' => ['flow qa'], 'flows' => ['flows qa'], 'job' => ['job noop']];
+    }
+
+    /**
+     * And the block goes before anything else, or it would not be in the log of a
+     * run that hangs. Each command has its own runner, which prints it.
+     *
+     * @test
+     * @dataProvider commandsThatRunJobs
+     */
+    public function diag_block_version_is_the_real_version_not_unknown(string $command): void
+    {
+        passthru("env -u GITHUB_ACTIONS -u GITLAB_CI $this->alfil $command --diag --config=$this->configPath 2>/dev/null", $exitCode);
 
         $output = $this->getActualOutput();
         $this->assertSame(0, $exitCode);
-        // The compact --diag line starts with "alfil <version> on <platform> …".
-        $this->assertStringContainsString('alfil ', $output);
+        // The compact --diag line starts with "alfil <version> · <platform> …".
+        $this->assertMatchesRegularExpression('/\Aalfil \S+ · [^\n]+\nSettings:\n/', $output);
         $this->assertStringNotContainsString('alfil unknown', $output);
     }
 }

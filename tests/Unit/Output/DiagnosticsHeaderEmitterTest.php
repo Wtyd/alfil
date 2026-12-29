@@ -81,29 +81,36 @@ class DiagnosticsHeaderEmitterTest extends UnitTestCase
      * @dataProvider structuredFormatOnSymfonyStyle
      * On a SymfonyStyle a structured format has an error side to write to,
      * but the header goes there only with --show-progress: without it stderr
-     * stays silent (the contract for runs from CI, pipes and agents).
+     * stays silent (the contract for runs from CI, pipes and agents), although
+     * --diag asks for the block.
      */
     public function structured_format_on_symfony_style_writes_to_stderr_only_with_show_progress(
+        Diagnostics $diagnostics,
+        bool $diag,
         bool $showProgress,
-        bool $expectHeader
+        string $expectedHeader
     ): void {
         $stream = fopen('php://memory', 'w+');
         $this->assertIsResource($stream);
         $style = new SymfonyStyle(new ArrayInput([]), new StreamOutput($stream));
 
-        $this->emitter->emit($this->inCi(), self::TS, false, new HeaderOptions('json', $showProgress), $style);
+        $this->emitter->emit($diagnostics, self::TS, $diag, new HeaderOptions('json', $showProgress), $style);
 
         rewind($stream);
         $captured = (string) stream_get_contents($stream);
-        $this->assertSame($expectHeader, strpos($captured, 'alfil 3.5.0 on linux · gitlab-ci · ' . self::TS) !== false);
+        $this->assertSame($expectedHeader, strtok($captured, "\r\n") ?: '');
     }
 
-    /** @return array<string, array{bool, bool}> */
+    /** @return array<string, array{Diagnostics, bool, bool, string}> */
     public function structuredFormatOnSymfonyStyle(): array
     {
+        $inCi = 'alfil 3.5.0 on linux · gitlab-ci · ' . self::TS;
+        $local = 'alfil 3.5.0 · linux · cpus=8 (cgroup limit: none) · mem=12000 MB / 16000 MB · load=1.20 / 0.80 / 0.50 · ' . self::TS;
         return [
-            'without --show-progress → silent' => [false, false],
-            'with --show-progress → stderr'    => [true, true],
+            'without --show-progress → silent'               => [$this->inCi(), false, false, ''],
+            'with --show-progress → stderr'                  => [$this->inCi(), false, true, $inCi],
+            'local, --diag, without --show-progress → silent' => [$this->local(), true, false, ''],
+            'local, --diag, with --show-progress → stderr'   => [$this->local(), true, true, $local],
         ];
     }
 }

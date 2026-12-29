@@ -165,6 +165,88 @@ class MultiReportReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * A red pipeline is read in its reports: whatever made the run fail, the four
+     * are there, whole, with the issues of the tool that did finish. Also in a
+     * folder that a clone does not have yet.
+     *
+     * @test
+     * @dataProvider failedRuns
+     *
+     * @param array<string, array<string, mixed>> $jobs
+     * @param array<string, string> $outcome
+     */
+    public function phar_writes_every_report_of_a_run_that_fails(string $flags, int $toolExit, array $jobs, array $outcome): void
+    {
+        $executable = self::TESTS_PATH . '/phpmd';
+        $printed = getcwd() . '/tests/fixtures/tool-outputs/phpmd/F_json_errors.stdout';
+        file_put_contents($executable, "#!/bin/sh\ncat '$printed'\nexit $toolExit\n");
+        chmod($executable, 0755);
+        $jobs = ['tool' => ['type' => 'phpmd', 'executable-path' => realpath($executable), 'paths' => ['src']]] + $jobs;
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => array_keys($jobs)]])
+            ->setV3Jobs($jobs);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $reports = [];
+        foreach (['json', 'junit', 'codeclimate', 'sarif'] as $format) {
+            $reports[$format] = self::TESTS_PATH . "/build/reports/qa.$format";
+            $flags .= strpos($flags, "--format=$format") === false ? " --report-$format=" : ' --output=';
+            $flags .= $reports[$format];
+        }
+
+        passthru("$this->alfil flow qa $flags --config=$this->configPath > /dev/null 2>&1", $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $json = json_decode((string) file_get_contents($reports['json']), true);
+        $said = [];
+        foreach ($json['jobs'] as $job) {
+            $said[$job['name']] = $job['skipReason'] ?? $job['killedReason'] ?? ($job['success'] ? 'passed' : 'failed');
+        }
+        $this->assertSame([false, $outcome], [$json['success'], $said]);
+
+        $junit = new \DOMDocument();
+        $this->assertTrue($junit->load($reports['junit']));
+        $testcases = [];
+        foreach ($junit->getElementsByTagName('testcase') as $testcase) {
+            $testcases[] = $testcase->getAttribute('name');
+        }
+        $this->assertSame(array_keys($outcome), $testcases);
+
+        $rules = ['ShortClassName', 'UndefinedVariable'];
+        $codeClimate = json_decode((string) file_get_contents($reports['codeclimate']), true);
+        $this->assertSame($rules, array_column($codeClimate, 'check_name'));
+        $sarif = json_decode((string) file_get_contents($reports['sarif']), true);
+        $this->assertSame(['2.1.0', $rules], [$sarif['version'], array_column($sarif['runs'][0]['results'], 'ruleId')]);
+    }
+
+    /**
+     * What makes the run fail, alone in each row. The tool ends well but for the
+     * rows where it is the one that fails. Factor table: factors-reports.md, section 1.
+     */
+    public function failedRuns(): array
+    {
+        $echo = ['type' => 'custom', 'script' => 'echo ran'];
+        $stuck = ['type' => 'custom', 'script' => 'sleep 5', 'timeout' => 1];
+        $slow = ['type' => 'custom', 'script' => 'sleep 1.2'];
+        // The limit is above what Alfil takes: a job is a copy of it for an instant.
+        $hungry = ['type' => 'custom', 'script' => PHP_BINARY . ' -d memory_limit=-1 tests/Fixtures/scripts/memory-burner.php 160 5'];
+
+        return [
+            'a job' => ['', 2, ['next' => $echo], ['tool' => 'failed', 'next' => 'passed']],
+            'a job · the main format in a file' => ['--format=junit', 2, ['next' => $echo], ['tool' => 'failed', 'next' => 'passed']],
+            'a job, with fail-fast' => [
+                '--fail-fast', 2, ['next' => $echo], ['tool' => 'failed', 'next' => 'skipped by fail-fast'],
+            ],
+            'the timeout of a job' => ['', 0, ['stuck' => $stuck], ['tool' => 'passed', 'stuck' => 'timeout of 1s exceeded']],
+            'the memory budget' => [
+                '--memory-fail-above=128', 0, ['hungry' => $hungry], ['tool' => 'passed', 'hungry' => 'flow memory-budget exceeded'],
+            ],
+            'the time budget, with every job well' => [
+                '--fail-after=1', 0, ['slow' => $slow], ['tool' => 'passed', 'slow' => 'passed'],
+            ],
+        ];
+    }
+
+    /**
      * BUG-20 (3.4) — `reports` declared at `flows.options` must cascade
      * per-key when a flow declares its own `options:` block. End-to-end
      * check: the SARIF report file must exist after the run.

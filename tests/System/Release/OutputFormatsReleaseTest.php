@@ -93,7 +93,14 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         return [
             'flow: OK/KO lines'          => ['flow qa'],
             'flow --dry-run: job names'  => ['flow qa --dry-run'],
+            'flows: OK/KO lines'         => ['flows qa'],
+            'flows --dry-run: job names' => ['flows qa --dry-run'],
+            'job: KO line'               => ['job ko_job'],
+            'job --dry-run: job name'    => ['job ko_job --dry-run'],
+            'hook:run: OK/KO lines'      => ['hook:run pre-commit'],
             'conf:check: headings'       => ['conf:check'],
+            'status: legend'             => ['status'],
+            'system:info: heading'       => ['system:info'],
             'hook: install line'         => ['hook'],
         ];
     }
@@ -419,6 +426,79 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * Whatever else the run has to say, stdout is the report, byte for byte, and
+     * stderr has only what was asked for. PHP without a php.ini, as in its Docker
+     * images, shows its own warnings: one of the binary would land in stdout.
+     *
+     * @test
+     * @dataProvider channels
+     */
+    public function stdout_is_the_report_and_stderr_only_what_was_asked_for(
+        string $format,
+        string $environment,
+        string $flags,
+        string $expectedStderr
+    ): void {
+        $this->configureAToolWithIssuesAndANoisyJob();
+        [$stdout, $stderr, $report] = [self::TESTS_PATH . '/stdout', self::TESTS_PATH . '/stderr', self::TESTS_PATH . '/report'];
+
+        exec(
+            "env -u GITHUB_ACTIONS -u GITLAB_CI $environment $this->alfil flow qa --format=$format --report-$format=$report"
+                . " $flags --config=$this->configPath > $stdout 2> $stderr"
+        );
+
+        $this->assertStringContainsString('UndefinedVariable', (string) file_get_contents($report));
+        $this->assertFileEquals($report, $stdout);
+        $this->assertMatchesRegularExpression(
+            '~\A' . $expectedStderr . 'Report written to: ' . $report . '\n\z~',
+            (string) file_get_contents($stderr)
+        );
+    }
+
+    /**
+     * Factor table: factors-reports.md, section 2.
+     *
+     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
+     */
+    public function channels(): array
+    {
+        $everything = '--show-progress --stats --diag --processes=4 --no-ansi';
+        $block = '(  [a-z].*\n)+';
+        $progress = '(  KO (tool|noisy) \([\d.]+m?s\)  \[[12]/2\]\n){2}Done\. 2/2 completed\.\n';
+        $everythingSaid = "alfil .*\n{$block}Settings:\n$block$progress";
+        $phpShowsItsWarnings = PHP_BINARY . ' -d display_errors=1 -d error_reporting=-1';
+
+        return [
+            'json · no CI'                           => ['json', '', '', ''],
+            'sarif · GitHub'                         => ['sarif', 'GITHUB_ACTIONS=true', '', ''],
+            'codeclimate · GitLab'                   => ['codeclimate', 'GITLAB_CI=true', '', ''],
+            'json · GitHub, every option'            => ['json', 'GITHUB_ACTIONS=true', $everything, $everythingSaid],
+            'junit · GitLab, every option'           => ['junit', 'GITLAB_CI=true', $everything, $everythingSaid],
+            'codeclimate · GitHub, every option'     => ['codeclimate', 'GITHUB_ACTIONS=true', $everything, $everythingSaid],
+            'sarif · GitLab, every option'           => ['sarif', 'GITLAB_CI=true', $everything, $everythingSaid],
+            // An Xdebug with an old configuration also speaks up.
+            'json · PHP shows its warnings'          => ['json', $phpShowsItsWarnings, '', '(Xdebug: .*\n)*'],
+        ];
+    }
+
+    /** The issues of a tool, which are all that two of the formats take, and a job whose output reads like console markup. */
+    private function configureAToolWithIssuesAndANoisyJob(): void
+    {
+        $executable = self::TESTS_PATH . '/phpmd';
+        $printed = getcwd() . '/tests/fixtures/tool-outputs/phpmd/F_json_errors.stdout';
+        file_put_contents($executable, "#!/bin/sh\ncat '$printed'\nexit 2\n");
+        chmod($executable, 0755);
+        $this->configurationFileBuilder
+            ->setV3GlobalOptions(['processes' => 1, 'fail-fast' => false])
+            ->setV3Flows(['qa' => ['jobs' => ['tool', 'noisy']]])
+            ->setV3Jobs([
+                'tool'  => ['type' => 'phpmd', 'executable-path' => realpath($executable), 'paths' => ['src']],
+                'noisy' => ['type' => 'custom', 'script' => "echo '<info>Foo</info>'; echo '<fg=red>Bar</>' >&2; exit 1"],
+            ]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+    }
+
+    /**
      * 4.1 — a job that fails without a word, or that only its own `fail-after`
      * failed, still gives the agent a reason. The section was the bare heading:
      * a block with nothing to act on.
@@ -662,26 +742,30 @@ class OutputFormatsReleaseTest extends ReleaseTestCase
         $this->assertTrue($sawIssue, 'SARIF report should contain at least one result with a location');
     }
 
-    /** @test */
+    /**
+     * The same file as `--report-*`, in place of whatever was there, and nothing
+     * is left for stdout.
+     *
+     * @test
+     */
     public function output_flag_writes_payload_to_file_for_each_structured_format(): void
     {
-        $this->configurationFileBuilder
-            ->setV3Flows(['qa' => ['jobs' => ['ok_job']]])
-            ->setV3Jobs(['ok_job' => ['type' => 'custom', 'script' => 'true']]);
-        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+        $this->configureAToolWithIssuesAndANoisyJob();
+        [$output, $report] = [self::TESTS_PATH . '/output', self::TESTS_PATH . '/report'];
 
-        $targets = [
-            'json'        => self::TESTS_PATH . '/qa.json',
-            'junit'       => self::TESTS_PATH . '/qa.xml',
-            'codeclimate' => self::TESTS_PATH . '/qa-cc.json',
-            'sarif'       => self::TESTS_PATH . '/qa.sarif',
-        ];
+        foreach (['json', 'junit', 'codeclimate', 'sarif'] as $format) {
+            file_put_contents($output, str_repeat("of an older and longer run\n", 1000));
+            file_put_contents($report, str_repeat("of an older and longer run\n", 1000));
 
-        foreach ($targets as $format => $path) {
-            @unlink($path);
-            shell_exec("$this->alfil flow qa --format=$format --output=$path --config=$this->configPath 2>/dev/null");
-            $this->assertFileExists($path, "--output=PATH should create the file for format=$format");
-            $this->assertNotSame('', (string) file_get_contents($path));
+            $stdout = (string) shell_exec(
+                "$this->alfil flow qa --format=$format --output=$output --report-$format=$report --config=$this->configPath 2>/dev/null"
+            );
+
+            $written = (string) file_get_contents($output);
+            $this->assertStringContainsString('UndefinedVariable', $written, $format);
+            $this->assertStringNotContainsString('of an older', $written, $format);
+            $this->assertFileEquals($report, $output, $format);
+            $this->assertSame('', $stdout, $format);
         }
     }
 

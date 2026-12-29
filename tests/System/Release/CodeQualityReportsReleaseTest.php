@@ -136,6 +136,68 @@ class CodeQualityReportsReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * These tools write for people unless they are asked for a report. Each
+     * executable replays a real one, and only if it gets the option of its tool:
+     * without it, or without the parser of the tool, its issues are missing.
+     *
+     * @test
+     */
+    public function phar_asks_each_tool_for_its_report_and_gives_every_issue_in_it(): void
+    {
+        $spacing = 'Squiz.ControlStructures.ControlSignature.SpaceAfter';
+        $undefined = ['UndefinedVariable', 'src/E.php', 13];
+        $tools = [
+            'phpstan'       => ['--error-format=json', [['return.type', 'src/E.php', 10], ['variable.undefined', 'src/E.php', 13]]],
+            'phpcs'         => ['--report=json', [["{$spacing}Keyword", 'src/E.php', 9], ["{$spacing}CloseParenthesis", 'src/E.php', 9]]],
+            'phpmd'         => ['json', [['ShortClassName', 'src/E.php', 5], $undefined]],
+            'psalm'         => ['--output-format=json', [['InvalidReturnStatement', 'src/E.php', 10], $undefined]],
+            'parallel-lint' => ['--json', [['SyntaxError', 'src/G.php', 5], ['SyntaxError', 'src/H.php', 3]]],
+            'rector'        => [
+                '--output-format=json',
+                [['LongArrayToShortArrayRector', 'src/F.php', 7], ['LongArrayToShortArrayRector', 'src/F.php', 13], ['RectorError', 'src/G.php', 3]],
+            ],
+        ];
+        $root = (string) getcwd();
+        $jobs = [];
+        foreach ($tools as $tool => [$option]) {
+            $sample = $tool === 'rector' ? 'D_json_changes_and_error' : 'F_json_errors';
+            $report = self::TESTS_PATH . "/$tool.json";
+            $printed = (string) file_get_contents("tests/fixtures/tool-outputs/$tool/$sample.stdout");
+            file_put_contents($report, str_replace('__CWD__', $root, $printed));
+            $executable = self::TESTS_PATH . "/$tool";
+            file_put_contents($executable, "#!/bin/sh\ncase \" \$* \" in *' $option '*) cat '$root/$report';; esac\nexit 1\n");
+            chmod($executable, 0755);
+            $jobs[$tool] = ['type' => $tool, 'executable-path' => "$root/$executable", 'paths' => [self::TESTS_PATH . '/src']];
+        }
+        $jobs['rector']['dry-run'] = true;
+        $config = self::TESTS_PATH . '/alfil.php';
+        $this->configurationFileBuilder->enableV3Mode();
+        $this->configurationFileBuilder
+            ->setV3Hooks([])
+            ->setV3GlobalOptions(['processes' => 1, 'fail-fast' => false])
+            ->setV3Flows(['qa' => ['jobs' => array_keys($jobs)]])
+            ->setV3Jobs($jobs);
+        file_put_contents($config, $this->configurationFileBuilder->buildV3Php());
+
+        $sarif = self::TESTS_PATH . '/qa.sarif';
+        $output = (string) shell_exec("$this->alfil flow qa --format=codeclimate --report-sarif=$sarif --config=$config 2>/dev/null");
+
+        $inSarif = [];
+        foreach (json_decode((string) file_get_contents($sarif), true)['runs'] as $run) {
+            foreach ($run['results'] as $result) {
+                $place = $result['locations'][0]['physicalLocation'];
+                $inSarif[$run['tool']['driver']['name']][] = [$result['ruleId'], $place['artifactLocation']['uri'], $place['region']['startLine']];
+            }
+        }
+        $inCodeClimate = array_map(static function (array $issue): array {
+            return [$issue['check_name'], $issue['location']['path'], $issue['location']['lines']['begin']];
+        }, json_decode($output, true));
+        $expected = array_combine(array_keys($tools), array_column($tools, 1));
+        $this->assertSame($expected, $inSarif);
+        $this->assertSame(array_merge(...array_values($expected)), $inCodeClimate);
+    }
+
+    /**
      * `'diff' => true` reached php-cs-fixer as `--show-diff`, which version 3
      * does not have: the job died on the option and reported nothing. The
      * executable refuses it with the same words and otherwise replays a real

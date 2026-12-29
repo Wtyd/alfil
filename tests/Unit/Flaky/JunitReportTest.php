@@ -299,8 +299,9 @@ class JunitReportTest extends UnitTestCase
     }
 
     /**
-     * What the tools really write. The fixtures are the junit files of one
-     * sample suite run under each tool, with the paths replaced by /app.
+     * What the tools really write. The fixtures are the junit files of a
+     * sample suite run under each tool, with the paths replaced by /app and
+     * the longest traces cut.
      *
      * @test
      * @dataProvider realFiles
@@ -362,6 +363,26 @@ class JunitReportTest extends UnitTestCase
                 'Sample.TearDownTest::testPassesButTearDownThrows'  => ['DomainException', 'tearDown blew up'],
             ]
             ],
+            'ParaTest 6.11' => ['paratest-6.11.xml', [
+                'Sample.SampleTest::testWithDataSets with data set "a "quoted" <ñ> & more"' => [$assertion, 'Failed asserting that 2 is less than 2.'],
+                'Sample.SampleTest::testAssertionFails'             => [$assertion, 'Failed asserting that 2 is identical to 1.'],
+                'Sample.SampleTest::testThrowsPdo'                  => ['PDOException', 'SQLSTATE[HY000] [2002] Connection refused'],
+                'Sample.SampleTest::testRisky'                      => ['PHPUnit\Framework\RiskyTestError', 'This test did not perform any assertions'],
+            ]
+            ],
+            'ParaTest 7.31' => ['paratest-7.31.xml', [
+                'Sample.SampleTest::testWithDataSets with data set "a "quoted" <ñ> & more"' => [$assertion, 'Failed asserting that 2 is less than 2.'],
+                'Sample.SampleTest::testAssertionFails'             => [$assertion, 'Failed asserting that 2 is identical to 1.'],
+                'Sample.SampleTest::testThrowsPdo'                  => ['PDOException', 'SQLSTATE[HY000] [2002] Connection refused'],
+            ]
+            ],
+            // Pest 1 names the file, and not a class, in front of the test.
+            'Pest 1.23' => ['pest-1.23.xml', [
+                'Tests.SamplePestTest::it fails an expectation'       => [$assertion, 'Failed asserting that 1 is identical to 2.'],
+                'Tests.SamplePestTest::it throws a pdo exception'     => ['PDOException', 'SQLSTATE[HY000] [2002] Connection refused'],
+                'Tests.SamplePestTest::it works with datasets with data set "a "quoted" <ñ> & more"' => [$assertion, 'Failed asserting that 2 is less than 2.'],
+            ]
+            ],
             'Pest 5.4' => ['pest-5.4.xml', [
                 'Pest.SamplePestTest::it fails an expectation'        => [$assertion, 'Failed asserting that 1 is identical to 2.'],
                 'Pest.SamplePestTest::it fails with a custom message' => [$assertion, 'the discount was not applied'],
@@ -372,6 +393,67 @@ class JunitReportTest extends UnitTestCase
                 'Pest.SamplePestTest::it works with datasets with data set "dataset "two""' => [$assertion, 'Failed asserting that 2 is less than 2.'],
                 'Pest.SamplePestTest::it works with datasets with data set "(3)"'           => [$assertion, 'Failed asserting that 3 is less than 2.'],
                 'Pest.SamplePestTest::`orders` → it applies the discount' => [$assertion, 'Failed asserting that two strings are identical.'],
+            ]
+            ],
+        ];
+    }
+
+    /**
+     * The other tests of the same files. A test without assertions is green
+     * unless the tool writes an error for it, as PHPUnit 9 and ParaTest 6 do.
+     *
+     * @test
+     * @dataProvider realFilesWithoutTheirFailures
+     *
+     * @param array<string, string> $expected
+     */
+    public function it_reads_the_tests_that_did_not_fail(string $fixture, array $expected): void
+    {
+        $tests = JunitReport::fromFile(__DIR__ . "/fixtures/$fixture")->getTests();
+
+        $this->assertSame($expected, array_diff($tests, [TestStatus::NONGREEN]));
+    }
+
+    /**
+     * @return array<string, array{string, array<string, string>}>
+     */
+    public function realFilesWithoutTheirFailures(): array
+    {
+        $paratest = [
+            'Sample.Nested.SampleTest::testPasses'                  => TestStatus::GREEN,
+            'Sample.SampleTest::testWithDataSets with data set "one"' => TestStatus::GREEN,
+            'Sample.SampleTest::testWithDataSets with data set #0'  => TestStatus::GREEN,
+            'Sample.SampleTest::testPasses'                         => TestStatus::GREEN,
+            'Sample.SampleTest::testSkipped'                        => TestStatus::NEUTRAL,
+            'Sample.SampleTest::testIncomplete'                     => TestStatus::NEUTRAL,
+        ];
+        $phpunit = [
+            'Sample.SampleTest::testPasses'                         => TestStatus::GREEN,
+            'Sample.SampleTest::testWithDataSets with data set "one"' => TestStatus::GREEN,
+            'Sample.SampleTest::testSkipped'                        => TestStatus::NEUTRAL,
+            'Sample.SampleTest::testIncomplete'                     => TestStatus::NEUTRAL,
+        ];
+        $noAssertions = ['Sample.SampleTest::testRisky' => TestStatus::GREEN];
+
+        return [
+            'PHPUnit 9.6'   => ['phpunit-9.6.xml', $phpunit],
+            'PHPUnit 13.4'  => ['phpunit-13.4.xml', $phpunit + $noAssertions],
+            'ParaTest 6.11' => ['paratest-6.11.xml', $paratest],
+            'ParaTest 7.31' => ['paratest-7.31.xml', $paratest + $noAssertions],
+            'Pest 1.23'     => ['pest-1.23.xml', [
+                'Sample.ClassTest::testPasses'                                         => TestStatus::GREEN,
+                'Tests.SamplePestTest::it passes'                                      => TestStatus::GREEN,
+                'Tests.SamplePestTest::it works with datasets with data set "one"'     => TestStatus::GREEN,
+                'Tests.SamplePestTest::it is skipped'                                  => TestStatus::NEUTRAL,
+                'Tests.SamplePestTest::it is incomplete'                               => TestStatus::NEUTRAL,
+                'Tests.SamplePestTest::it has no assertions'                           => TestStatus::GREEN,
+            ]
+            ],
+            'Pest 5.4'      => ['pest-5.4.xml', [
+                'Pest.SamplePestTest::it passes'                                       => TestStatus::GREEN,
+                'Pest.SamplePestTest::it works with datasets with data set "dataset "one""' => TestStatus::GREEN,
+                'Pest.SamplePestTest::it is skipped'                                   => TestStatus::NEUTRAL,
+                'Pest.SamplePestTest::it is a todo'                                    => TestStatus::NEUTRAL,
             ]
             ],
         ];

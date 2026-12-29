@@ -42,8 +42,16 @@ class HistoryPersistenceTest extends SystemTestCase
 
     private function historyCount(): int
     {
+        return count($this->keptRuns());
+    }
+
+    /**
+     * @return string[]
+     */
+    private function keptRuns(): array
+    {
         // The directory also holds the .gitignore that keeps it out of git.
-        return count(array_filter(Storage::files(RunHistoryStore::HISTORY_DIR), static function (string $file): bool {
+        return array_values(array_filter(Storage::files(RunHistoryStore::HISTORY_DIR), static function (string $file): bool {
             return substr($file, -5) === '.json';
         }));
     }
@@ -111,6 +119,77 @@ class HistoryPersistenceTest extends SystemTestCase
         $this->artisan("flows qa --save-history --config=$this->configPath")->assertExitCode(0);
 
         $this->assertSame(1, $this->historyCount());
+    }
+
+    /**
+     * @test
+     * @dataProvider commandsThatKeepTheirRuns
+     */
+    public function a_run_that_fails_is_kept_with_its_result(string $command): void
+    {
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Flows(['qa' => ['jobs' => ['ok', 'ko']], 'lint' => ['jobs' => ['ok']]])
+            ->setV3Jobs(['ok' => ['type' => 'custom', 'script' => 'true'], 'ko' => ['type' => 'custom', 'script' => 'false']])
+            ->buildInFileSystem();
+
+        $this->artisan("$command --save-history --config=$this->configPath")->assertExitCode(1);
+
+        $this->assertSame(1, $this->historyCount());
+        $run = json_decode(Storage::get($this->keptRuns()[0]), true);
+        $this->assertSame([false, 1, 1, 0], [$run['success'], $run['passed'], $run['failed'], $run['skipped']]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function commandsThatKeepTheirRuns(): array
+    {
+        return ['flow' => ['flow qa'], 'flows' => ['flows qa lint']];
+    }
+
+    /**
+     * The rows of the table of what is kept (tests/Unit/History/factors.md)
+     * where the global size and the one of the flow disagree, or the command
+     * keeps nothing. The job leaves a mark: nothing kept is not nothing run.
+     *
+     * @test
+     * @dataProvider historySizes
+     *
+     * @param string[] $kept the flow each kept run is filed under
+     */
+    public function the_history_size_that_counts_is_the_one_of_the_command(string $command, ?int $global, ?int $ofTheFlow, array $kept): void
+    {
+        $mark = self::TESTS_PATH . '/ran';
+        $flow = ['jobs' => ['ok']] + ($ofTheFlow === null ? [] : ['options' => ['history-size' => $ofTheFlow]]);
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3Hooks(['pre-push' => ['qa']])
+            ->setV3Flows(['qa' => $flow, 'lint' => $flow])
+            ->setV3Jobs(['ok' => ['type' => 'custom', 'script' => "touch $mark"]])
+            ->setV3GlobalOptions($global === null ? [] : ['history-size' => $global])
+            ->buildInFileSystem();
+
+        $this->artisan("$command --config=$this->configPath")->assertExitCode(0);
+
+        $this->assertFileExists($mark);
+        $this->assertSame($kept, preg_replace('/^.*\/\d{8}-\d{6}-(.+)\.json$/', '$1', $this->keptRuns()));
+    }
+
+    /**
+     * @return array<string, array{string, int|null, int|null, string[]}>
+     */
+    public function historySizes(): array
+    {
+        return [
+            'flow: its own 0 over a global size'          => ['flow qa', 30, 0, []],
+            'flow: its own 0, but --save-history'         => ['flow qa --save-history', 30, 0, ['qa']],
+            'flow: its own size and no global one'        => ['flow qa', null, 5, ['qa']],
+            'flows: the 0 of each flow is not looked at'  => ['flows qa lint', 30, 0, ['qa+lint']],
+            'flows: nor is the size of each flow'         => ['flows qa lint', null, 5, []],
+            'job: keeps nothing'                          => ['job ok', 30, null, []],
+            'hook:run: keeps nothing'                     => ['hook:run pre-push', 30, null, []],
+        ];
     }
 
     /** @test */

@@ -30,38 +30,78 @@ class CIIntegrationReleaseTest extends ReleaseTestCase
         $this->configurationFileBuilder->enableV3Mode();
     }
 
-    /** @test */
+    /**
+     * Each job in a group of its own, that has to be closed however the job ends:
+     * if not, it takes in the rest of the log. What each CI and each number of
+     * processes is asked here is in factors-reports.md, section 3.
+     *
+     * @test
+     */
     public function github_actions_annotations_are_emitted_when_env_var_is_set(): void
     {
         $this->configurationFileBuilder
-            ->setV3Flows(['qa' => ['jobs' => ['fail_with_file_location']]])
+            ->setV3Flows(['qa' => ['jobs' => ['ok_job', 'fail_with_file_location', 'stuck_job', 'last_job']]])
             ->setV3Jobs([
+                'ok_job'                  => ['type' => 'custom', 'script' => 'echo fine'],
                 'fail_with_file_location' => [
                     'type'   => 'custom',
                     'script' => 'echo "src/Broken.php:42: Unexpected error" && exit 1',
                 ],
+                'stuck_job'               => ['type' => 'custom', 'script' => 'echo "src/Stuck.php on line 7" && sleep 5', 'timeout' => 1],
+                'last_job'                => ['type' => 'custom', 'script' => 'echo bye'],
             ]);
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
         passthru(
-            "GITHUB_ACTIONS=true $this->alfil flow qa --config=$this->configPath 2>&1",
+            "GITHUB_ACTIONS=true $this->alfil flow qa --processes=1 --config=$this->configPath 2>&1",
             $exitCode
         );
 
-        $output = $this->getActualOutput();
-        $this->assertNotSame(0, $exitCode);
-        $this->assertStringContainsString('::group::fail_with_file_location', $output);
-        $this->assertStringContainsString('::error file=src/Broken.php,line=42::', $output);
-        $this->assertStringContainsString('::endgroup::', $output);
+        $this->assertSame(1, $exitCode);
+        preg_match('/^::group::.*^::endgroup::$/ms', $this->getActualOutput(), $groups);
+        // Against the margin there are only the commands for GitHub and what the jobs print.
+        $this->assertSame([
+            '::group::ok_job',
+            'fine',
+            '::endgroup::',
+            '::group::fail_with_file_location',
+            'src/Broken.php:42: Unexpected error',
+            '::error file=src/Broken.php,line=42::src/Broken.php:42: Unexpected error',
+            '::endgroup::',
+            '::group::stuck_job',
+            'src/Stuck.php on line 7',
+            'Job killed: timeout of 1s exceeded',
+            '::error file=src/Stuck.php,line=7::src/Stuck.php on line 7',
+            '::endgroup::',
+            '::group::last_job',
+            'bye',
+            '::endgroup::',
+        ], array_values(preg_grep('/^\S/', explode("\n", $groups[0] ?? '')) ?: []));
     }
 
-    /** @test */
-    public function ci_annotations_are_suppressed_when_no_ci_flag_is_passed(): void
+    /** @return array<string, array{0: int}> */
+    public function waysOfShowingAJob(): array
+    {
+        return [
+            'one process · as it prints'             => [1],
+            'several · at the end, if it has failed' => [2],
+        ];
+    }
+
+    /**
+     * What is left is the text of a run outside CI, but for the runner's block at
+     * the top. One job needs the other so that both runs end them in the same order.
+     *
+     * @test
+     * @dataProvider waysOfShowingAJob
+     */
+    public function ci_annotations_are_suppressed_when_no_ci_flag_is_passed(int $processes): void
     {
         $this->configurationFileBuilder
-            ->setV3Flows(['qa' => ['jobs' => ['fail_with_file_location']]])
+            ->setV3Flows(['qa' => ['jobs' => ['ok_job', ['job' => 'fail_with_file_location', 'needs' => ['ok_job']]]]])
             ->setV3Jobs([
+                'ok_job'                  => ['type' => 'custom', 'script' => 'echo fine'],
                 'fail_with_file_location' => [
                     'type'   => 'custom',
                     'script' => 'echo "src/Broken.php:42: Unexpected error" && exit 1',
@@ -70,14 +110,17 @@ class CIIntegrationReleaseTest extends ReleaseTestCase
 
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru(
-            "GITHUB_ACTIONS=true $this->alfil flow qa --no-ci --config=$this->configPath 2>&1",
-            $exitCode
-        );
+        $textOf = function (string $environment, string $option = '') use ($processes): string {
+            $command = "$this->alfil flow qa $option --processes=$processes --config=$this->configPath";
+            $output = (string) shell_exec("env -u GITHUB_ACTIONS -u GITLAB_CI $environment $command 2>&1");
+            $plain = (string) preg_replace(['/\e\[[\d;]*m/', '/\d[\d.]*m?s\b/'], ['', 'TIME'], $output);
+            return (string) strstr($plain, 'Settings:');
+        };
+        $outsideCi = $textOf('');
 
-        $output = $this->getActualOutput();
-        $this->assertStringNotContainsString('::group::', $output);
-        $this->assertStringNotContainsString('::error file=', $output);
+        $this->assertStringContainsString('src/Broken.php:42: Unexpected error', $outsideCi);
+        $this->assertSame($outsideCi, $textOf('GITHUB_ACTIONS=true', '--no-ci'));
+        $this->assertSame($outsideCi, $textOf('GITLAB_CI=true', '--no-ci'));
     }
 
     /**
@@ -103,11 +146,6 @@ class CIIntegrationReleaseTest extends ReleaseTestCase
         @mkdir($src, 0777, true);
         file_put_contents("$src/Broken.php", "<?php\nfunction foo( {\n");
 
-        $linter = '/var/www/html1/vendor/bin/parallel-lint';
-        if (!is_file($linter)) {
-            $this->markTestSkipped('parallel-lint binary not present in vendor/bin');
-        }
-
         $reportPath = self::TESTS_PATH . '/humanise-cc.json';
         @unlink($reportPath);
 
@@ -116,7 +154,7 @@ class CIIntegrationReleaseTest extends ReleaseTestCase
             ->setV3Jobs([
                 'lint_src' => [
                     'type'            => 'parallel-lint',
-                    'executable-path' => $linter,
+                    'executable-path' => 'vendor/bin/parallel-lint',
                     'paths'           => [$src],
                 ],
             ]);
@@ -221,24 +259,46 @@ class CIIntegrationReleaseTest extends ReleaseTestCase
      * run because the detector checks it first, and the release pipeline
      * itself runs on GitHub Actions.
      *
+     * GitLab does not admit one inside another. `stuck_job` starts the first and
+     * ends the last: the others come and go meanwhile.
+     *
      * @test
      */
     public function gitlab_ci_sections_are_named_after_alfil(): void
     {
         $this->configurationFileBuilder
-            ->setV3Flows(['qa' => ['jobs' => ['ok_job', 'ko_job']]])
+            ->setV3Flows(['qa' => ['jobs' => ['stuck_job', 'ok_job', 'ko_job']]])
             ->setV3Jobs([
-                'ok_job' => ['type' => 'custom', 'script' => 'true'],
-                'ko_job' => ['type' => 'custom', 'script' => 'echo "src/Broken.php:42: Unexpected error" && exit 1'],
+                'stuck_job' => ['type' => 'custom', 'script' => 'echo "src/Stuck.php on line 7" && sleep 5', 'timeout' => 1],
+                'ok_job'    => ['type' => 'custom', 'script' => 'true'],
+                'ko_job'    => ['type' => 'custom', 'script' => 'echo "src/Broken.php:42: Unexpected error" && exit 1'],
             ]);
         file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
 
-        passthru("env -u GITHUB_ACTIONS GITLAB_CI=true $this->alfil flow qa --config=$this->configPath 2>&1", $exitCode);
+        passthru("env -u GITHUB_ACTIONS GITLAB_CI=true $this->alfil flow qa --processes=4 --config=$this->configPath 2>&1", $exitCode);
 
-        preg_match_all('/section_(?:start|end):\d+:([a-z_0-9]+)/', $this->getActualOutput(), $matches);
-        $sections = array_values(array_unique($matches[1]));
-        sort($sections);
+        $afterTheSettings = preg_replace('/\A.*?\nSettings:\n(?:  [\w-]+ += [^\n]*\n)+/s', '', $this->getActualOutput());
+        $ids = $sections = [];
+        $outside = preg_replace_callback(
+            '/\e\[0Ksection_start:\d+:(\w+)\[collapsed=(\w+)\]\r\e\[0K(\w+)\n((?:(?!section_start).)*?)\e\[0Ksection_end:\d+:\1\r\e\[0K\n/s',
+            static function (array $section) use (&$ids, &$sections): string {
+                $ids[] = $section[1];
+                $said = preg_grep('/^(?!Results)\S/', explode("\n", $section[4])) ?: [];
+                $sections[$section[3]] = [$section[2] === 'true' ? 'folded' : 'open', array_values($said)];
+                return '';
+            },
+            (string) $afterTheSettings
+        );
+        ksort($sections);
+
         $this->assertSame(1, $exitCode);
-        $this->assertSame(['alfil_job_1', 'alfil_job_2', 'alfil_summary'], $sections);
+        $this->assertSame('', $outside, 'It is in no section, or in one that crosses another');
+        $this->assertSame(['alfil_job_1', 'alfil_job_2', 'alfil_job_3', 'alfil_summary'], $ids);
+        $this->assertSame([
+            'Summary'   => ['open', []],
+            'ko_job'    => ['open', ['src/Broken.php:42: Unexpected error']],
+            'ok_job'    => ['folded', []],
+            'stuck_job' => ['open', ['src/Stuck.php on line 7', 'Job killed: timeout of 1s exceeded']],
+        ], $sections);
     }
 }

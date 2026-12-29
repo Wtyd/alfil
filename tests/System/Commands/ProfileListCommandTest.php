@@ -13,7 +13,7 @@ use Wtyd\Alfil\Utils\Storage;
  */
 class ProfileListCommandTest extends SystemTestCase
 {
-    private function seedRun(string $timestamp, string $totalTime, int $passed, int $failed): void
+    private function seedRun(string $timestamp, string $totalTime, int $passed, int $failed, int $skipped = 0): void
     {
         $payload = [
             'version'   => 2,
@@ -21,7 +21,7 @@ class ProfileListCommandTest extends SystemTestCase
             'totalTime' => $totalTime,
             'passed'    => $passed,
             'failed'    => $failed,
-            'skipped'   => 0,
+            'skipped'   => $skipped,
             'runtime'   => ['startedAt' => substr($timestamp, 0, 4) . '-01-01T10:00:00+00:00'],
             'jobs'      => [],
         ];
@@ -36,27 +36,66 @@ class ProfileListCommandTest extends SystemTestCase
             ->assertExitCode(0);
     }
 
-    /** @test */
+    /**
+     * Oldest first. No two runs share a figure, so a swapped column shows.
+     *
+     * @test
+     */
     public function it_lists_persisted_runs_in_a_table(): void
     {
         $this->seedRun('20260101-100000', '1.50s', 3, 0);
-        $this->seedRun('20260102-100000', '2.50s', 2, 1);
+        $this->seedRun('20240101-100000', '2.50s', 2, 1);
+        $this->seedRun('20250101-100000', '12.75s', 5, 4);
+        $this->seedRun('20230101-100000', '0.05s', 10, 7);
 
         $this->artisan('profile:list qa')
-            ->containsStringInOutput('1.50s')
-            ->containsStringInOutput('2.50s')
+            ->expectsTable(
+                ['Timestamp', 'Total time', 'Passed', 'Failed'],
+                [
+                    ['2023-01-01T10:00:00+00:00', '0.05s', '10', '7'],
+                    ['2024-01-01T10:00:00+00:00', '2.50s', '2', '1'],
+                    ['2025-01-01T10:00:00+00:00', '12.75s', '5', '4'],
+                    ['2026-01-01T10:00:00+00:00', '1.50s', '3', '0'],
+                ]
+            )
             ->assertExitCode(0);
     }
 
-    /** @test */
+    /** @test The whole document: what the table shows, plus the skipped jobs and the file. */
     public function json_format_lists_runs(): void
     {
-        $this->seedRun('20260101-100000', '1.50s', 3, 0);
+        $this->seedRun('20260101-100000', '1.50s', 3, 0, 2);
+        $this->seedRun('20250101-100000', '2.50s', 4, 1);
 
-        $this->artisan('profile:list qa --format=json')
-            ->containsStringInOutput('"count": 1')
-            ->containsStringInOutput('"totalTime": "1.50s"')
-            ->assertExitCode(0);
+        ob_start();
+        $this->artisan('profile:list qa --format=json')->assertExitCode(0)->run();
+
+        $this->assertSame(
+            [
+                'flow'  => 'qa',
+                'count' => 2,
+                'runs'  => [
+                    [
+                        'timestamp' => '2025-01-01T10:00:00+00:00', 'totalTime' => '2.50s',
+                        'passed' => 4, 'failed' => 1, 'skipped' => 0, 'file' => '20250101-100000-qa.json',
+                    ],
+                    [
+                        'timestamp' => '2026-01-01T10:00:00+00:00', 'totalTime' => '1.50s',
+                        'passed' => 3, 'failed' => 0, 'skipped' => 2, 'file' => '20260101-100000-qa.json',
+                    ],
+                ],
+            ],
+            json_decode((string) ob_get_clean(), true)
+        );
+    }
+
+    /** @test */
+    public function json_format_of_an_empty_history_is_an_empty_list(): void
+    {
+        ob_start();
+        $this->artisan('profile:list qa --format=json')->assertExitCode(0)->run();
+
+        $this->assertSame(['flow' => 'qa', 'count' => 0, 'runs' => []], json_decode((string) ob_get_clean(), true));
     }
 
     /** @test */

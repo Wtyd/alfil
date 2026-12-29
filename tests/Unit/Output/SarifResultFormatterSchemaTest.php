@@ -6,7 +6,10 @@ namespace Tests\Unit\Output;
 
 use JsonSchema\Constraints\Constraint;
 use JsonSchema\Validator;
+use Tests\Unit\Output\ToolOutputParser\FixtureOutput;
 use Tests\Utils\TestCase\UnitTestCase;
+use Wtyd\Alfil\Configuration\Deprecation;
+use Wtyd\Alfil\Configuration\ValidationResult;
 use Wtyd\Alfil\Execution\FlowResult;
 use Wtyd\Alfil\Execution\JobResult;
 use Wtyd\Alfil\Output\SarifResultFormatter;
@@ -29,6 +32,8 @@ use Wtyd\Alfil\Output\SarifResultFormatter;
  */
 class SarifResultFormatterSchemaTest extends UnitTestCase
 {
+    use FixtureOutput;
+
     private const SCHEMA_PATH = __DIR__ . '/../../Fixtures/sarif/sarif-schema-2.1.0.json';
     private const GOLDEN_PATH = __DIR__ . '/../../Fixtures/sarif/golden-with-violations.json';
 
@@ -59,6 +64,55 @@ class SarifResultFormatterSchemaTest extends UnitTestCase
 
         $errors = $this->validateAgainstSchema($sarifDecoded, $schema);
         $this->assertSame([], $errors, 'Formatter output does not comply with SARIF 2.1.0: ' . PHP_EOL . implode(PHP_EOL, $errors));
+    }
+
+    /**
+     * @test
+     * @dataProvider everyShapeOfTheReport
+     *
+     * @param string[] $drivers
+     */
+    public function every_shape_of_the_report_validates_against_official_schema(FlowResult $result, array $drivers)
+    {
+        $schema = json_decode((string) file_get_contents(self::SCHEMA_PATH));
+        $sarif = json_decode((new SarifResultFormatter())->format($result));
+
+        $this->assertSame($drivers, array_map(static function (\stdClass $run): string {
+            return $run->tool->driver->name;
+        }, $sarif->runs));
+        $this->assertSame([], $this->validateAgainstSchema($sarif, $schema));
+    }
+
+    /** @return array<string, array{0: FlowResult, 1: string[]}> */
+    public function everyShapeOfTheReport(): array
+    {
+        $samples = [
+            'phpstan'       => 'phpstan/F_json_errors',
+            'phpcs'         => 'phpcs/F_json_errors',
+            'phpmd'         => 'phpmd/F_json_errors',
+            'psalm'         => 'psalm/F_json_errors',
+            'parallel-lint' => 'parallel-lint/F_json_errors',
+            // The only one with issues of level `note`: the clones it has acknowledged.
+            'phpcpd'        => 'phpcpd-next/E_tags_and_scores',
+            'php-cs-fixer'  => 'php-cs-fixer/D_gitlab_diff',
+            'pint'          => 'pint/A_test_json',
+            'rector'        => 'rector/D_json_changes_and_error',
+        ];
+        $jobs = [];
+        foreach ($samples as $tool => $sample) {
+            $jobs[] = $this->buildJobResult($tool, $tool, $this->fixture("$sample.stdout"));
+        }
+        $validation = new ValidationResult();
+        $validation->addWarning("Unknown key 'pahts' in job 'phpcs'.");
+        $validation->addDeprecation(new Deprecation('phpcs', 'failFast', 'fail-fast'));
+        $withWarnings = new FlowResult('qa', [], '0ms');
+        $withWarnings->setConfigValidation($validation);
+
+        return [
+            'issues of every tool'                    => [new FlowResult('qa', $jobs, '1s'), array_keys($samples)],
+            'no issues'                               => [new FlowResult('qa', [], '0ms'), ['alfil']],
+            'warnings and deprecations of the config' => [$withWarnings, ['alfil']],
+        ];
     }
 
     /** @test */

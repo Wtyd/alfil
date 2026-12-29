@@ -43,6 +43,76 @@ class JsonResultFormatterTest extends UnitTestCase
     }
 
     /**
+     * What a script can read in any run, of a job that ran and of one that did
+     * not. A key that goes, or that changes its name, breaks it; a new one has to
+     * be in the tables of docs/how-to/output-formats.md.
+     *
+     * @test
+     */
+    function the_document_of_a_run_has_these_keys_and_no_others()
+    {
+        $ran = new JobResult('cs_fixer', true, 'Fixed 1 file', '1.50s', true, 'php-cs-fixer fix src', 'php-cs-fixer', 0, ['src'], false, null, null, null, 1.5);
+        $result = new FlowResult('qa', [$ran, JobResult::skipped('phpstan_src', 'phpstan', 'no changes to validate', ['src'])], '1.51s');
+
+        $data = json_decode((new JsonResultFormatter())->format($result), true);
+
+        $unset = ['threshold' => null, 'memoryReserved' => null, 'memoryPeak' => null, 'memoryThreshold' => null, 'killedReason' => null];
+        $this->assertSame([
+            'version'       => 2,
+            'flow'          => 'qa',
+            'success'       => true,
+            'totalTime'     => '1.51s',
+            'executionMode' => 'full',
+            'dryRun'        => false,
+            'passed'        => 1,
+            'failed'        => 0,
+            'skipped'       => 1,
+            'timeBudget'    => null,
+            'memoryBudget'  => null,
+            'stats'         => null,
+            'runtime'       => null,
+            'warnings'      => [],
+            'deprecations'  => [],
+            'jobs'          => [
+                [
+                    'name'           => 'cs_fixer',
+                    'type'           => 'php-cs-fixer',
+                    'executionOrder' => 1,
+                    'success'        => true,
+                    'time'           => '1.50s',
+                    'duration'       => 1.5,
+                    'startedAt'      => null,
+                    'endedAt'        => null,
+                    'exitCode'       => 0,
+                    'output'         => 'Fixed 1 file',
+                    'fixApplied'     => true,
+                    'command'        => 'php-cs-fixer fix src',
+                    'paths'          => ['src'],
+                    'skipped'        => false,
+                    'skipReason'     => null,
+                ] + $unset,
+                [
+                    'name'           => 'phpstan_src',
+                    'type'           => 'phpstan',
+                    'executionOrder' => 2,
+                    'success'        => true,
+                    'time'           => '0ms',
+                    'duration'       => 0,
+                    'startedAt'      => null,
+                    'endedAt'        => null,
+                    'exitCode'       => null,
+                    'output'         => '',
+                    'fixApplied'     => false,
+                    'command'        => null,
+                    'paths'          => ['src'],
+                    'skipped'        => true,
+                    'skipReason'     => 'no changes to validate',
+                ] + $unset,
+            ],
+        ], $data);
+    }
+
+    /**
      * FEAT-6: the envelope header carries `dryRun` so a consumer (IA / CI) can
      * tell a `--dry-run` plan from an executed run. A real run reports false.
      *

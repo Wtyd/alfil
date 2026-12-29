@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="" tests="10" assertions="6" errors="1" failures="2" skipped="2" time="0.014348">
+    <testsuite name="Sample\Nested\SampleTest" file="/app/tests/Nested/SampleTest.php" tests="1" assertions="1" errors="0" failures="0" skipped="0" time="0.00348">
+      <testcase name="testPasses" class="Sample\Nested\SampleTest" classname="Sample.Nested.SampleTest" file="/app/tests/Nested/SampleTest.php" line="9" assertions="1" time="0.003480"/>
+    </testsuite>
+    <testsuite name="Sample\SampleTest" file="/app/tests/SampleTest.php" tests="9" assertions="5" errors="1" failures="2" skipped="2" time="0.010868">
+      <testsuite name="Sample\SampleTest::testWithDataSets" tests="3" assertions="3" errors="0" failures="1" skipped="0" time="0.000884">
+        <testcase name="testWithDataSets with data set &quot;one&quot;" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="28" assertions="1" time="0.000346"/>
+        <testcase name="testWithDataSets with data set &quot;a &quot;quoted&quot; &lt;ñ&gt; &amp; more&quot;" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="28" assertions="1" time="0.000355">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\SampleTest::testWithDataSets with data set "a "quoted" &lt;ñ&gt; &amp; more"
+Failed asserting that 2 is less than 2.
+
+/app/tests/SampleTest.php:30</failure>
+        </testcase>
+        <testcase name="testWithDataSets with data set #0" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="28" assertions="1" time="0.000183"/>
+      </testsuite>
+      <testcase name="testPasses" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="11" assertions="1" time="0.003511"/>
+      <testcase name="testAssertionFails" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="16" assertions="1" time="0.004807">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Sample\SampleTest::testAssertionFails
+Failed asserting that 2 is identical to 1.
+
+/app/tests/SampleTest.php:18</failure>
+      </testcase>
+      <testcase name="testThrowsPdo" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="21" assertions="0" time="0.000440">
+        <error type="PDOException">Sample\SampleTest::testThrowsPdo
+PDOException: SQLSTATE[HY000] [2002] Connection refused
+
+/app/tests/SampleTest.php:23</error>
+      </testcase>
+      <testcase name="testSkipped" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="38" assertions="0" time="0.000469">
+        <skipped/>
+      </testcase>
+      <testcase name="testIncomplete" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="43" assertions="0" time="0.000508">
+        <skipped/>
+      </testcase>
+      <testcase name="testRisky" class="Sample\SampleTest" classname="Sample.SampleTest" file="/app/tests/SampleTest.php" line="48" assertions="0" time="0.000248"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

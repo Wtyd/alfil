@@ -149,19 +149,21 @@ Invariantes:
 
 Lo que escriben las herramientas (fixtures en `fixtures/`, junit reales de una misma batería de fallos):
 
-| | PHPUnit 9.6 / 13.4, ParaTest 6 / 7 | Pest 5.4 |
-|---|---|---|
-| Atributo `message` | no existe | no existe |
-| Inicio del texto | `Clase::método` en su línea (9.6 añade ` (args)` con dataset) | el `name` del testcase **pegado al mensaje** |
-| `<error>` | `Tipo: mensaje`; vacío → `Tipo: ` | `Tipo: mensaje`; vacío → `Tipo` |
-| Tras el mensaje | línea en blanco y traza | `at ruta:línea` |
+| | PHPUnit 9.6 / 13.4, ParaTest 6 / 7 | Pest 1 | Pest 5.4 |
+|---|---|---|---|
+| Atributo `message` | no existe | no existe | no existe |
+| Inicio del texto | `Clase::método` en su línea (con dataset, PHPUnit 9.6 y ParaTest 6 añaden ` (args)`) | `/ruta/del/fichero.php::name` en su línea | el `name` del testcase **pegado al mensaje** |
+| `<error>` | `Tipo: mensaje`; vacío → `Tipo: ` | `Tipo: mensaje` | `Tipo: mensaje`; vacío → `Tipo` |
+| Tras el mensaje | línea en blanco y traza | línea en blanco y traza | `at ruta:línea` |
+| Test sin afirmaciones | PHPUnit 9.6 y ParaTest 6, `<error>`; PHPUnit 13.4 y ParaTest 7, nada (verde) | nada (verde) | nada (verde) |
+| Profundidad de la clase | PHPUnit, dentro de su suite; ParaTest, colgada de la raíz | las dos cosas en un mismo fichero | dentro de su suite |
 
 | Factor | Clases de equivalencia |
 |---|---|
 | P1 hijos del testcase | ninguno · `skipped` · `warning` · un `failure` · un `error` · varios `failure` · `failure`+`error` · `error`+`failure` · `skipped`+`failure` · `system-out` antes |
 | P2 atributo `message` | ausente · vacío · solo espacios · una línea · varias líneas · con prefijo de tipo |
 | P3 atributo `type` | ausente · con espacios alrededor · FQCN |
-| P4 forma del texto | PHPUnit (línea de identidad) · PHPUnit 9.6 con dataset · clase con puntos · Pest (nombre pegado) · Pest con dataset y `describe` · `Tipo: msg` · `Tipo: ` vacío · `Tipo` solo · `Tipo:` solo · vacío · solo espacios · sin prefijo · multilínea · CRLF · líneas en blanco al principio · CDATA · entidades · marcado anidado |
+| P4 forma del texto | PHPUnit (línea de identidad) · PHPUnit 9.6 con dataset · clase con puntos · Pest 1 (el fichero en vez de la clase) · Pest (nombre pegado) · Pest con dataset y `describe` · `Tipo: msg` · `Tipo: ` vacío · `Tipo` solo · `Tipo:` solo · vacío · solo espacios · sin prefijo · multilínea · CRLF · líneas en blanco al principio · CDATA · entidades · marcado anidado |
 | P5 contenido | ASCII · multibyte (2 y 4 bytes) · espacios y tabuladores · longitud 199, 200, 201 (AVL) |
 | P6 testcase duplicado | verde+rojo · rojo+verde · rojo+rojo con motivos distintos · neutro+rojo · rojo+neutro |
 | P7 fichero | UTF-8 inválido → `corrupt`, sin tests ni motivos |
@@ -173,7 +175,7 @@ Extracción del mensaje:
 |---|---|---|
 | una línea | * | el atributo (sin `Tipo: `) |
 | varias líneas | * | su primera línea |
-| ausente / vacío / espacios | PHPUnit | la línea siguiente a la de identidad, sin `Tipo: ` |
+| ausente / vacío / espacios | PHPUnit · Pest 1 | la línea siguiente a la de identidad, sin `Tipo: ` |
 | ausente / vacío / espacios | Pest | lo que sigue al nombre, sin `Tipo: `, hasta el salto de línea |
 | ausente / vacío / espacios | `Tipo: ` vacío · `Tipo` solo · vacío · solo espacios | `""` |
 | ausente / vacío / espacios | sin prefijo | primera línea del texto |
@@ -200,3 +202,36 @@ Costes aceptados:
 - Un junit sin atributo `message` cuyo texto empiece por casualidad por el nombre del test pierde ese prefijo.
 - Dos mensajes iguales en sus primeros 199 caracteres son el mismo grupo: la clave sale del mensaje ya recortado.
 
+
+## F. Las opciones del flow, pasada a pasada
+
+Invariantes:
+
+- **I1** — Las N pasadas corren siempre. Lo que corta una (un `needs` que falla, `fail-fast`, `timeout`) no
+  llega a la siguiente.
+- **I2** — Una pasada en la que el job de tests no escribe su junit, sea por lo que sea, sale de los
+  recuentos de todos sus tests y se nombra en `anomalies`.
+- **I3** — El exit code lo decide el informe: lo que haría fallar una ejecución suelta (un job sin junit en
+  rojo, el `time-budget`) no lo cambia.
+
+Clase patógena: la **primera** pasada cortada. Las demás las ejecuta el mismo `FlowExecutor`; si algo de la
+primera quedara en él (el `fail-fast` ya disparado, el job que falló), no correría ninguna más.
+
+| Factor | Clases de equivalencia |
+|---|---|
+| O1 qué impide que los tests corran | `needs` de un job que falla · `--fail-fast` tras un job que falla · `timeout` del propio job |
+| O2 en qué pasadas | ninguna · la primera · todas |
+| O3 qué hace fallar la ejecución sin tocar los tests | un job sin junit en rojo · `time-budget` con `fail-after` superado |
+| O4 qué escribiría una ejecución suelta | `history-size` · `--save-history` · `reports` · `--report-*` |
+
+| Opción | Pasadas | El job de tests | `T::t` | `anomalies` | Exit |
+|---|---|---|---|---|---|
+| `needs` · `--fail-fast` | ninguna | corre en todas | N pasadas | — | 0 |
+| `needs` · `--fail-fast` | la primera | saltado en esa | N−1 pasadas | esa, `missing` | 0 |
+| `needs` · `--fail-fast` | todas | no corre nunca | sin fila | todas, `missing` | 1, en `inconclusiveJobs` |
+| `timeout` | la primera | matado en esa (cuenta como fallido) | N−1 pasadas | esa, `missing` | 0 |
+| `timeout` | todas | matado siempre | sin fila | todas, `missing` | 1, en `inconclusiveJobs` |
+| `time-budget` superado | todas | corre en todas | N pasadas | — | 0 (sin `--repeat`, 1) |
+| O4 | — | — | — | — | no se escribe ni el historial ni ningún informe |
+
+Tests: la sección «Table F» de `RepeatTest`.

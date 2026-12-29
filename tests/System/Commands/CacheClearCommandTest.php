@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands;
 
+use Illuminate\Support\Facades\Artisan;
+use Symfony\Component\Process\Process;
 use Tests\Utils\TestCase\SystemTestCase;
 
 class CacheClearCommandTest extends SystemTestCase
@@ -41,11 +43,89 @@ class CacheClearCommandTest extends SystemTestCase
         parent::tearDown();
     }
 
-    /** @test */
-    public function it_exits_0_when_no_caches_exist()
+    /**
+     * Factor table: factors-cache-clear.md. The jobs are `a`, `b` and `same`, whose
+     * cache is the one of `a`; the flow `qa` has the first two.
+     *
+     * @return array<string, array{string, string[], int, string[], string[]}>
+     */
+    public function namesAndCachesProvider(): array
     {
-        $this->artisan("cache:clear --config=$this->configPath")
-            ->assertExitCode(0);
+        $dir = self::TESTS_PATH;
+        $unknown = "'inventado' is not a job or flow in the configuration.";
+
+        return [
+            'no name, no cache'      => [
+                '', [], 0, [], [
+                    "  - a: $dir/a.cache (not found)",
+                    "  - b: $dir/b.cache (not found)",
+                    "  - same: $dir/a.cache (not found)",
+                    '',
+                    'Cache clear complete: 0 item(s) deleted.',
+                ],
+            ],
+            'a flow'                 => [
+                'qa', ['a', 'b'], 0, [], [
+                    "  \u{2714} a: deleted $dir/a.cache",
+                    "  \u{2714} b: deleted $dir/b.cache",
+                    '',
+                    'Cache clear complete: 2 item(s) deleted.',
+                ],
+            ],
+            'a cache two jobs share' => [
+                'a same', ['a', 'b'], 0, ['b'], [
+                    "  \u{2714} a: deleted $dir/a.cache",
+                    "  - same: $dir/a.cache (not found)",
+                    '',
+                    'Cache clear complete: 1 item(s) deleted.',
+                ],
+            ],
+            'an unknown name first'  => [
+                'inventado a', ['a', 'b'], 1, ['b'], [
+                    $unknown,
+                    "  \u{2714} a: deleted $dir/a.cache",
+                    '',
+                    'Cache clear complete: 1 item(s) deleted.',
+                ],
+            ],
+            'only an unknown name'   => ['inventado', ['a', 'b'], 1, ['a', 'b'], [$unknown, 'No jobs to clear.']],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider namesAndCachesProvider
+     *
+     * @param string[] $caches the ones there are
+     * @param string[] $left the ones that stay
+     * @param string[] $lines
+     */
+    public function it_says_what_it_does_with_each_name(string $names, array $caches, int $exitCode, array $left, array $lines)
+    {
+        $jobs = [];
+        foreach (['a' => 'a', 'b' => 'b', 'same' => 'a'] as $job => $cache) {
+            $jobs[$job] = [
+                'type'       => 'phpmd',
+                'paths'      => [self::TESTS_PATH . '/src'],
+                'rules'      => 'unusedcode',
+                'cache-file' => self::TESTS_PATH . "/$cache.cache",
+            ];
+        }
+        $this->configurationFileBuilder
+            ->setV3Flows(['qa' => ['jobs' => ['a', 'b']]])
+            ->setV3Jobs($jobs)
+            ->buildInFileSystem();
+        foreach ($caches as $cache) {
+            file_put_contents(self::TESTS_PATH . "/$cache.cache", 'x');
+        }
+
+        $exit = Artisan::call("cache:clear $names --config=$this->configPath");
+
+        $this->assertSame(implode("\n", $lines) . "\n", $this->withoutColors(Artisan::output()));
+        $this->assertSame($exitCode, $exit);
+        $this->assertSame($left, array_map(static function (string $file): string {
+            return basename($file, '.cache');
+        }, glob(self::TESTS_PATH . '/*.cache')));
     }
 
     /** @test */
@@ -86,13 +166,6 @@ class CacheClearCommandTest extends SystemTestCase
     }
 
     /** @test */
-    public function it_returns_exit_1_for_unknown_name()
-    {
-        $this->artisan("cache:clear inventado --config=$this->configPath")
-            ->assertExitCode(1);
-    }
-
-    /** @test */
     public function it_clears_valid_jobs_and_returns_exit_1_when_mixed_with_unknown()
     {
         $this->createCacheFile('.phpcs.cache');
@@ -116,13 +189,15 @@ class CacheClearCommandTest extends SystemTestCase
         $this->assertFileDoesNotExist('.phpmd.result-cache.php');
     }
 
-    /** @test The message goes to stderr (BUG-5), which the harness does not capture; the exit code is the contract. */
+    /** @test The message goes to stderr (BUG-5), which the harness does not capture: here, not a word of it on stdout. */
     public function it_rejects_a_v2_configuration()
     {
         file_put_contents($this->configPath, "<?php return ['Options' => ['execution' => 'full'], 'Tools' => ['phpstan']];");
 
-        $this->artisan("cache:clear --config=$this->configPath")
-            ->assertExitCode(1);
+        $exitCode = \Illuminate\Support\Facades\Artisan::call("cache:clear --config=$this->configPath");
+
+        $this->assertSame(1, $exitCode);
+        $this->assertSame('', \Illuminate\Support\Facades\Artisan::output());
     }
 
     /** @test */
@@ -147,12 +222,24 @@ class CacheClearCommandTest extends SystemTestCase
             ])
             ->buildInFileSystem();
 
-        $exitCode = \Illuminate\Support\Facades\Artisan::call("cache:clear rector_src --config=$this->configPath");
-        $output = \Illuminate\Support\Facades\Artisan::output();
+        // The default cache is in the temp dir, and the one in /tmp belongs to whoever runs
+        // the tests. A process of its own, because sys_get_temp_dir() does not change in this one.
+        $tmpDir = getcwd() . '/' . self::TESTS_PATH . '/tmp';
+        mkdir($tmpDir);
+        $process = new Process(
+            [PHP_BINARY, 'alfil', 'cache:clear', 'rector_src', "--config=$this->configPath"],
+            null,
+            ['TMPDIR' => $tmpDir]
+        );
+        $process->run();
 
-        $this->assertSame(0, $exitCode);
-        $this->assertStringContainsString('could not parse cacheDirectory', $output);
-        $this->assertStringContainsString("declare 'cache-dir'", $output);
+        $this->assertSame(
+            "  - rector_src: $tmpDir/rector_cached_files (not found) — could not parse cacheDirectory() in rector.php"
+            . " (uses a variable or helper); declare 'cache-dir' on the job to override (last-resort, see docs)\n"
+            . "\nCache clear complete: 0 item(s) deleted.\n",
+            $this->withoutColors($process->getOutput())
+        );
+        $this->assertSame(0, $process->getExitCode());
     }
 
     /** @test */
@@ -316,6 +403,11 @@ class CacheClearCommandTest extends SystemTestCase
             // rm does not follow links, which the helpers of the suite do.
             shell_exec('rm -rf .psalm ' . escapeshellarg($outside));
         }
+    }
+
+    private function withoutColors(string $output): string
+    {
+        return (string) preg_replace('/\e\[[0-9;]*m/', '', $output);
     }
 
     private function createCacheFile(string $path): void

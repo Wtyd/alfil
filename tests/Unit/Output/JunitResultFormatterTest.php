@@ -92,6 +92,23 @@ class JunitResultFormatterTest extends UnitTestCase
         $this->assertStringContainsString('VIOLATION found', $failures->item(0)->textContent);
     }
 
+    /** @test What a tool prints comes back whole from the XML, however much it looks like it, and so does a name. */
+    function text_that_reads_like_xml_comes_back_as_it_was()
+    {
+        $name = 'lint "a" & <b>';
+        $said = "]]> &amp; & <b title=\"x\">'y'</b> <![CDATA[ \u{1F6A8} ñ\r\nsecond line";
+        $xml = (new JunitResultFormatter())->format(new FlowResult($name, [new JobResult($name, false, $said, '1s')], '1s'));
+
+        $dom = new DOMDocument();
+        $this->assertTrue($dom->loadXML($xml));
+        $failure = $dom->getElementsByTagName('failure')->item(0);
+
+        $this->assertSame(str_replace("\r", '', $said), $failure->textContent);
+        $this->assertSame("$name failed", $failure->getAttribute('message'));
+        $this->assertSame($name, $failure->parentNode->getAttribute('name'));
+        $this->assertSame($name, $failure->parentNode->parentNode->getAttribute('name'));
+    }
+
     /** @test */
     function it_strips_ansi_escape_sequences_from_failure_output()
     {
