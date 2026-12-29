@@ -239,6 +239,16 @@ class RunHistoryReaderTest extends SystemTestCase
         ];
     }
 
+    /** @test The same file name in both locations is one run, and .alfil/ has the say, as in `profile`. */
+    public function the_memory_of_a_run_in_both_locations_is_that_of_the_new_one(): void
+    {
+        foreach ([RunHistoryStore::HISTORY_DIR => 100, RunHistoryStore::LEGACY_HISTORY_DIR => 950] as $dir => $peak) {
+            $this->seedRun('20260101-100000', 'qa', ['jobs' => [['name' => 'phpstan', 'memoryPeak' => $peak]]], $dir);
+        }
+
+        $this->assertSame(['phpstan' => 100], $this->peakMemoryP95ByJob());
+    }
+
     /**
      * Beside a good run, whose two jobs keep their own peaks.
      *

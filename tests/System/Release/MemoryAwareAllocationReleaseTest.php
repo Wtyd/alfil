@@ -86,6 +86,18 @@ class MemoryAwareAllocationReleaseTest extends ReleaseTestCase
     }
 
     /** @test */
+    public function phar_counts_once_a_run_that_is_in_both_locations_of_the_history(): void
+    {
+        mkdir("$this->project/.githooks/history", 0777, true);
+        file_put_contents("$this->project/.githooks/history/20261201-100000-qa.json", (string) json_encode([
+            'flow' => 'qa',
+            'jobs' => [['name' => 'a', 'memoryPeak' => 950]],
+        ]));
+
+        $this->assertSame(800, $this->alfil('system:info --format=json')['memory']['largestJobMb'] ?? null);
+    }
+
+    /** @test */
     public function phar_keeps_apart_the_jobs_whose_history_does_not_fit_together(): void
     {
         $payload = $this->alfil('flow qa --format=json');

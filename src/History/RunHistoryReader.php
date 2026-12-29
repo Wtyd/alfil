@@ -46,18 +46,19 @@ class RunHistoryReader
      * The 95th percentile of the memory peak of each job, in MB, over every
      * run of every flow kept in the history: a job uses the same memory
      * whichever flow runs it. Only runs recorded with `--stats` carry the peak;
-     * a job with none is left out.
+     * a job with none is left out. As in {@see RunHistoryStore::runsOf()}, the
+     * same file name in both locations is one run, the one of `.alfil/history/`.
      *
      * @return array<string, int>
      */
     public function peakMemoryP95ByJob(): array
     {
         $peaks = [];
-        $files = array_merge(
+        $legacy = array_filter(
             glob(RunHistoryStore::LEGACY_HISTORY_DIR . '/*.json') ?: [],
-            glob(RunHistoryStore::HISTORY_DIR . '/*.json') ?: []
+            static fn (string $file): bool => !file_exists(RunHistoryStore::HISTORY_DIR . '/' . basename($file))
         );
-        foreach ($files as $file) {
+        foreach (array_merge($legacy, glob(RunHistoryStore::HISTORY_DIR . '/*.json') ?: []) as $file) {
             foreach ($this->jobsOf($file) as $job) {
                 if (is_string($job['name'] ?? null) && is_numeric($job['memoryPeak'] ?? null)) {
                     $peaks[$job['name']][] = (float) $job['memoryPeak'];
