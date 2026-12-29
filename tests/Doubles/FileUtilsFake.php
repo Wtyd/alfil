@@ -60,8 +60,12 @@ class FileUtilsFake extends FileUtils
         return $this->branchDiffFiles === null ? null : "base-of-$mainBranch";
     }
 
+    /** @var string[] main branches a diff was asked for */
+    public array $diffedAgainst = [];
+
     public function getBranchDiffFiles(string $mainBranch): ?array
     {
+        $this->diffedAgainst[] = $mainBranch;
         return $this->branchDiffFiles;
     }
 

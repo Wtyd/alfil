@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\System\Commands\FlowCommand;
 
+use Tests\Doubles\FileUtilsFake;
 use Tests\Utils\TestCase\SystemTestCase;
 use Wtyd\Alfil\Utils\FileUtils;
 use Wtyd\Alfil\Utils\FileUtilsInterface;
@@ -49,16 +50,39 @@ class JsonInputFilesContractTest extends SystemTestCase
         file_put_contents(self::TESTS_PATH . '/src/User.php', '<?php');
     }
 
-    /** @test */
-    public function json_v2_omits_input_files_block_when_no_flags_present(): void
+    /**
+     * The files that git names are not given files: the block is for those.
+     *
+     * @test
+     * @dataProvider modesWithoutGivenFiles
+     */
+    public function json_v2_omits_input_files_block_in_the_other_modes(string $flag, string $mode): void
     {
-        $this->artisan("flow qa --format=json --config=$this->configPath")
-            ->assertExitCode(0);
+        $changed = [self::TESTS_PATH . '/src/User.php'];
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setModifiedfiles($changed);
+        $fileUtils->setBranchDiffFiles($changed);
+        $fileUtils->setWorktreeDiffFiles($changed);
+        $fileUtils->setFilesThatShouldBeFoundInDirectories($changed);
+        $this->app->instance(FileUtilsInterface::class, $fileUtils);
 
-        // The artisan harness buffers output via PendingCommand; we ran the
-        // command and asserted exit. The contract is implicit: if a regression
-        // emitted `inputFiles`, the legacy consumer tests in JsonResultFormatter
-        // unit suite would catch it. Here we cover the happy path side.
+        $payload = $this->runAndDecode("flow qa $flag --format=json");
+
+        $this->assertSame([$mode, 2], [$payload['executionMode'], $payload['passed']]);
+        foreach (array_merge([$payload], $payload['jobs']) as $block) {
+            $this->assertArrayNotHasKey('inputFiles', $block);
+        }
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public function modesWithoutGivenFiles(): array
+    {
+        return [
+            'full'        => ['', 'full'],
+            'fast'        => ['--fast', 'fast'],
+            'fast-branch' => ['--fast-branch', 'fast-branch'],
+            'fast-dirty'  => ['--fast-dirty', 'fast-dirty'],
+        ];
     }
 
     /** @test */
@@ -97,6 +121,22 @@ class JsonInputFilesContractTest extends SystemTestCase
     }
 
     /** @test */
+    public function json_v2_says_that_no_file_of_the_manifest_is_for_the_job(): void
+    {
+        $manifest = self::TESTS_PATH . '/list.txt';
+        file_put_contents(self::TESTS_PATH . '/Other.php', '<?php');
+        file_put_contents($manifest, self::TESTS_PATH . "/Other.php\n");
+
+        $payload = $this->runAndDecode("flow qa --files-from=$manifest --format=json");
+
+        $this->assertSame(['files-from', $manifest], [$payload['inputFiles']['source'], $payload['inputFiles']['sourcePath']]);
+        $this->assertSame(
+            ['matched' => [], 'matchedCount' => 0, 'totalAvailable' => 1],
+            $payload['jobs'][0]['inputFiles'] ?? null
+        );
+    }
+
+    /** @test */
     public function json_v2_emits_excluded_patterns_block_when_present(): void
     {
         file_put_contents(self::TESTS_PATH . '/src/UserTest.php', '<?php');
@@ -111,6 +151,28 @@ class JsonInputFilesContractTest extends SystemTestCase
         $this->assertSame(
             $payload['inputFiles']['totalValid'],
             $payload['inputFiles']['totalAfterExclude']
+        );
+    }
+
+    /** @test */
+    public function json_v2_tells_apart_the_files_that_do_not_exist_and_the_excluded_ones(): void
+    {
+        $src = self::TESTS_PATH . '/src';
+        file_put_contents("$src/ATest.php", '<?php');
+        file_put_contents("$src/BTest.php", '<?php');
+
+        $payload = $this->runAndDecode(
+            "flow qa --files=$src/User.php,$src/ATest.php,$src/BTest.php,$src/gone.php --exclude-pattern=**/*Test.php --format=json"
+        );
+
+        $given = $payload['inputFiles'];
+        $this->assertSame(
+            [4, ["$src/gone.php"], ["$src/ATest.php", "$src/BTest.php"], 1],
+            [$given['totalProvided'], $given['invalid'], $given['excluded'], $given['totalAfterExclude']]
+        );
+        $this->assertSame(
+            ['matched' => ["$src/User.php"], 'matchedCount' => 1, 'totalAvailable' => 1],
+            $payload['jobs'][0]['inputFiles'] ?? null
         );
     }
 

@@ -174,6 +174,18 @@ class FileUtilsWorktreeDiffTest extends SystemTestCase
         $this->assertNotContains('src/Ignored.php', $set);
     }
 
+    /** @test */
+    public function A6_excludes_untracked_files_that_only_this_clone_ignores(): void
+    {
+        mkdir('src', 0755, true);
+        file_put_contents('src/Ignored.php', "<?php\n");
+        file_put_contents('src/New.php', "<?php\n");
+        @mkdir('.git/info');
+        file_put_contents('.git/info/exclude', "Ignored.php\n", FILE_APPEND);
+
+        $this->assertSame(['src/New.php'], $this->fileUtils()->getWorktreeDiffFiles());
+    }
+
     // ------------------------------------------------------------------
     // A7: tracked deleted (git rm) → excluido (filter ACMR descarta D)
     // ------------------------------------------------------------------

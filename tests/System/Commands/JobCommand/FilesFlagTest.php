@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\System\Commands\JobCommand;
 
 use Tests\Utils\TestCase\SystemTestCase;
+use Wtyd\Alfil\Utils\FileUtils;
+use Wtyd\Alfil\Utils\FileUtilsInterface;
 
 /**
  * System-level coverage of `job --files / --files-from / --exclude-pattern`.
@@ -17,6 +19,8 @@ class FilesFlagTest extends SystemTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // With the empty FileUtilsFake no file is within the paths of the job, and it never runs.
+        $this->app->bind(FileUtilsInterface::class, FileUtils::class);
         $this->configPath = getcwd() . '/' . self::TESTS_PATH . '/githooks.php';
 
         $this->configurationFileBuilder
@@ -26,7 +30,8 @@ class FilesFlagTest extends SystemTestCase
             ->setV3Jobs([
                 'lint_src' => [
                     'type'        => 'custom',
-                    'script'      => 'true',
+                    // The files go at the end: `seen` has the ones that it was given.
+                    'script'      => 'echo >> ' . self::TESTS_PATH . '/seen',
                     'paths'       => [self::TESTS_PATH . '/src'],
                     'accelerable' => true,
                 ],
@@ -54,6 +59,8 @@ class FilesFlagTest extends SystemTestCase
         $this->artisan(
             "job lint_src --files=" . self::TESTS_PATH . "/src/User.php --config=$this->configPath"
         )->assertExitCode(0);
+
+        $this->assertSame(self::TESTS_PATH . "/src/User.php\n", file_get_contents(self::TESTS_PATH . '/seen'));
     }
 
     /** @test */

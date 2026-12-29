@@ -154,6 +154,44 @@ class MergeBaseFinderTest extends TestCase
         $this->assertFalse($this->somethingWasFetched());
     }
 
+    /**
+     * Git maintains the repository after a fetch, the recent ones in the
+     * background, and the next fetch may find its locks taken. The one done by
+     * hand does start it: the trace would show it.
+     *
+     * @test
+     */
+    public function its_fetches_start_no_maintenance(): void
+    {
+        $this->remoteWith(60, 1);
+        $this->cloneInto('--depth=1 --branch feature');
+
+        // Process takes the environment from here, not from putenv().
+        $_ENV['GIT_TRACE2_EVENT'] = "$this->sandboxDir/finder.log";
+        try {
+            (new MergeBaseFinder())->find('main');
+        } finally {
+            unset($_ENV['GIT_TRACE2_EVENT']);
+        }
+        // In the foreground, so that it has ended when the trace is read.
+        shell_exec("GIT_TRACE2_EVENT=$this->sandboxDir/by-hand.log git -c gc.autoDetach=false fetch --quiet origin main");
+
+        $commands = $this->commandsOf("$this->sandboxDir/finder.log");
+        $this->assertContains('fetch', $commands);
+        $this->assertNotContains('fetch/maintenance', $commands);
+        $this->assertContains('fetch/maintenance', $this->commandsOf("$this->sandboxDir/by-hand.log"));
+    }
+
+    /** @return string[] every git command in the trace, after the ones that started it */
+    private function commandsOf(string $trace): array
+    {
+        $events = array_map(static function (string $event): array {
+            return json_decode($event, true);
+        }, file($trace));
+
+        return array_column($events, 'hierarchy');
+    }
+
     /** @test A remote that accepts the connection and never answers. */
     public function it_stops_waiting_for_a_remote_that_does_not_answer(): void
     {

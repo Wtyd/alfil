@@ -199,6 +199,42 @@ conserva en el test como referencia), `FilesCanonicalPathTest::a_file_outside_th
 (filas 37-39) y `FilesModeReleaseTest::phar_matches_many_files_without_listing_the_directory_for_each`
 y `…phar_skips_the_job_for_a_file_outside_the_project`.
 
+## Los flags que eligen los ficheros, de dos en dos
+
+`--fast-dirty`, `--fast`, `--fast-branch`, `--files` y `--files-from`. Cada uno dice qué ficheros se miran, así que
+las diez parejas son un error: exit 1, no corre nada y el mensaje las nombra en ese orden, se escriban como se
+escriban.
+
+`FastDirtyTest::flagsThatExcludeEachOther`, con `flow`, `job` y `flows` (`FlowsCommandTest`).
+
+## Qué se dice de la lista
+
+| La lista trae | En stderr | Cabecera |
+|---|---|---|
+| un fichero | nada | `1 input file` |
+| un directorio con dos | nada | `2 input files` |
+| uno que existe y dos que no | un aviso por cada uno que no | `1 input file, 2 invalid skipped` |
+| una línea del manifiesto que no existe | un aviso | como con `--files` |
+| un manifiesto con BOM | que se ha quitado | como con `--files` |
+
+En stdout no sale ningún aviso, que con `--format=json` lo rompería. `FilesFlagTest`.
+
+## El bloque `inputFiles` del JSON
+
+| Factor | Clases |
+|---|---|
+| Quién nombra los ficheros | nadie (`full`) · git (`fast`, `fast-branch`, `fast-dirty`) · quien lanza (`--files`, `--files-from`) |
+| De los que se dan | existe · no existe · lo quita `--exclude-pattern` · está fuera de los `paths` del job |
+
+| Quién | Bloque |
+|---|---|
+| nadie, o git | no hay, ni en la raíz ni en los jobs |
+| quien lanza | `invalid` y `excluded` por separado; `totalAfterExclude` es lo que queda, y cada job que recibe ficheros dice cuáles son suyos, también cuando no es ninguno |
+
+Clase patógena: los que no existen junto a los excluidos. Con unos u otros solos, los totales coinciden.
+`JsonInputFilesContractTest`. `totalValid` y el `source` de `--files` van sin test: la documentación y el JSON no
+dicen lo mismo.
+
 ## Nombres de fichero con metacaracteres de shell
 
 Los ficheros a los que una ejecución reduce un job los nombra otro: git (`--fast*`), quien escribe

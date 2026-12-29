@@ -381,6 +381,106 @@ class FlowsRunnerTest extends UnitTestCase
         $this->assertSame(ExecutionMode::FULL, $prep->resolution->getExecutionMode());
     }
 
+    /**
+     * git answers `HEAD` and no variable says the branch: only a run that has
+     * to match `on` needs to know it.
+     *
+     * @test
+     * @dataProvider runsOnADetachedHead
+     *
+     * @param string[] $flowNames
+     */
+    public function a_detached_head_stops_only_a_run_that_has_to_match_on(
+        array $flowNames,
+        ?string $cliBranch,
+        bool $stops
+    ): void {
+        $on = ['on' => ['*' => ['execution' => 'full']]];
+        $validation = new ValidationResult();
+        $flows = [];
+        foreach (
+            [
+                'plain'        => ['jobs' => ['lint']],
+                'with_on'      => ['jobs' => ['lint']] + $on,
+                'meta'         => ['flows' => ['with_on', 'plain']],
+                'meta_with_on' => ['flows' => ['with_on', 'plain']] + $on,
+            ] as $name => $declaration
+        ) {
+            $flows[$name] = FlowConfiguration::fromArray($name, $declaration, ['lint'], $validation);
+        }
+        $config = new ConfigurationResult(
+            '/tmp/alfil.php',
+            new OptionsConfiguration(false, 1),
+            ['lint' => new JobConfiguration('lint', 'custom', ['script' => 'true'])],
+            $flows,
+            null,
+            $validation
+        );
+        $this->fileUtils->setCurrentBranch('HEAD');
+
+        $prep = $this->makeRunner($this->fakeParser(fn() => $config), $this->createMock(FlowExecutor::class))
+            ->prepare($this->req(['flowNames' => $flowNames, 'cliBranch' => $cliBranch]), new RoutingBufferedOutput());
+
+        $message = 'Could not determine current branch: detached HEAD.'
+            . ' Use --branch=<name> or set the ALFIL_BRANCH environment variable.';
+        $this->assertSame([!$stops, $stops ? [$message] : []], [$prep->success, $prep->errors]);
+    }
+
+    public function runsOnADetachedHead(): array
+    {
+        return [
+            'a flow with on'               => [['with_on'], null, true],
+            'a flow with on, and --branch' => [['with_on'], 'topic', false],
+            'a flow without on'            => [['plain'], null, false],
+            'a meta-flow with on'          => [['meta_with_on'], null, true],
+            'a meta-flow without on'       => [['meta'], null, false],
+            'several flows, one with on'   => [['with_on', 'plain'], null, false],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider mainBranchCases
+     *
+     * The branch that --fast-branch diffs against is the one of the config; the
+     * one detected in the repository is used only when the config names none.
+     *
+     * @param string[] $expectedDiffedAgainst
+     */
+    public function the_configured_main_branch_wins_over_the_detected_one(
+        ?string $configured,
+        ?string $detected,
+        array $expectedDiffedAgainst
+    ): void {
+        $this->fileUtils->setBranchDiffFiles([]);
+        $this->fileUtils->setDetectedMainBranch($detected);
+        $config = new ConfigurationResult(
+            '/tmp/alfil.php',
+            new OptionsConfiguration(false, 1, $configured),
+            ['lint' => new JobConfiguration('lint', 'phpcs', ['paths' => ['src']])],
+            ['qa' => new FlowConfiguration('qa', ['lint'])],
+            null,
+            new ValidationResult()
+        );
+
+        $prep = $this->makeRunner($this->fakeParser(fn() => $config), $this->createMock(FlowExecutor::class))
+            ->prepare($this->req(['invocationMode' => ExecutionMode::FAST_BRANCH]), new RoutingBufferedOutput());
+
+        $this->assertTrue($prep->success);
+        $this->assertSame($expectedDiffedAgainst, $this->fileUtils->diffedAgainst);
+    }
+
+    /** @return array<string, array{0: ?string, 1: ?string, 2: string[]}> */
+    public function mainBranchCases(): array
+    {
+        return [
+            'configured and detected: the config wins' => ['develop', 'main', ['develop']],
+            'only detected'                            => [null, 'main', ['main']],
+            'only configured'                          => ['develop', null, ['develop']],
+            'neither: no diff is asked for'            => [null, null, []],
+        ];
+    }
+
     private function makeRunner(ConfigurationParser $parser, FlowExecutor $executor): FlowsRunner
     {
         return new FlowsRunner(

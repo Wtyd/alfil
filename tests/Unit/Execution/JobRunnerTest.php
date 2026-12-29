@@ -195,21 +195,56 @@ class JobRunnerTest extends UnitTestCase
         $this->assertSame(ExecutionMode::FAST, $prep->plan->getExecutionMode());
     }
 
-    /** @test */
-    public function main_branch_detection_falls_back_to_file_utils_when_global_option_absent(): void
-    {
-        $this->fileUtils->setDetectedMainBranch('main');
-        $config = $this->configWithJobs(['phpcs_src' => $this->jobConfig('phpcs_src')]);
-        $parser = $this->fakeParser(fn() => $config);
+    /**
+     * @test
+     * @dataProvider mainBranchCases
+     *
+     * The branch that --fast-branch diffs against is the one of the config; the
+     * one detected in the repository is used only when the config names none.
+     *
+     * @param string[] $expectedDiffedAgainst
+     */
+    public function the_configured_main_branch_wins_over_the_detected_one(
+        ?string $configured,
+        ?string $detected,
+        array $expectedDiffedAgainst
+    ): void {
+        $this->fileUtils = new class extends FileUtilsFake {
+            /** @var string[] */
+            public array $diffedAgainst = [];
 
-        $prep = ($this->makeRunner($parser))
-            ->prepare($this->req(['jobName' => 'phpcs_src']));
+            public function getBranchDiffFiles(string $mainBranch): ?array
+            {
+                $this->diffedAgainst[] = $mainBranch;
+                return [];
+            }
+        };
+        $this->fileUtils->setDetectedMainBranch($detected);
+        $config = new ConfigurationResult(
+            '/tmp/githooks.php',
+            new OptionsConfiguration(false, 1, $configured),
+            ['phpcs_src' => $this->jobConfig('phpcs_src')],
+            [],
+            null,
+            new ValidationResult()
+        );
+
+        $prep = ($this->makeRunner($this->fakeParser(fn() => $config)))
+            ->prepare($this->req(['jobName' => 'phpcs_src', 'invocationMode' => ExecutionMode::FAST_BRANCH]));
 
         $this->assertTrue($prep->success);
-        // No direct assertion on the branch (ExecutionContext is opaque from
-        // outside); the test asserts that the prepare did not blow up when the
-        // global config had no `main-branch` and the resolver had to consult
-        // FileUtils::detectMainBranch().
+        $this->assertSame($expectedDiffedAgainst, $this->fileUtils->diffedAgainst);
+    }
+
+    /** @return array<string, array{0: ?string, 1: ?string, 2: string[]}> */
+    public function mainBranchCases(): array
+    {
+        return [
+            'configured and detected: the config wins' => ['develop', 'main', ['develop']],
+            'only detected'                            => [null, 'main', ['main']],
+            'only configured'                          => ['develop', null, ['develop']],
+            'neither: no diff is asked for'            => [null, null, []],
+        ];
     }
 
     /**

@@ -58,7 +58,9 @@ class ExecutionModeEnvironmentTest extends TestCase
             'flow, mode of the flow'       => [['flow', 'orphan'], 'fast-branch BASE'],
             'flow in parallel'             => [['flow', 'both', '--fast-branch'], 'fast-branch BASE'],
             'flows'                        => [['flows', 'qa', 'both', '--fast'], 'fast HEAD'],
+            'flows --files'                => [['flows', 'qa', '--files=staged.php'], 'files none'],
             'job'                          => [['job', 'env', '--fast-branch'], 'fast-branch BASE'],
+            'job --files'                  => [['job', 'env', '--files=staged.php'], 'files none'],
             'hook:run pre-push'            => [['hook:run', 'pre-push'], 'fast-branch BASE'],
         ];
     }

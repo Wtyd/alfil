@@ -8,8 +8,8 @@ use Tests\Utils\TestCase\SystemTestCase;
 
 /**
  * FEAT-13 wiring of `--fast-dirty` on `flow`:
- *  - mutual exclusion with the other set-defining flags (`--fast`,
- *    `--fast-branch`, `--files`, `--files-from`).
+ *  - mutual exclusion of the set-defining flags (`--fast-dirty`, `--fast`,
+ *    `--fast-branch`, `--files`, `--files-from`), two by two.
  *
  * Each set-defining flag picks a different file set; combining two has no
  * semantics and must abort with exit code 1.
@@ -41,40 +41,36 @@ class FastDirtyTest extends SystemTestCase
             ->buildInFileSystem();
     }
 
-    /** @test */
-    public function exits_with_error_when_fast_dirty_combined_with_fast(): void
+    /**
+     * @test
+     * @dataProvider flagsThatExcludeEachOther
+     */
+    public function exits_with_error_when_two_flags_pick_the_files(string $flags, string $named): void
     {
-        $this->artisan("flow qa --fast-dirty --fast --config=$this->configPath")
-            ->expectsOutput('--fast-dirty and --fast are mutually exclusive')
+        $this->artisan("flow qa $flags --config=$this->configPath")
+            ->expectsOutput("$named are mutually exclusive")
+            ->notContainsStringInOutput('lint_src')
             ->assertExitCode(1);
     }
 
-    /** @test */
-    public function exits_with_error_when_fast_dirty_combined_with_fast_branch(): void
+    /**
+     * Typed backwards: the message has an order of its own.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public function flagsThatExcludeEachOther(): array
     {
-        $this->artisan("flow qa --fast-dirty --fast-branch --config=$this->configPath")
-            ->expectsOutput('--fast-dirty and --fast-branch are mutually exclusive')
-            ->assertExitCode(1);
-    }
-
-    /** @test */
-    public function exits_with_error_when_fast_dirty_combined_with_files(): void
-    {
-        $this->artisan(
-            "flow qa --fast-dirty --files=" . self::TESTS_PATH . "/src/User.php --config=$this->configPath"
-        )
-            ->expectsOutput('--fast-dirty and --files are mutually exclusive')
-            ->assertExitCode(1);
-    }
-
-    /** @test */
-    public function exits_with_error_when_fast_dirty_combined_with_files_from(): void
-    {
-        $manifest = self::TESTS_PATH . '/list.txt';
-        file_put_contents($manifest, self::TESTS_PATH . "/src/User.php\n");
-
-        $this->artisan("flow qa --fast-dirty --files-from=$manifest --config=$this->configPath")
-            ->expectsOutput('--fast-dirty and --files-from are mutually exclusive')
-            ->assertExitCode(1);
+        return [
+            'fast-dirty × fast'        => ['--fast --fast-dirty', '--fast-dirty and --fast'],
+            'fast-dirty × fast-branch' => ['--fast-branch --fast-dirty', '--fast-dirty and --fast-branch'],
+            'fast-dirty × files'       => ['--files=a.php --fast-dirty', '--fast-dirty and --files'],
+            'fast-dirty × files-from'  => ['--files-from=list.txt --fast-dirty', '--fast-dirty and --files-from'],
+            'fast × fast-branch'       => ['--fast-branch --fast', '--fast and --fast-branch'],
+            'fast × files'             => ['--files=a.php --fast', '--fast and --files'],
+            'fast × files-from'        => ['--files-from=list.txt --fast', '--fast and --files-from'],
+            'fast-branch × files'      => ['--files=a.php --fast-branch', '--fast-branch and --files'],
+            'fast-branch × files-from' => ['--files-from=list.txt --fast-branch', '--fast-branch and --files-from'],
+            'files × files-from'       => ['--files-from=list.txt --files=a.php', '--files and --files-from'],
+        ];
     }
 }

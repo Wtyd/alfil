@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\System\Release;
 
 use Tests\ReleaseTestCase;
+use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
  * Release tests for the four execution modes (`full`, `fast`, `fast-branch`,
@@ -22,6 +23,8 @@ use Tests\ReleaseTestCase;
  */
 class ExecutionModesReleaseTest extends ReleaseTestCase
 {
+    use GitSandboxTrait;
+
     private string $configPath;
 
     protected function setUp(): void
@@ -30,6 +33,13 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
 
         $this->configPath = self::TESTS_PATH . '/githooks.php';
         $this->configurationFileBuilder->enableV3Mode();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownGitSandbox();
+
+        parent::tearDown();
     }
 
     /**
@@ -235,6 +245,63 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * A test suite or a script takes no files, so no mode narrows it. With no
+     * changes at all it is skipped like the rest: 3.3.0 ran it whole. One job of
+     * each such type, which leaves its name when it runs.
+     *
+     * @test
+     * @dataProvider commandsThatNarrow
+     *
+     * @param string[] $jobs the jobs the command starts
+     */
+    public function phar_runs_the_jobs_that_take_no_files_only_when_something_changed(string $command, array $jobs): void
+    {
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['main-branch' => 'master'])
+            ->addV3Flow('qa', ['phpunit', 'pest', 'paratest', 'phpcpd', 'script', 'custom'])
+            // The `#` leaves out the arguments each type adds.
+            ->addV3Job('phpunit', 'phpunit', ['executable-path' => 'echo phpunit >> ran #'])
+            ->addV3Job('pest', 'pest', ['executable-path' => 'echo pest >> ran #'])
+            ->addV3Job('paratest', 'paratest', ['executable-path' => 'echo paratest >> ran #'])
+            ->addV3Job('phpcpd', 'phpcpd', ['executable-path' => 'echo phpcpd >> ran #', 'paths' => ['src']])
+            ->addV3Job('script', 'script', ['executable-path' => 'echo script >> ran #'])
+            ->addV3Job('custom', 'custom', ['script' => 'echo custom >> ran']);
+        $binary = $this->repositoryWithTheConfiguration();
+
+        exec("$binary $command --format=json 2>/dev/null", $output, $exitCode);
+        $decoded = json_decode(implode("\n", $output), true);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(
+            array_fill(0, count($jobs), 'no changes to validate'),
+            array_column($decoded['jobs'], 'skipReason')
+        );
+        $this->assertFileDoesNotExist('ran');
+
+        touch('Changed.php');
+        shell_exec('git add Changed.php');
+        exec("$binary $command 2>&1", $output, $exitCode);
+
+        $this->assertSame(0, $exitCode, implode("\n", $output));
+        $this->assertSame($jobs, file('ran', FILE_IGNORE_NEW_LINES), 'With a change the same jobs do run');
+    }
+
+    public function commandsThatNarrow(): array
+    {
+        $all = ['phpunit', 'pest', 'paratest', 'phpcpd', 'script', 'custom'];
+
+        return [
+            'flow --fast'        => ['flow qa --fast', $all],
+            'flow --fast-dirty'  => ['flow qa --fast-dirty', $all],
+            'flow --fast-branch' => ['flow qa --fast-branch', $all],
+            'flows --fast'       => ['flows qa --fast', $all],
+            'job: a test suite'  => ['job phpunit --fast', ['phpunit']],
+            'job: a script'      => ['job custom --fast', ['custom']],
+        ];
+    }
+
+    /**
      * BUG-20 (3.4) — `fast-branch-fallback` declared at `flows.options` must
      * cascade per-key when the flow declares its own `options:` block. With
      * `main-branch` pointing at a nonexistent ref, the `--fast-branch` diff
@@ -313,8 +380,8 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
 
     /**
      * BUG-30 — a meta-flow that declares `on` and is invoked alone must honour
-     * it over the `.phar`: on a branch matching a `fast-branch` rule the
-     * resolved executionMode is `fast-branch`, not the default `full`. The fix
+     * it over the `.phar`: on a branch matching a `fast-branch` rule its jobs
+     * get what the branch changed, not their whole paths. The fix
      * drops the stray `isMetaFlow()` guard in
      * FlowsRunner::resolveBranchForSingleFlow(); without it embedded in the
      * bundled binary the meta-flow stays `full`. Covers AC-001/AC-006.
@@ -331,17 +398,22 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
         chdir($sandbox);
         try {
             shell_exec('git init --quiet');
-            shell_exec('git symbolic-ref HEAD refs/heads/feature-x');
+            shell_exec('git symbolic-ref HEAD refs/heads/master');
             shell_exec('git config user.email "bug30-release@example.com"');
             shell_exec('git config user.name "BUG30 Release Test"');
             shell_exec('git config commit.gpgsign false');
             file_put_contents('src/Clean.php', "<?php\n");
             shell_exec('git add -A');
             shell_exec('git commit --quiet -m baseline');
+            shell_exec('git checkout --quiet -b feature-x');
+            file_put_contents('src/Changed.php', "<?php\n");
+            shell_exec('git add -A');
+            shell_exec('git commit --quiet -m change');
 
             $configFile = 'githooks.php';
             $config = [
                 'flows' => [
+                    'options' => ['main-branch' => 'master'],
                     'qa' => ['jobs' => ['lint_src']],
                     'ci' => [
                         'flows' => ['qa'],
@@ -349,7 +421,7 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
                     ],
                 ],
                 'jobs' => [
-                    'lint_src' => ['type' => 'custom', 'script' => 'true', 'paths' => ['src']],
+                    'lint_src' => ['type' => 'custom', 'script' => 'echo >> seen', 'paths' => ['src'], 'accelerable' => true],
                 ],
             ];
             file_put_contents($configFile, "<?php\nreturn " . var_export($config, true) . ";\n");
@@ -364,7 +436,7 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             // step 1) so the test is deterministic locally and in CI alike, while
             // still exercising the BUG-30 fix (meta-flow honouring `on` at all).
             passthru(
-                sprintf('%s flows ci --branch=feature-x --dry-run --format=json --config=%s 2>/dev/null', $binary, $configFile),
+                sprintf('%s flows ci --branch=feature-x --format=json --config=%s 2>/dev/null', $binary, $configFile),
                 $exitCode
             );
 
@@ -372,14 +444,70 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             $decoded = json_decode($this->getActualOutput(), true);
             $this->assertIsArray($decoded);
             $this->assertSame(
-                'fast-branch',
-                $decoded['executionMode'],
+                ['fast-branch', "src/Changed.php\n"],
+                [$decoded['executionMode'], file_get_contents('seen')],
                 'BUG-30: a meta-flow invoked alone must honour its `on` (was silently ignored → full)'
             );
         } finally {
             chdir($cwd);
             shell_exec('rm -rf ' . escapeshellarg($sandbox));
         }
+    }
+
+    /**
+     * The flow declares two modes, `on` for its branch and its own, and each job
+     * another: every command that runs the flow obeys the job. The files each job
+     * gets say which mode it ran in; the header of the run does not prove it.
+     *
+     * @test
+     * @dataProvider commandsThatRunAFlow
+     */
+    public function phar_runs_each_job_in_its_own_mode_over_those_of_the_flow(string $command, string $expected): void
+    {
+        $job = static function (string $name, string $mode): array {
+            return [
+                'script'      => "echo >> seen $name",
+                'paths'       => ['src'],
+                'accelerable' => true,
+                'execution'   => $mode,
+            ];
+        };
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => ['qa']])
+            ->setV3Flows([
+                'qa' => [
+                    'on'        => ['*' => ['execution' => 'full']],
+                    'execution' => 'fast',
+                    'jobs'      => ['whole', 'dirty'],
+                ],
+            ])
+            ->addV3Job('whole', 'custom', $job('whole', 'full'))
+            ->addV3Job('dirty', 'custom', $job('dirty', 'fast-dirty'));
+        $binary = $this->repositoryWithTheConfiguration();
+        mkdir('src');
+        touch('src/Staged.php');
+        shell_exec('git add src/Staged.php');
+        touch('src/Dirty.php');
+
+        exec("$binary $command 2>&1", $output, $exitCode);
+
+        $this->assertSame(0, $exitCode, implode("\n", $output));
+        $this->assertSame($expected, (string) @file_get_contents('seen'));
+    }
+
+    public function commandsThatRunAFlow(): array
+    {
+        $ownMode = "whole src\ndirty src/Staged.php src/Dirty.php\n";
+        $commandLine = "whole src/Staged.php\ndirty src/Staged.php\n";
+
+        return [
+            'flow'         => ['flow qa', $ownMode],
+            'flows'        => ['flows qa', $ownMode],
+            'hook'         => ['hook:run pre-commit', $ownMode],
+            'flow --fast'  => ['flow qa --fast', $commandLine],
+            'flows --fast' => ['flows qa --fast', $commandLine],
+        ];
     }
 
     /**
@@ -454,6 +582,101 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * The same for a hook that points at the job: in 3.8.0 it ran it over its
+     * whole `paths`, whatever had changed.
+     *
+     * @test
+     * @dataProvider changesBeforeTheHook
+     */
+    public function phar_hook_pointing_at_a_job_narrows_and_skips_like_flow(string $mode, string $changed, string $expected): void
+    {
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => [['job' => 'lint', 'execution' => $mode]]])
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Job('lint', 'custom', ['script' => 'echo >> seen', 'paths' => ['src'], 'accelerable' => true]);
+        $binary = $this->repositoryWithTheConfiguration();
+        if ($changed !== '') {
+            mkdir(dirname($changed));
+            touch($changed);
+            shell_exec("git add $changed");
+        }
+
+        exec("$binary hook:run pre-commit 2>&1", $output, $exitCode);
+
+        $this->assertSame(0, $exitCode, implode("\n", $output));
+        $this->assertSame($expected, (string) @file_get_contents('seen'));
+    }
+
+    public function changesBeforeTheHook(): array
+    {
+        $cases = [];
+        foreach (['fast', 'fast-dirty'] as $mode) {
+            $cases["$mode, nothing changed"] = [$mode, '', ''];
+            $cases["$mode, a change in its paths"] = [$mode, 'src/User.php', "src/User.php\n"];
+            $cases["$mode, a change outside them"] = [$mode, 'docs/index.md', ''];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * A name that comes from git, not from `--files`, is one argument too and the
+     * shell never reads it: in 4.0.0 a staged `a;touch x;b.php` ran `touch x`.
+     *
+     * @test
+     * @dataProvider waysGitNamesAFile
+     *
+     * @param string $change what takes the files of `src` where the mode looks for them
+     */
+    public function phar_hands_a_hostile_file_name_from_git_to_the_tool_as_one_argument(string $command, string $change): void
+    {
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3Hooks(['pre-commit' => [['flow' => 'qa', 'execution' => 'fast']]])
+            ->setV3GlobalOptions(['main-branch' => 'master'])
+            ->addV3Flow('qa', ['lint'])
+            ->addV3Job('lint', 'custom', ['script' => "printf '%s\\n' >> seen", 'paths' => ['src'], 'accelerable' => true]);
+        $binary = $this->repositoryWithTheConfiguration();
+        $names = ['src/Foo (copy).php', 'src/a;touch witness;b.php', "src/it's.php", 'src/q$(touch witness).php'];
+        mkdir('src');
+        array_map('touch', $names);
+        shell_exec($change);
+
+        exec("$binary $command 2>&1", $output, $exitCode);
+
+        $this->assertSame(0, $exitCode, implode("\n", $output));
+        $this->assertSame($names, file('seen', FILE_IGNORE_NEW_LINES));
+        $this->assertFileDoesNotExist('witness', 'The file name was executed by the shell.');
+    }
+
+    public function waysGitNamesAFile(): array
+    {
+        return [
+            'staged'       => ['flow qa --fast', 'git add src'],
+            'untracked'    => ['flow qa --fast-dirty', 'true'],
+            'of a branch'  => ['flow qa --fast-branch', 'git checkout --quiet -b feature && git add src && git commit --quiet -m feature'],
+            'in a hook'    => ['hook:run pre-commit', 'git add src'],
+        ];
+    }
+
+    /**
+     * A throwaway repository with nothing but the configuration of the builder, committed: no
+     * mode has a file to look at until the test makes one.
+     *
+     * @return string the binary, which the change of directory leaves out of reach by its relative path
+     */
+    private function repositoryWithTheConfiguration(): string
+    {
+        $binary = (string) realpath($this->alfil);
+        $this->setUpGitSandbox();
+        file_put_contents('alfil.php', $this->configurationFileBuilder->buildV3Php());
+        shell_exec('git add alfil.php && git commit --quiet -m config');
+
+        return $binary;
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $jobs
      * @return array<string, array<string, mixed>>
      */
@@ -473,9 +696,16 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
      * fell back to the whole code base.
      *
      * @test
+     * @dataProvider clonesOfARunner
+     *
+     * @param string $checkOut run in the empty directory of the clone
+     * @param array<string, string> $options
      */
-    public function phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone(): void
-    {
+    public function phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone(
+        string $checkOut,
+        array $options,
+        string $environment
+    ): void {
         $cwd = (string) getcwd();
         $binary = "$cwd/$this->alfil";
         $root = sys_get_temp_dir() . '/alfil-shallow-' . getmypid();
@@ -490,16 +720,19 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
                 . " && git checkout --quiet -b feature && touch feature.php && git add -A && $git commit --quiet -m feature"
                 . " && git checkout --quiet main"
                 . " && for i in 1 2 3; do echo \$i > base.php; $git commit --quiet -am \$i; done"
-                . " && cd .. && git clone --quiet --depth=1 --branch feature file://$root/origin clone 2>&1"
+                // The merge GitHub prepares for the pull request, made before the last commit of main.
+                . " && git checkout --quiet --detach main~1 && $git merge --quiet -m merge feature"
+                . " && git update-ref refs/pull/1/merge HEAD && git checkout --quiet main"
+                . " && mkdir ../clone && cd ../clone && $checkOut 2>&1"
             );
             chdir("$root/clone");
             file_put_contents('alfil.php', "<?php\nreturn " . var_export([
-                'flows' => ['options' => ['main-branch' => 'main'], 'qa' => ['jobs' => ['lint']]],
+                'flows' => ['options' => $options, 'qa' => ['jobs' => ['lint']]],
                 'jobs'  => ['lint' => ['type' => 'custom', 'script' => 'true', 'paths' => ['.'], 'accelerable' => true]],
             ], true) . ';');
 
             $stdout = [];
-            exec("$binary flow qa --fast-branch --format=json 2>/dev/null", $stdout, $exitCode);
+            exec("$environment $binary flow qa --fast-branch --format=json 2>/dev/null", $stdout, $exitCode);
             $decoded = json_decode(implode("\n", $stdout), true);
 
             $this->assertSame(0, $exitCode);
@@ -508,6 +741,24 @@ class ExecutionModesReleaseTest extends ReleaseTestCase
             chdir($cwd);
             shell_exec('rm -rf ' . escapeshellarg($root));
         }
+    }
+
+    /** @return array<string, array{0: string, 1: array<string, string>, 2: string}> */
+    public function clonesOfARunner(): array
+    {
+        $origin = 'file://$PWD/../origin';
+
+        return [
+            'of the branch' => ["git clone --quiet --depth=1 --branch feature $origin .", ['main-branch' => 'main'], ''],
+            // What actions/checkout leaves, with the main branch taken from the environment.
+            'of the merge of a pull request' => [
+                "git init --quiet && git remote add origin $origin"
+                . ' && git fetch --quiet --no-tags --depth=1 origin +refs/pull/1/merge:refs/remotes/pull/1/merge'
+                . ' && git checkout --quiet refs/remotes/pull/1/merge',
+                [],
+                'GITHUB_BASE_REF=main GITHUB_HEAD_REF=feature GITHUB_REF_NAME=1/merge',
+            ],
+        ];
     }
 
     public function branchLengthAtTheLimitProvider(): array

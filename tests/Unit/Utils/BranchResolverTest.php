@@ -130,6 +130,49 @@ class BranchResolverTest extends UnitTestCase
         ];
     }
 
+    /**
+     * @test
+     * @dataProvider cascade
+     *
+     * Every level below it names another branch, and every level above it is
+     * there but empty, as CI templates export them.
+     */
+    public function C2c_each_level_wins_over_every_level_below_it(string $level, string $expectedSource)
+    {
+        $levels = array_keys($this->cascade());
+        $branches = [];
+        foreach ($levels as $position => $name) {
+            $branches[$name] = $position < array_search($level, $levels, true) ? '' : "from $name";
+        }
+        foreach (self::CI_VARS as $var) {
+            putenv("$var=$branches[$var]");
+        }
+        $this->fileUtils->setCurrentBranch($branches['git']);
+
+        $resolution = $this->resolver->resolve($branches['--branch'], $this->fileUtils);
+
+        $this->assertSame(["from $level", $expectedSource], [$resolution->getBranch(), $resolution->getSource()]);
+    }
+
+    /** From the one that always wins to the last resort. */
+    public function cascade(): array
+    {
+        return [
+            '--branch'                   => ['--branch', 'cli'],
+            'ALFIL_BRANCH'               => ['ALFIL_BRANCH', 'env'],
+            'GITHOOKS_BRANCH'            => ['GITHOOKS_BRANCH', 'env'],
+            'CI_COMMIT_REF_NAME'         => ['CI_COMMIT_REF_NAME', 'ci:gitlab'],
+            'GITHUB_REF_NAME'            => ['GITHUB_REF_NAME', 'ci:github'],
+            'BUILDKITE_BRANCH'           => ['BUILDKITE_BRANCH', 'ci:buildkite'],
+            'BITBUCKET_BRANCH'           => ['BITBUCKET_BRANCH', 'ci:bitbucket'],
+            'CIRCLE_BRANCH'              => ['CIRCLE_BRANCH', 'ci:circle'],
+            'DRONE_COMMIT_BRANCH'        => ['DRONE_COMMIT_BRANCH', 'ci:drone'],
+            'TRAVIS_PULL_REQUEST_BRANCH' => ['TRAVIS_PULL_REQUEST_BRANCH', 'ci:travis'],
+            'TRAVIS_BRANCH'              => ['TRAVIS_BRANCH', 'ci:travis'],
+            'git'                        => ['git', 'git'],
+        ];
+    }
+
     /** @test */
     public function C3_gitlab_ci_var_used_when_no_cli_no_env()
     {

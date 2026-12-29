@@ -14,6 +14,7 @@ use Wtyd\Alfil\Configuration\JobConfiguration;
 use Wtyd\Alfil\Configuration\OptionsConfiguration;
 use Wtyd\Alfil\Configuration\ValidationResult;
 use Wtyd\Alfil\Configuration\Exception\ConfigurationFileNotFoundException;
+use Wtyd\Alfil\Execution\ExecutionMode;
 use Wtyd\Alfil\Execution\FlowExecutor;
 use Wtyd\Alfil\Execution\FlowPreparer;
 use Wtyd\Alfil\Execution\FlowResult;
@@ -117,6 +118,91 @@ class FlowRunnerTest extends UnitTestCase
         $this->assertNotNull($prep->plan);
         $this->assertNotNull($prep->resolution);
         $this->assertSame($config, $prep->config);
+    }
+
+    /**
+     * @test
+     * @dataProvider flowsOnADetachedHead
+     *
+     * @param array<string, mixed> $declaration
+     */
+    public function a_detached_head_stops_only_a_flow_that_has_to_match_on(
+        array $declaration,
+        ?string $cliBranch,
+        bool $stops
+    ): void {
+        putenv('GITHUB_REF_NAME'); // on a CI runner it answers before git does
+        $validation = new ValidationResult();
+        $config = new ConfigurationResult(
+            '/tmp/alfil.php',
+            new OptionsConfiguration(false, 1),
+            ['lint' => new JobConfiguration('lint', 'custom', ['script' => 'true'])],
+            ['qa' => FlowConfiguration::fromArray('qa', ['jobs' => ['lint']] + $declaration, ['lint'], $validation)],
+            null,
+            $validation
+        );
+        $this->fileUtils->setCurrentBranch('HEAD');
+
+        $prep = $this->makeRunner($this->fakeParser(fn() => $config), $this->createMock(FlowExecutor::class))
+            ->prepare($this->req(['cliBranch' => $cliBranch]));
+
+        $message = 'Could not determine current branch: detached HEAD.'
+            . ' Use --branch=<name> or set the ALFIL_BRANCH environment variable.';
+        $this->assertSame([!$stops, $stops ? [$message] : []], [$prep->success, $prep->errors]);
+    }
+
+    public function flowsOnADetachedHead(): array
+    {
+        $on = ['on' => ['*' => ['execution' => 'full']]];
+
+        return [
+            'with on'               => [$on, null, true],
+            'with on, and --branch' => [$on, 'topic', false],
+            'without on'            => [[], null, false],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider mainBranchCases
+     *
+     * The branch that --fast-branch diffs against is the one of the config; the
+     * one detected in the repository is used only when the config names none.
+     *
+     * @param string[] $expectedDiffedAgainst
+     */
+    public function the_configured_main_branch_wins_over_the_detected_one(
+        ?string $configured,
+        ?string $detected,
+        array $expectedDiffedAgainst
+    ): void {
+        $this->fileUtils->setBranchDiffFiles([]);
+        $this->fileUtils->setDetectedMainBranch($detected);
+        $config = new ConfigurationResult(
+            '/tmp/alfil.php',
+            new OptionsConfiguration(false, 1, $configured),
+            ['lint' => new JobConfiguration('lint', 'phpcs', ['paths' => ['src']])],
+            ['qa' => new FlowConfiguration('qa', ['lint'])],
+            null,
+            new ValidationResult()
+        );
+
+        $prep = $this->makeRunner($this->fakeParser(fn() => $config), $this->createMock(FlowExecutor::class))
+            ->prepare($this->req(['invocationMode' => ExecutionMode::FAST_BRANCH]));
+
+        $this->assertTrue($prep->success);
+        $this->assertSame($expectedDiffedAgainst, $this->fileUtils->diffedAgainst);
+    }
+
+    /** @return array<string, array{0: ?string, 1: ?string, 2: string[]}> */
+    public function mainBranchCases(): array
+    {
+        return [
+            'configured and detected: the config wins' => ['develop', 'main', ['develop']],
+            'only detected'                            => [null, 'main', ['main']],
+            'only configured'                          => ['develop', null, ['develop']],
+            'neither: no diff is asked for'            => [null, null, []],
+        ];
     }
 
     /** @test */

@@ -53,7 +53,8 @@ espera sin fin. No hace ningún `fetch` en un clon al que no le falta nada.
 - **Mantenimiento en segundo plano entre dos fetch** (git 2.56 lo lanza con `--detach` al acabar
   cada fetch): el fetch siguiente falló de forma intermitente en CI con la principal a medias.
   Hipótesis no confirmada (no se ve su stderr): compiten por el cerrojo de `.git/shallow`. Los
-  fetch van con `-c maintenance.auto=false`.
+  fetch van con `-c maintenance.auto=false`, y `its_fetches_start_no_maintenance` lo ve con
+  cualquier git: mira qué comandos lanza cada fetch, no si llegan a competir.
 - **Pedir una raíz como si fuera un corte**: con git 2.39 cada `--deepen` alarga todos los cortes
   del clon, así que un segundo fetch por paso alargaría otra vez la principal y el límite de
   profundidad se doblaría. Solo se piden los commits de HEAD que están en `.git/shallow`.
@@ -69,6 +70,30 @@ y las de la rama propia fuera del límite solo con git 2.39),
 `ExecutionModesReleaseTest::phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone` y
 `::phar_fast_branch_looks_1250_commits_back_along_the_branch` (la frontera 1249 / 1250 en la rama propia,
 contra el binario y con el git de cada runner).
+
+## Rama principal que se le pide
+
+Invariante: la de `main-branch`; la que se detecta en el repositorio solo vale si no hay ninguna configurada.
+
+| `main-branch` | Detectada | Se compara con |
+|---|---|---|
+| `develop` | `main` | `develop` |
+| — | `main` | `main` |
+| `develop` | — | `develop` |
+| — | — | nada: no se pide el diff |
+
+Clase patógena: la primera. Con la detectada por delante el run sigue en verde y solo cambia qué ficheros se
+analizan. Por cada comando: `FlowRunnerTest`, `FlowsRunnerTest` y `JobRunnerTest`, en
+`the_configured_main_branch_wins_over_the_detected_one`.
+
+## Clon de un runner
+
+| Qué baja la CI | HEAD | `main-branch` | Se analiza |
+|---|---|---|---|
+| la rama, con un commit | la rama | configurada | lo de la rama |
+| el merge de la PR, con un commit | suelto, en el merge | de `GITHUB_BASE_REF` | lo de la rama, y no lo que `main` haya avanzado |
+
+`ExecutionModesReleaseTest::phar_fast_branch_analyses_only_the_branch_in_a_shallow_clone`.
 
 ## Motivo del fallo (BUG-53)
 
