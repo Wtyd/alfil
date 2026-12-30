@@ -8,6 +8,9 @@
             "Output/DashboardOutputHandler.php"
         ]
     },
+    "phpUnit": {
+        "customPath": "qa/phpunit-mutants.sh"
+    },
     "logs": {
         "text": "reports/infection/infection.log",
         "summary": "reports/infection/infection-summary.log",
