@@ -365,6 +365,33 @@ class FlowResultRendererTest extends UnitTestCase
     }
 
     /**
+     * `--no-ansi` and `NO_COLOR` reach the progress lines of the formats that
+     * keep stdout clean (`OK phpstan_src (2.1s) [1/6]` on stderr).
+     *
+     * @test
+     * @dataProvider progressColorCases
+     */
+    public function the_progress_handler_of_a_clean_stdout_format_is_colored_unless_color_is_off(bool $noColor): void
+    {
+        $executor = $this->createMock(FlowExecutor::class);
+        $executor->expects($this->once())->method('setOutputHandler')
+            ->with($this->equalTo(new ProgressOutputHandler(null, true, !$noColor)));
+        $options = new RenderOptions('json', null, true, true, true, []);
+        $options->noColor = $noColor;
+
+        (new FlowResultRenderer(new Container()))->applyFormat($executor, null, $options, new BufferedOutput());
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public function progressColorCases(): array
+    {
+        return [
+            'color on'  => [false],
+            'color off' => [true],
+        ];
+    }
+
+    /**
      * Run applyFormat and report whether the output stream was forced-decorated.
      */
     private function decoratedAfterApplyFormat(bool $noCI): bool
