@@ -10,7 +10,7 @@ el prefijo sale repetido cuando ese comando ya empieza por él.
 
 | Factor | Clases | Frontera |
 |---|---|---|
-| A. Origen del prefijo | global (`flows.options`) · options de un flow · `executable-prefix` propio del job · job con `''` (opt-out) · ninguno | opt-out con global declarado |
+| A. Origen del prefijo | global (`flows.options`) · options de un flow · `executable-prefix` propio del job · job con `''` (opt-out) · job con un valor que no es una cadena · ninguno | opt-out con global declarado |
 | B. Comparación | igual palabra a palabra · `./x` frente a `x` (y al revés) · comparte solo parte de la palabra (`./x-2`) · prefijo de varias palabras (`docker exec app`) completo / solo las primeras palabras · espacios repetidos · el comando es solo el prefijo | `./x-2`, multi-palabra parcial |
 | C. Participación en flows | en ningún flow · en un flow · en dos flows con prefijos distintos · en un meta-flow | dos flows |
 | D. Prefijo del flow | igual que el global · distinto · `''` | `''` en flow con global declarado |
@@ -34,3 +34,4 @@ el prefijo sale repetido cuando ese comando ya empieza por él.
 | 13 | global P + flow `''` | empieza por P | job solo en ese flow | warning por `flows.options` (lo usa `alfil job`) |
 | 14 | ninguno | — | — | nada |
 | 15 | global P y flow A = P | igual | un flow | un único warning (no duplicado por flow) |
+| 16 | job propio que no es una cadena + global | igual | — | nada: es un error de `JobConfiguration`, y `conf:check` sigue leyendo el fichero para decirlo |

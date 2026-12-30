@@ -268,4 +268,32 @@ class ExecutablePrefixReleaseTest extends ReleaseTestCase
             'Global executable-prefix must cascade per-key when flow declares an options block'
         );
     }
+
+    /**
+     * A prefix written as a list of words was taken for "none": the job ran
+     * without its own prefix and without the global one, and conf:check
+     * called the file valid. I4 of factors-executable-prefix.md.
+     *
+     * @test
+     */
+    public function phar_rejects_a_job_prefix_that_is_not_a_string_and_runs_nothing(): void
+    {
+        $ran = self::TESTS_PATH . '/listed.ran';
+        $this->configurationFileBuilder
+            ->withoutDefaults()
+            ->setV3GlobalOptions(['executable-prefix' => 'env'])
+            ->addV3Flow('qa', ['listed'])
+            ->addV3Job('listed', 'custom', ['script' => "touch $ran", 'executable-prefix' => ['docker', 'exec', 'app']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildPhp());
+
+        exec("$this->alfil conf:check --format=json --config=$this->configPath 2>/dev/null", $stdout, $checkExit);
+        exec("$this->alfil flow qa --config=$this->configPath 2>&1", $flowOutput, $flowExit);
+
+        $payload = json_decode(implode("\n", $stdout), true);
+        $this->assertIsArray($payload, implode("\n", $stdout));
+        $this->assertSame(["Job 'listed': 'executable-prefix' must be a string or null."], $payload['errors']);
+        $this->assertSame([false, 1], [$payload['valid'], $checkExit]);
+        $this->assertSame(1, $flowExit, implode("\n", $flowOutput));
+        $this->assertFileDoesNotExist($ran);
+    }
 }

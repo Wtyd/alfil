@@ -162,7 +162,7 @@ Individual jobs can override or opt out of the global prefix:
 
 ### Priority
 
-1. **Per-job `executable-prefix`** — highest priority. Set to `''` (empty string) or `null` to explicitly opt out.
+1. **Per-job `executable-prefix`** — highest priority. Set to `''` (empty string) or `null` to explicitly opt out. Any other value that is not a string, such as a list of words or `false`, is an error.
 2. **Flow-level `options.executable-prefix`** — applies to all jobs in that flow.
 3. **Global `flows.options.executable-prefix`** — applies to all jobs.
 

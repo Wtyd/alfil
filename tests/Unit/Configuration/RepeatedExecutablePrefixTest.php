@@ -82,6 +82,7 @@ class RepeatedExecutablePrefixTest extends TestCase
             '#15 same prefix global and in the flow' => [
                 $prefix, ['qa' => [['tool'], $prefix]], [], $command, ["'flows.options' and flow 'qa'"],
             ],
+            '#16 own prefix that is not a string' => [$prefix, $inQa, ['executable-prefix' => [$command]], $command, []],
             'a flow that does not run the job' => [[], ['other' => [[], $prefix]], [], $command, []],
         ];
     }

@@ -847,6 +847,72 @@ class JobConfigurationTest extends UnitTestCase
         $this->assertEmpty($unknownWarnings);
     }
 
+    /**
+     * The value of a job's own `executable-prefix` (factors.md). A string is
+     * the prefix, and `''` or `null` ask for none. Anything else was taken for
+     * "none" too, without a word: the job ran without its own prefix and
+     * without the one it would have inherited.
+     *
+     * @test
+     * @dataProvider executablePrefixValues
+     * @param array<string, mixed> $job
+     * @param mixed $value
+     */
+    public function the_executable_prefix_of_a_job_is_a_string_or_null(array $job, $value, bool $valid)
+    {
+        $result = new ValidationResult();
+
+        JobConfiguration::fromArray('tool', $job + ['executable-prefix' => $value], $result, new JobRegistry());
+
+        $this->assertSame(
+            $valid ? [] : ["Job 'tool': 'executable-prefix' must be a string or null."],
+            $result->getErrors()
+        );
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: mixed, 2: bool}> */
+    public function executablePrefixValues(): array
+    {
+        // One type for each list of known keys: the check is the same for the three
+        $types = [
+            'tool'   => ['type' => 'phpstan', 'paths' => ['src']],
+            'custom' => ['type' => 'custom', 'script' => 'npm run lint'],
+            'script' => ['type' => 'script', 'executable-path' => 'bin/check'],
+        ];
+        $values = [
+            'a prefix'                   => ['docker exec -i app', true],
+            'an empty string, for none'  => ['', true],
+            'null, for none'             => [null, true],
+            'a list'                     => [['docker', 'exec'], false],
+            'an integer'                 => [5, false],
+            'zero'                       => [0, false],
+            'false, which is not null'   => [false, false],
+            'true'                       => [true, false],
+            'a float'                    => [1.5, false],
+        ];
+
+        $cases = [];
+        foreach ($types as $type => $job) {
+            foreach ($values as $class => [$value, $valid]) {
+                $cases["$type · $class"] = [$job, $value, $valid];
+            }
+        }
+        return $cases;
+    }
+
+    /** @test commit-msg takes no prefix at all, and says so: that error is the only one. */
+    public function a_commit_msg_job_reports_its_executable_prefix_once_whatever_the_value()
+    {
+        $result = new ValidationResult();
+
+        JobConfiguration::fromArray('msg', ['type' => 'commit-msg', 'executable-prefix' => ['docker']], $result, new JobRegistry());
+
+        $this->assertSame(
+            ["Job 'msg': key 'executable-prefix' is not applicable to type 'commit-msg'."],
+            $result->getErrors()
+        );
+    }
+
     /** @test */
     public function it_validates_v3_only_type_when_job_registry_provided()
     {

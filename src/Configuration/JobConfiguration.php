@@ -141,9 +141,26 @@ class JobConfiguration
             self::validateCoresKey($name, $type, $config, $result);
             self::validateThresholdKeys($name, $config, $result);
             self::validateMemoryKey($name, $config, $result);
+            self::validateExecutablePrefixKey($name, $config, $result);
         }
 
         return new self($name, $type, $config);
+    }
+
+    /**
+     * A job's own `executable-prefix` wins over the one it inherits, and `''`
+     * or `null` ask for none. Any other value was read as "none" as well: the
+     * job ran without its own prefix and without the inherited one, and
+     * `conf:check` called the file valid.
+     *
+     * @param array<string, mixed> $config
+     */
+    private static function validateExecutablePrefixKey(string $name, array $config, ValidationResult $result): void
+    {
+        $prefix = $config['executable-prefix'] ?? null;
+        if ($prefix !== null && !is_string($prefix)) {
+            $result->addError("Job '$name': 'executable-prefix' must be a string or null.");
+        }
     }
 
     /**

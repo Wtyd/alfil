@@ -10,6 +10,8 @@ INVARIANTE(S):
   I2. `''` and `null` are an answer, "none", and not the lack of one.
   I3. The options of a flow count only when that flow is what runs: not with `alfil job`, not with a
       hook that points at the job, and not with several flows at once.
+  I4. A job says its prefix with a string, or `null`. Anything else is an error of the file, and
+      nothing runs: it is not read as "none".
 ```
 
 | Who runs it | job says `JOB` | job says `''` | job says `null` | job says nothing |
@@ -22,3 +24,7 @@ INVARIANTE(S):
 | a hook that points at the job | `JOB` | none | none | `GLOBAL` |
 
 `conf:check` runs nothing and shows every command without a prefix.
+
+A job that says a list, a number or a boolean (I4): `conf:check` gives `valid: false` with
+`Job 'X': 'executable-prefix' must be a string or null.`, and `flow` ends with exit code 1 before
+any job starts. The values, one by one, are in `tests/Unit/Configuration/factors.md`.

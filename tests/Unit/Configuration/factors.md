@@ -134,3 +134,27 @@ Hay tres listas de claves conocidas. La que falte en una es un aviso, y solo en 
 Tests, con una fila por cada tipo de `JobRegistry`: `every_type_takes_the_keys_common_to_all` y, para lo que esas
 claves ponen en el comando, `JobBuildCommandTest::every_type_puts_the_common_keys_in_its_command`. Lo de `commit-msg`,
 en `JobConfigurationCommitMsgTest`.
+
+## `JobConfiguration::fromArray()` — el valor de `executable-prefix` de un job
+
+```
+INVARIANTE: un job que declara `executable-prefix` corre con ese prefijo, corre sin ninguno porque
+            lo ha pedido (`''` o `null`), o la configuración es inválida. Nunca sin prefijo y sin decirlo.
+```
+
+| Factor | Clases | Frontera |
+|---|---|---|
+| A. Valor | cadena · `''` · `null` · lista · entero · `0` · `false` · `true` · float | `false` y `0`, que parecen un opt-out |
+| B. Lista de claves del tipo | con argumentos propios (`phpstan`) · `custom` · `script` · `commit-msg` | `commit-msg`, que ya rechaza la clave |
+
+| A \ B | `phpstan`, `custom`, `script` | `commit-msg` |
+|---|---|---|
+| cadena, `''`, `null` | válido | `not applicable` |
+| cualquier otro | error: `'executable-prefix' must be a string or null.` | solo `not applicable`, sin un segundo error |
+
+Clase patógena: un valor que no es una cadena con un prefijo global declarado. `FlowPreparer` lo leía como
+«ninguno»: el job corría fuera del contenedor, el resto dentro, y `conf:check` daba el fichero por válido.
+
+Tests: `the_executable_prefix_of_a_job_is_a_string_or_null` (las 27 celdas de la primera columna) y
+`a_commit_msg_job_reports_its_executable_prefix_once_whatever_the_value`. Que `conf:check` no se rompa al leer
+ese valor, en `RepeatedExecutablePrefixTest` (#16); con el binario, en `ExecutablePrefixReleaseTest`.
