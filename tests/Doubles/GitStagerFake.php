@@ -12,6 +12,20 @@ class GitStagerFake implements GitStagerInterface
 
     private int $snapshotsTaken = 0;
 
+    /** @var array<string, string> */
+    private array $stagedFiles = [];
+
+    /** @var array<int, array<string, string>> */
+    private array $snapshotsReceived = [];
+
+    /**
+     * @param array<string, string> $stagedFiles what snapshotStagedFiles() reports
+     */
+    public function setStagedFiles(array $stagedFiles): void
+    {
+        $this->stagedFiles = $stagedFiles;
+    }
+
     /**
      * @return array<string, string>
      */
@@ -19,7 +33,7 @@ class GitStagerFake implements GitStagerInterface
     {
         $this->snapshotsTaken++;
 
-        return [];
+        return $this->stagedFiles;
     }
 
     /**
@@ -32,6 +46,15 @@ class GitStagerFake implements GitStagerInterface
     public function stageModifiedSince(array $snapshot): void
     {
         $this->timesCalled++;
+        $this->snapshotsReceived[] = $snapshot;
+    }
+
+    /**
+     * @return array<int, array<string, string>> the snapshot of each call to stageModifiedSince()
+     */
+    public function getSnapshotsReceived(): array
+    {
+        return $this->snapshotsReceived;
     }
 
     public function getSnapshotsTaken(): int

@@ -133,6 +133,7 @@ class RunRecordTest extends UnitTestCase
             'start time recorded: it wins over the filename' => [$startedOnTheTenth, '20260101-000000-qa.json', '2026-06-10'],
             'no start time: the filename prefix'             => [[], '20260610-143005-qa.json', '2026-06-10'],
             'start time that is not a date: the filename'    => [['runtime' => ['startedAt' => 'yesterday']], '20260610-143005-qa.json', '2026-06-10'],
+            'start time with a date further in: the filename' => [['runtime' => ['startedAt' => 'at 2026-06-10T14:30:05+00:00']], '20260101-000000-qa.json', '2026-01-01'],
             'neither'                                        => [[], 'whatever.json', null],
             'digits in the middle are not a prefix'          => [[], 'backup-20260610-143005-qa.json', null],
         ];

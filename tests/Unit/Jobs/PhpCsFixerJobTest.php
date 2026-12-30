@@ -482,6 +482,31 @@ class PhpCsFixerJobTest extends UnitTestCase
         ];
     }
 
+    /**
+     * @test
+     *
+     * The other way not to pass `is_file && is_readable`: a directory with the
+     * name of the config can be read, but it is not a file. Infection only
+     * sees this half: its include interceptor reports an unreadable file as
+     * missing, so there the scenario above tells nothing apart.
+     */
+    public function php_cs_fixer_passes_over_a_directory_named_like_its_config(): void
+    {
+        $sandbox = $this->mkSandbox();
+        mkdir($sandbox . '/.php-cs-fixer.php');
+        // Before the sandbox itself: tearDown() removes the directories in order.
+        array_unshift($this->sandboxDirs, $sandbox . '/.php-cs-fixer.php');
+        $this->writeFile(
+            $sandbox . '/.php-cs-fixer.dist.php',
+            "<?php\nreturn (new PhpCsFixer\\Config())->setCacheFile('/dist.cache');\n"
+        );
+        $this->cdInto($sandbox);
+
+        $job = new PhpCsFixerJob(new JobConfiguration('fixer_src', 'php-cs-fixer', ['paths' => ['src']]));
+
+        $this->assertSame(['/dist.cache'], $job->getCachePaths());
+    }
+
     /** Reusable cwd switch; the existing tearDown restores cwd if changed. */
     private function cdInto(string $dir): void
     {

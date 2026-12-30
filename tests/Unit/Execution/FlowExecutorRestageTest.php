@@ -34,6 +34,28 @@ class FlowExecutorRestageTest extends UnitTestCase
         $this->assertTrue($stager->wasCalled(), 'GitStager should be called when fix is applied');
     }
 
+    /**
+     * @test
+     * What was staged before the jobs ran is what tells the fixes of the run
+     * from the rest: without it the re-stage would also take the edits the
+     * author left out of the commit.
+     */
+    public function it_restages_against_what_was_staged_before_the_jobs_ran()
+    {
+        $stager = new GitStagerFake();
+        $stager->setStagedFiles(['src/Fixed.php' => 'as it was staged']);
+        $executor = new FlowExecutor(new NullOutputHandler(), $stager);
+
+        $job = new PhpcbfJob(new JobConfiguration('phpcbf_test', 'phpcbf', [
+            'executable-path' => 'exit 1 && echo',
+            'paths' => ['/dev/null'],
+        ]));
+
+        $executor->execute(new FlowPlan('test', [$job], new OptionsConfiguration()));
+
+        $this->assertSame([['src/Fixed.php' => 'as it was staged']], $stager->getSnapshotsReceived());
+    }
+
     /** @test */
     public function it_does_not_restage_when_no_fix_applied()
     {

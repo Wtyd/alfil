@@ -417,6 +417,45 @@ class FlowExecutorTest extends UnitTestCase
         );
     }
 
+    /**
+     * The signal is already there when the pool is first looked at: no job
+     * starts, so the notice is all the run writes.
+     *
+     * @test
+     * Not on Windows: there are no signals.
+     * @requires OS Linux|Darwin
+     */
+    public function a_signal_is_announced_by_its_name_before_the_jobs_are_stopped(): void
+    {
+        $executor = new class (new NullOutputHandler()) extends FlowExecutor {
+            /** @var string[] */
+            public array $stderr = [];
+
+            protected function createSignalTrap(): SignalTrap
+            {
+                return new class extends SignalTrap {
+                    public function received(): ?int
+                    {
+                        return 2;
+                    }
+                };
+            }
+
+            protected function emitStderr(string $message): void
+            {
+                $this->stderr[] = $message;
+            }
+        };
+        $jobs = [
+            new CustomJob(new JobConfiguration('first', 'custom', ['script' => 'echo ran'])),
+            new CustomJob(new JobConfiguration('second', 'custom', ['script' => 'echo ran'])),
+        ];
+
+        $executor->execute(new FlowPlan('test', $jobs, new OptionsConfiguration(false, 2)));
+
+        $this->assertSame(['✗ Interrupted by SIGINT — terminating jobs in flight'], $executor->stderr);
+    }
+
     /** @return array<string, array{0: int, 1: int}> */
     public function signalsFromOutside(): array
     {

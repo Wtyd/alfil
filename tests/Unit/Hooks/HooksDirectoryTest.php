@@ -114,6 +114,20 @@ class HooksDirectoryTest extends UnitTestCase
     }
 
     /**
+     * @test
+     * The same goes for this one: outside the tests of the release, nothing
+     * else spells it out.
+     */
+    public function the_deprecation_notice_ends_with_the_directory_the_hooks_move_to(): void
+    {
+        $this->assertSame(
+            "'.githooks' is deprecated and will no longer be used in 5.0: run 'alfil hook:clean' "
+                . "and then 'alfil hook' to move the hooks to '.alfil/hooks'.",
+            HooksDirectory::deprecationNotice()
+        );
+    }
+
+    /**
      * `dir` makes the directory, `file` a regular file in its place,
      * `parent-only` only its parent; any other entry is created inside it — a
      * directory when it ends in a slash, a file under its parents otherwise.

@@ -36,6 +36,10 @@ solo cambia el informe, así que va aparte: `InterruptedRunTest::repeatedRuns`.
   (`FlowExecutorTest::a_job_that_dies_of_the_signal_of_the_run_before_it_is_seen_was_interrupted`); en el
   bucle secuencial, después de que el proceso acabe. Allí no puede haber un
   `Process::wait()`: lanza una excepción si el job murió por una señal, y se lleva el informe y el exit.
+- **La señal ya está cuando el pool mira por primera vez**: no arranca ningún job y lo único que se
+  escribe es el aviso por stderr, con la señal por su nombre
+  (`FlowExecutorTest::a_signal_is_announced_by_its_name_before_the_jobs_are_stopped`). El mismo aviso
+  lo ve `InterruptedRunTest` desde fuera, en un proceso real.
 - **Solo muere un job**: no hay interrupción. Es un KO más, con `128 + señal`, y la cola sigue
   (`FlowExecutorTest::signalsFromOutside`).
 - **La señal llega mientras se para otro job**: esa espera dura hasta 5 s y deja un hueco libre. No se

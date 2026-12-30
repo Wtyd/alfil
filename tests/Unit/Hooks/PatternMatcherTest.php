@@ -381,6 +381,8 @@ class PatternMatcherTest extends UnitTestCase
             'only the opening brace is escaped' => ['\{a,b}', ['\{a,b}']],
             'comma right after an escaped character' => ['{\a,b}', ['\a', 'b']],
             'backslash at the end of an open group' => ['{a\\', ['{a\\']],
+            // An alternative written twice gives its pattern once
+            'repeated alternative'             => ['{a,a,b}', ['a', 'b']],
         ];
     }
 
