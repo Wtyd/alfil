@@ -461,6 +461,22 @@ XML);
     /**
      * @test
      *
+     * A directory is readable, but it is not a file: `standard` can name one
+     * by mistake, and reading it as a ruleset raises a PHP notice.
+     */
+    public function a_directory_as_standard_falls_back_to_default_cache(): void
+    {
+        $job = new PhpcsJob(new JobConfiguration('phpcs_src', 'phpcs', [
+            'paths'    => ['src'],
+            'standard' => __DIR__,
+        ]));
+
+        $this->assertSame(['.phpcs.cache'], $job->getCachePaths());
+    }
+
+    /**
+     * @test
+     *
      * Ruleset file exists but is unreadable: extractCacheFromRuleset must
      * return null and the job must fall back to the default cache. The
      * mutant `&&` would only short-circuit when BOTH guards are true at the

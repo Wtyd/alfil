@@ -10,7 +10,7 @@ use Wtyd\Alfil\Jobs\CacheResolver\PhpstanCacheResolver;
 /**
  * Covers the resolver behind PhpstanJob::getCachePaths.
  * Factor table:
- *   - file presence: missing / present
+ *   - file presence: missing / a directory / present
  *   - tmpDir: absent / literal / placeholder %currentWorkingDirectory% / placeholder %rootDir%
  *   - includes: 0 / 1 / N / nested / cyclic / override-by-child / override-by-last-include
  *   - placement: in-line comment / commented-out
@@ -46,6 +46,12 @@ class PhpstanCacheResolverTest extends UnitTestCase
     public function returns_null_when_config_file_does_not_exist()
     {
         $this->assertNull(PhpstanCacheResolver::resolve($this->sandbox . '/missing.neon'));
+    }
+
+    /** @test A directory can be read, but it is not a file to read a tmpDir from. */
+    public function returns_null_when_the_config_path_is_a_directory()
+    {
+        $this->assertNull(PhpstanCacheResolver::resolve($this->sandbox));
     }
 
     /** @test */
@@ -91,6 +97,9 @@ class PhpstanCacheResolverTest extends UnitTestCase
             ],
             'relative with ../'                                  => [
                 ['qa/phpstan.neon' => $config('../var/cache')], '{sandbox}/qa/../var/cache',
+            ],
+            'relative, with what a Windows drive looks like further in' => [
+                ['qa/phpstan.neon' => $config("'my-c:/x'")], '{sandbox}/qa/my-c:/x',
             ],
             'relative, in a file included from another directory' => [
                 ['conf/base.neon' => $config('cache'), 'qa/phpstan.neon' => $including], '{sandbox}/conf/cache',

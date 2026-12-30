@@ -369,6 +369,18 @@ class PatternMatcherTest extends UnitTestCase
             'unclosed class at the end'        => ['{a,b}[', ['a[', 'b[']],
             'negated unclosed class at the end' => ['{a,b}[!', ['a[!', 'b[!']],
             'closing bracket first in a class' => ['{x,[]a]}.txt', ['x.txt', '[]a].txt']],
+            // A class whose first character is `]`: the braces inside it are characters
+            'class that starts with ]'         => ['[]{a,b}]', ['[]{a,b}]']],
+            'negated with !, starts with ]'    => ['[!]{a,b}]', ['[!]{a,b}]']],
+            'negated with ^, starts with ]'    => ['[^]{a,b}]', ['[^]{a,b}]']],
+            // A class of one character, which is one of the group's
+            'class of one character, a brace'  => ['[{]a,b}', ['[{]a,b}']],
+            'class of one character at the end' => ['{a,[}]', ['{a,[}]']],
+            // An escape takes the character after it, and only that one
+            'group right after an escaped brace' => ['\{{a,b}', ['\{a', '\{b']],
+            'only the opening brace is escaped' => ['\{a,b}', ['\{a,b}']],
+            'comma right after an escaped character' => ['{\a,b}', ['\a', 'b']],
+            'backslash at the end of an open group' => ['{a\\', ['{a\\']],
         ];
     }
 

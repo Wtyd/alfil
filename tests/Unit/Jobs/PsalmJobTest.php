@@ -242,6 +242,7 @@ XML);
         return [
             'empty config → empty() short-circuits' => ['', null, '!empty branch'],
             'non-existent file → is_file rejects'   => ['/no/such/psalm.xml', null, 'is_file branch'],
+            'a directory → is_file rejects what is_readable accepts' => [__DIR__, null, 'is_file branch, readable'],
             'unreadable file → is_readable rejects' => ['__unreadable__', null, 'is_readable branch'],
             'valid file → all four operands accept' => ['__valid__', null, 'happy path'],
         ];

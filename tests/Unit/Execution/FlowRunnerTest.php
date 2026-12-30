@@ -24,6 +24,7 @@ use Wtyd\Alfil\Jobs\JobRegistry;
 use Wtyd\Alfil\Output\ConditionsHeaderEmitter;
 use Wtyd\Alfil\Output\ConfigWarningsEmitter;
 use Wtyd\Alfil\Output\FlowResultRenderer;
+use Wtyd\Alfil\Output\Heartbeat;
 use Wtyd\Alfil\Output\NullOutputHandler;
 use Wtyd\Alfil\Output\RenderOptions;
 
@@ -401,6 +402,35 @@ class FlowRunnerTest extends UnitTestCase
             'a terminal on stderr'           => [false, true, true],
             '--show-progress'                => [true, false, true],
             'both'                           => [true, true, true],
+        ];
+    }
+
+    /**
+     * `--no-ansi` and `NO_COLOR` reach the line that `--show-progress` writes
+     * every minute while the passes run.
+     *
+     * @test
+     * @dataProvider heartbeatColorCases
+     */
+    public function run_repeated_with_show_progress_beats_in_color_unless_it_is_off(bool $noColor): void
+    {
+        $executor = $this->createMock(FlowExecutor::class);
+        $executor->method('execute')->willReturn($this->successfulResult());
+        $executor->expects($this->once())->method('setHeartbeat')
+            ->with($this->equalTo(new Heartbeat(null, Heartbeat::INTERVAL_SECONDS, null, !$noColor)));
+        $renderOptions = new RenderOptions('', null, false, false, true, []);
+        $renderOptions->noColor = $noColor;
+
+        $this->makeRepeatRunner($executor, $this->createMock(ConditionsHeaderEmitter::class), $this->createMock(FlowResultRenderer::class))
+            ->runRepeated($this->req(['repeat' => 2]), new RoutingBufferedOutput(), $renderOptions);
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public function heartbeatColorCases(): array
+    {
+        return [
+            'color on'  => [false],
+            'color off' => [true],
         ];
     }
 

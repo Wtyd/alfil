@@ -61,6 +61,28 @@ class PhpcpdOutputParserTest extends UnitTestCase
 
     /**
      * @test
+     * Row 30: nothing but the `- ` of its head tells a clone from the one before it,
+     * the last one has no line after it to close it, and the reason of the
+     * demoted one comes with a space before the bracket.
+     */
+    public function two_clones_in_a_row_are_told_apart_up_to_the_last_line_of_the_output(): void
+    {
+        $stdout = "  - a.php:1-9 (8 lines) [demoted: table ]\n    b.php:3-11\n  - c.php:2-6 (4 lines)\n    d.php:7-11";
+
+        $issues = (new PhpcpdOutputParser())->parse($stdout, 'phpcpd');
+
+        $this->assertSame([
+            'Lines 1-9 are duplicated in b.php:3-11. Demoted: table.',
+            'Lines 3-11 are duplicated in a.php:1-9. Demoted: table.',
+            'Lines 2-6 are duplicated in d.php:7-11.',
+            'Lines 7-11 are duplicated in c.php:2-6.',
+        ], array_map(static function (CodeIssue $issue): string {
+            return $issue->getMessage();
+        }, $issues));
+    }
+
+    /**
+     * @test
      * @dataProvider sebastianFixtures
      * Row 15: the sebastian/phpcpd output gives the same issues, field by field,
      * as before phpcpd-next was read.

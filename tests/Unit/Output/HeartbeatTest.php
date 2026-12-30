@@ -76,7 +76,7 @@ class HeartbeatTest extends UnitTestCase
         $heartbeat->tick(10000.0, $running);
 
         $this->assertSame(["  \e[36mRUN\e[0m $line"], $this->lines());
-        $this->assertNotContains(null, $sampler->calls[0]);
+        $this->assertSame([['a' => 10]], $sampler->calls);
     }
 
     /** @test `--no-ansi` and `NO_COLOR` reach the heartbeat too. */
@@ -100,6 +100,11 @@ class HeartbeatTest extends UnitTestCase
             'one minute, MB'          => [['a' => $since(60)], ['a' => 1023], 'a (1m00s, 1023 MB)'],
             'minutes, GB'             => [['a' => $since(302)], ['a' => 1229], 'a (5m02s, 1.2 GB)'],
             'hours'                   => [['a' => $since(3900)], ['a' => 1024], 'a (1h05m, 1.0 GB)'],
+            'one second short of an hour'  => [['a' => $since(3599)], [], 'a (59m59s)'],
+            'exactly one hour'             => [['a' => $since(3600)], [], 'a (1h00m)'],
+            'one second short of two hours' => [['a' => $since(7199)], [], 'a (1h59m)'],
+            'a day, GB rounded down'       => [['a' => $since(86400)], ['a' => 51251], 'a (24h00m, 50.0 GB)'],
+            'GB rounded up'                => [['a' => $since(60)], ['a' => 52378], 'a (1m00s, 51.2 GB)'],
             'several, one without pid' => [
                 ['a' => $since(61), 'b' => $since(5, null)],
                 ['a' => 300],

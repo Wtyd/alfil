@@ -82,3 +82,16 @@ después. Se aceptan los dos órdenes.
 | 23 | next | `[demoted: table]` | sintética | `info` con `Demoted: table.` |
 | 24 | next | etiqueta sin puntuación / puntuación sin etiqueta | sintética | se reconoce la cabeza (2 incidencias) |
 | 25 | next | cola que no es etiqueta ni puntuación (`(8 lines) foo`) | sintética | no es una posición: como en 4.1 |
+
+## Entradas a medias y fronteras de línea
+
+Lo que ninguna fila de arriba ejercía: una entrada que no se puede situar seguida de otra válida
+(el `continue` de cada bucle) y los valores de línea en la frontera.
+
+| # | Herramienta | Entrada | Esperado |
+|---|---|---|---|
+| 26 | php-cs-fixer | una entrada sin `location`; rangos `1-1` y `7-7`; una sin `lines` | la primera no da incidencia ni corta las siguientes; `1-1` y `7-7` conservan el fin; sin `lines`, línea 1 y sin fin |
+| 27 | pint | un fichero sin reglas y, después, uno con una | sale la del segundo |
+| 28 | rector | diffs sin `file`, sin `changes` y con `changes` que no es una lista; después, uno con cambios sin línea, en la línea 1 y en la 0 | solo los dos cambios con línea, los dos en la línea 1 |
+| 29 | rector | errores sin `message`, sin `line`, con línea 0 y con línea 1 | el primero no da incidencia; los otros tres, en la línea 1 |
+| 30 | phpcpd | dos clones seguidos sin línea en blanco, el primero con `[demoted: table ]`, y salida sin salto de línea final | 4 incidencias, dos por clon; el motivo sin el espacio: `Demoted: table.` |

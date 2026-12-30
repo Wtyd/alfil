@@ -77,6 +77,18 @@ class SystemInfoTest extends UnitTestCase
         $this->assertStringContainsString('exceeds available CPUs', (string) $info->warning());
     }
 
+    /** @test As many processes as CPUs is not too many: what is said then is the memory. */
+    public function with_as_many_processes_as_cpus_the_warning_is_the_one_of_the_memory()
+    {
+        $info = new SystemInfo(8, 8, ['availableMb' => 1000, 'totalMb' => 2000], 1700);
+
+        $this->assertSame(
+            "'processes' (8) times the memory of the largest job (1700 MB) exceeds"
+            . " the available memory (1000 MB). Declare a 'memory-budget'.",
+            $info->warning()
+        );
+    }
+
     /**
      * @test
      * @dataProvider warningPresenceCases

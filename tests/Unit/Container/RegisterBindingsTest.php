@@ -13,6 +13,7 @@ use Wtyd\Alfil\Configuration\OptionsConfiguration;
 use Wtyd\Alfil\Configuration\ValidationResult;
 use Wtyd\Alfil\Container\RegisterBindings;
 use Wtyd\Alfil\Hooks\HookEventStatus;
+use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Hooks\HookStatusInspector;
 
 /**
@@ -89,6 +90,31 @@ class RegisterBindingsTest extends UnitTestCase
             @unlink($project . '/.githooks/pre-commit');
             @rmdir($project . '/.githooks');
             @rmdir($project);
+        }
+    }
+
+    /**
+     * The installer has no reading of the project to be seen through, as the
+     * inspector has: what tells the working directory from the fallback is
+     * where it would write the hooks.
+     *
+     * @test
+     */
+    public function the_hook_installer_writes_under_the_working_directory(): void
+    {
+        $container = new Container();
+        Container::setInstance($container);
+        $container->instance(ContainerContract::class, $container);
+
+        try {
+            (new RegisterBindings())->register();
+
+            $this->assertSamePath(
+                getcwd() . '/.alfil/hooks',
+                $container->make(HookInstaller::class)->getHooksDirectory()->path('.alfil/hooks')
+            );
+        } finally {
+            Container::setInstance(null);
         }
     }
 

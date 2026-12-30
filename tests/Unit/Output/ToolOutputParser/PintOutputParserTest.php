@@ -8,7 +8,7 @@ use Tests\Utils\TestCase\UnitTestCase;
 use Wtyd\Alfil\Output\ToolOutputParser\PintOutputParser;
 
 /**
- * Factor table: factors-feat45.md (rows 7, 7b, 7c and 8).
+ * Factor table: factors-feat45.md (rows 7, 7b, 7c, 8 and 27).
  */
 class PintOutputParserTest extends UnitTestCase
 {
@@ -40,6 +40,17 @@ class PintOutputParserTest extends UnitTestCase
         $this->assertCount(9, array_unique(array_map(function ($issue): string {
             return $issue->getFingerprint();
         }, $issues)));
+    }
+
+    /** @test */
+    public function a_file_without_fixers_does_not_stop_the_ones_after_it(): void
+    {
+        $stdout = '{"files":[{"name":"a.php"},{"name":"b.php","appliedFixers":["array_syntax"]}]}';
+
+        $issues = (new PintOutputParser())->parse($stdout, 'pint');
+
+        $this->assertCount(1, $issues);
+        $this->assertSame('b.php', $issues[0]->getFile());
     }
 
     public function noIssues(): array

@@ -361,27 +361,32 @@ class JobConfigurationCommitMsgTest extends UnitTestCase
      * code path from the generic per-job validator covered in
      * JobConfigurationTest. Kills the two escaped NotIdentical mutants on
      * the null-guards of that condition (with either guard inverted the
-     * error never fires).
+     * error never fires). A threshold declared alone has nothing to be
+     * compared with: null is the key left out.
      *
      * @test
      * @dataProvider warnFailBoundaryCases
      * @param string[] $expectedErrors
      */
-    public function warn_after_must_be_less_than_fail_after(int $warnAfter, int $failAfter, array $expectedErrors): void
+    public function warn_after_must_be_less_than_fail_after(?int $warnAfter, ?int $failAfter, array $expectedErrors): void
     {
-        $result = $this->validate([
+        $result = $this->validate(array_filter([
             'type'       => 'commit-msg',
             'warn-after' => $warnAfter,
             'fail-after' => $failAfter,
-        ]);
+        ], static function ($value): bool {
+            return $value !== null;
+        }));
 
         $this->assertSame($expectedErrors, $result->getErrors());
     }
 
-    /** @return array<string, array{0: int, 1: int, 2: string[]}> */
+    /** @return array<string, array{0: ?int, 1: ?int, 2: string[]}> */
     public function warnFailBoundaryCases(): array
     {
         return [
+            'only warn-after (valid)' => [60, null, []],
+            'only fail-after (valid)' => [null, 60, []],
             'warn < fail (valid)' => [59, 60, []],
             'warn == fail (boundary, error)' => [
                 60,

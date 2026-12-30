@@ -86,6 +86,22 @@ class ParallelFlowsWithoutMemoryBudgetTest extends UnitTestCase
         ];
     }
 
+    /** @test A flow that is not named does not end the look at the ones declared after it. */
+    public function a_flow_with_a_single_job_does_not_hide_the_one_declared_after_it(): void
+    {
+        $config = $this->config([
+            'flows' => [
+                'options' => ['processes' => 4],
+                'one'     => ['jobs' => ['a']],
+                'qa'      => ['jobs' => ['a', 'b']],
+            ],
+            'jobs' => $this->jobs(['a', 'b']),
+        ]);
+
+        $this->assertSame([], $config->getValidation()->getErrors());
+        $this->assertSame(['qa'], (new ConfigurationChecker())->parallelFlowsWithoutMemoryBudget($config));
+    }
+
     /** @param string[] $names */
     private function jobs(array $names): array
     {

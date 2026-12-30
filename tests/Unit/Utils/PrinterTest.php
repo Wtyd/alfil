@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Utils;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 use Wtyd\Alfil\Utils\Printer;
 
 /**
@@ -23,9 +24,10 @@ use Wtyd\Alfil\Utils\Printer;
  * | null  | no  | yes | yes     |
  * | null  | no  | no  | no      |
  *
- * The TTY row cannot be pinned under PHPUnit, whose stdout may or may not be a
- * terminal; the pipe row is pinned in a child process here, and on the real
- * binary by OutputFormatsReleaseTest::text_output_through_a_pipe_carries_no_ansi_escapes.
+ * Neither the TTY row nor the pipe row can be pinned under PHPUnit, whose
+ * stdout may or may not be a terminal: each one is pinned in a child process
+ * here, and the pipe row on the real binary too, by
+ * OutputFormatsReleaseTest::text_output_through_a_pipe_carries_no_ansi_escapes.
  */
 class PrinterTest extends TestCase
 {
@@ -163,10 +165,31 @@ class PrinterTest extends TestCase
 
     /**
      * @test
+     * Row 4 of the table, pinned in a child process whose stdout is a
+     * pseudoterminal, whoever runs the suite. Where there are none to open,
+     * Windows among them, the row is left to the test below.
+     */
+    public function off_ci_and_on_a_terminal_the_default_printer_colours(): void
+    {
+        if (!Process::isPtySupported()) {
+            $this->markTestSkipped('this system cannot open a pseudoterminal');
+        }
+        $script = 'require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
+            . ' echo (new \Wtyd\Alfil\Utils\Printer())->paint("lint", "36");';
+
+        $process = new Process([PHP_BINARY, '-r', $script], null, ['GITHUB_ACTIONS' => false, 'GITLAB_CI' => false]);
+        $process->setPty(true);
+        $process->run();
+
+        $this->assertSame("\e[36mlint\e[0m", $process->getOutput());
+    }
+
+    /**
+     * @test
      * Rows 4 and 5 seen from inside the suite: off CI the default printer
      * colours exactly when stdout is a terminal. Which of the two rows a run
-     * exercises depends on how PHPUnit was launched. The child process above
-     * pins the pipe row whatever that is, but mutation testing does not reach
+     * exercises depends on how PHPUnit was launched. The child processes above
+     * pin each row whatever that is, but mutation testing does not reach
      * the code a child process loads, and this test is the one it sees.
      */
     public function off_ci_the_default_printer_colours_only_on_a_terminal(): void
