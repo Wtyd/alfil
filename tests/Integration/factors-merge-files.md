@@ -1,8 +1,9 @@
 # Ficheros de un merge en curso — tabla de factores
 
 `MergeFilter::ownFiles()` decide qué ficheros distintos de `HEAD` son propios del merge. Lo
-consumen `FileUtils::getModifiedFiles()` (modo `fast`, condiciones `only-files` de los hooks,
-unión con el diff de `fast-branch`) y `FileUtils::getWorktreeDiffFiles()` (`fast-dirty`).
+consumen `FileUtils::getModifiedFiles()` (modo `fast`, unión con el diff de `fast-branch`) y
+`FileUtils::getWorktreeDiffFiles()` (`fast-dirty`). Lo que dejan fuera lo dice
+`FileUtils::getMergedFilesLeftOut()`: no se revisa, pero cuenta para decidir qué corre (tablas E y F).
 
 ## A · Qué le pasó al fichero (merge con conflictos, un solo padre fusionado)
 
@@ -59,7 +60,7 @@ Cada fila, con `merge-files` ausente y con `all`.
 
 ## E · El merge no cambia nada propio
 
-La lista sale vacía, igual que sin cambios. `FileUtils::hasLeftMergedFilesOut()` distingue los dos
+La lista sale vacía, igual que sin cambios. `FileUtils::getMergedFilesLeftOut()` distingue los dos
 casos y lo consume `ExecutionContext::isEffectiveSetEmpty()`.
 
 | # | Lista | ¿Se dejó algo fuera? | Job | Resultado |
@@ -67,13 +68,37 @@ casos y lo consume `ExecutionContext::isEffectiveSetEmpty()`.
 | E1 | vacía | no | cualquiera | saltado: `no changes to validate` |
 | E2 | vacía | sí | no recibe ficheros | corre entero |
 | E3 | vacía | sí | recibe ficheros | saltado: `no staged files match its paths` |
-| E4 | vacía | sí | con `only-files` o `exclude-files` en el flow | saltado por su regla: mira la misma lista |
-| E5 | con ficheros | sí | no recibe ficheros | corre entero |
+| E4 | con ficheros | sí | no recibe ficheros | corre entero |
 
 Clase patógena: E2. `pre-merge-commit` corre antes de que git anote el merge y lo ve entero; si lo
 bloquea, el merge queda en curso sin nada propio, y sin E2 bastaba con repetir `git commit` para que
 entrase sin pasar los tests.
 
 E1-E3 por modo, en `FlowPreparerTest::modeFilteringDecisionTable` (filas 4-7, 12-14, 21-23 y 26-31);
-E4, en `FlowPreparerAdmissionTest`; con git, `MergeFilterTest`, `MergeFilesTest` y, desde el binario,
-`MergeFilesReleaseTest`.
+con git, `MergeFilterTest`, `MergeFilesTest` y, desde el binario, `MergeFilesReleaseTest`.
+
+## F · `only-files` / `exclude-files` durante un merge
+
+Deciden **si corre** algo, así que miran todo lo que trae el merge: lo propio y lo que viene tal cual.
+Valen igual en la referencia de un hook (`HookRunner`) y en la entrada de un flow
+(`ExecutionContext::getChangeSet()`), en los tres modos rápidos.
+
+| # | Regla | Casa con | ¿Hay algo propio? | Resultado |
+|---|---|---|---|---|
+| F1 | ninguna | — | no | corre |
+| F2 | `only-files` | lo que viene tal cual | no · sí | corre |
+| F3 | `only-files` | lo propio | sí | corre |
+| F4 | `only-files` | nada | no · sí | saltado |
+| F5 | `exclude-files` | nada | no | corre |
+| F6 | `exclude-files` | lo que viene tal cual | no | saltado: no queda nada |
+| F7 | `exclude-files` | lo que viene tal cual | sí | corre |
+| F8 | `exclude-files` | lo propio | sí | corre |
+| F9 | `exclude-files` | las dos cosas | sí | saltado |
+
+Un job que recibe ficheros, admitido por F2, sigue sin revisar lo que viene tal cual.
+
+Clase patógena: F2, F5 y F8. Mirando solo lo propio, los tests se saltaban y el merge que habían
+parado entraba con repetir `git commit`.
+
+En `FlowPreparerAdmissionTest::rulesOverAMerge` y `HookRunnerTest::conditionsOverAMerge`; con git,
+`MergeFilesTest::hookConditions` y `MergeFilesReleaseTest::rules`.

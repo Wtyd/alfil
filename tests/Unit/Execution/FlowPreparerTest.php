@@ -1380,7 +1380,7 @@ class FlowPreparerTest extends UnitTestCase
             $f->setModifiedfiles([]);
             $f->setBranchDiffFiles([]);
             $f->setWorktreeDiffFiles([]);
-            $f->setMergedFilesLeftOut();
+            $f->setMergedFilesLeftOut(['src/Foo.php']);
             return ExecutionContext::create($f, 'master');
         };
 

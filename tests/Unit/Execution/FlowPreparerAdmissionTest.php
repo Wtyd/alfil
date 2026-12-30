@@ -228,31 +228,71 @@ class FlowPreparerAdmissionTest extends UnitTestCase
     }
 
     /**
-     * A merge in progress that brings every file as it is leaves the set empty, and
-     * something did change. The rules look at that set, as those of a hook do.
+     * The rules decide over everything the merge brings; the files to review are
+     * only the ones it changes itself.
      *
      * @test
      * @dataProvider rulesOverAMerge
+     * @param string[] $own
      */
-    public function the_files_a_merge_brings_as_they_are_admit_no_job(?array $onlyFiles, ?array $excludeFiles, array $skipReasons): void
-    {
-        $fileUtils = new FileUtilsFake();
-        $fileUtils->setMergedFilesLeftOut();
-        $context = ExecutionContext::forFastMode($fileUtils);
+    public function the_rules_look_at_everything_a_merge_brings(
+        array $own,
+        ?array $onlyFiles,
+        ?array $excludeFiles,
+        ?string $skipReason
+    ): void {
+        foreach ([ExecutionMode::FAST, ExecutionMode::FAST_DIRTY, ExecutionMode::FAST_BRANCH] as $mode) {
+            $fileUtils = new FileUtilsFake();
+            $fileUtils->setModifiedfiles($own);
+            $fileUtils->setWorktreeDiffFiles($own);
+            $fileUtils->setBranchDiffFiles($own);
+            $fileUtils->setMergedFilesLeftOut(['src/theirs.php']);
+            $context = ExecutionContext::create($fileUtils, 'main');
 
-        $plan = $this->prepareFlowWithRules('tests', $onlyFiles, $excludeFiles, ExecutionMode::FAST, $context, 'phpunit', []);
+            $plan = $this->prepareFlowWithRules('tests', $onlyFiles, $excludeFiles, $mode, $context, 'phpunit', []);
 
-        $this->assertSame($skipReasons, array_column($plan->getSkippedJobs(), 'reason'));
-        $this->assertCount(1 - count($skipReasons), $plan->getJobs());
+            $this->assertSame($skipReason, $plan->getSkippedJobs()['tests']['reason'] ?? null, $mode);
+            $this->assertCount($skipReason === null ? 1 : 0, $plan->getJobs(), $mode);
+        }
     }
 
     public function rulesOverAMerge(): array
     {
+        $noMatch = 'no files in the change set match its only-files rule';
+        $allExcluded = 'every file in the change set is filtered by its exclude-files rule';
+
         return [
-            'no rule'       => [null, null, []],
-            'only-files'    => [['src/**'], null, ['no files in the change set match its only-files rule']],
-            'exclude-files' => [null, ['docs/**'], ['every file in the change set is filtered by its exclude-files rule']],
+            // own files, only-files, exclude-files, reason (null: it runs)
+            'nothing own · no rule'                          => [[], null, null, null],
+            'nothing own · only-files, what comes as it is'  => [[], ['src/**'], null, null],
+            'nothing own · only-files, nothing'              => [[], ['lib/**'], null, $noMatch],
+            'nothing own · exclude-files, nothing'           => [[], null, ['docs/**'], null],
+            'nothing own · exclude-files, what comes as it is' => [[], null, ['src/**'], $allExcluded],
+            'own · only-files, what comes as it is'          => [['README.md'], ['src/**'], null, null],
+            'own · only-files, the own one'                  => [['README.md'], ['*.md'], null, null],
+            'own · only-files, nothing'                      => [['README.md'], ['lib/**'], null, $noMatch],
+            'own · exclude-files, the own one'               => [['README.md'], null, ['*.md'], null],
+            'own · exclude-files, what comes as it is'       => [['README.md'], null, ['src/**'], null],
+            'own · exclude-files, both'                      => [['README.md'], null, ['*.md', 'src/**'], $allExcluded],
         ];
+    }
+
+    /**
+     * Admitted for what comes as it is, a job that takes files has none to review.
+     *
+     * @test
+     */
+    public function a_job_admitted_for_what_a_merge_brings_does_not_review_it(): void
+    {
+        $fileUtils = new FileUtilsFake();
+        $fileUtils->setModifiedfiles(['README.md']);
+        $fileUtils->setMergedFilesLeftOut(['src/theirs.php']);
+        $context = ExecutionContext::create($fileUtils, 'main');
+
+        $plan = $this->prepareFlowWithRules('phpcs', ['src/**'], null, ExecutionMode::FAST, $context, 'phpcs', ['src']);
+
+        $this->assertSame([], $plan->getJobs());
+        $this->assertSame('no staged files match its paths', $plan->getSkippedJobs()['phpcs']['reason']);
     }
 
     /** @test */

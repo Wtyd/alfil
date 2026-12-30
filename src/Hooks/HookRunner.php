@@ -257,7 +257,8 @@ class HookRunner
         $filePatterns = $ref->getOnlyFiles();
         $excludePatterns = $ref->getExcludeFiles();
         if (!empty($filePatterns) || !empty($excludePatterns)) {
-            $stagedFiles = $this->fileUtils->getModifiedFiles();
+            // Also what a merge in progress brings as it is: it is not reviewed, but the tests have to run for it.
+            $stagedFiles = array_merge($this->fileUtils->getModifiedFiles(), $this->fileUtils->getMergedFilesLeftOut());
             if (!$this->patternMatcher->matchesFiles($stagedFiles, $filePatterns, $excludePatterns)) {
                 return false;
             }

@@ -96,15 +96,20 @@ class FileUtilsFake extends FileUtils
         return $this->detectedMainBranch;
     }
 
-    protected bool $mergedFilesLeftOut = false;
+    /** @var string[] */
+    protected array $mergedFilesLeftOut = [];
 
-    /** A merge in progress brings files as they are, and the lists come without them. */
-    public function setMergedFilesLeftOut(): void
+    /**
+     * What a merge in progress brings as it is: the lists come without it.
+     *
+     * @param string[] $files
+     */
+    public function setMergedFilesLeftOut(array $files): void
     {
-        $this->mergedFilesLeftOut = true;
+        $this->mergedFilesLeftOut = $files;
     }
 
-    public function hasLeftMergedFilesOut(): bool
+    public function getMergedFilesLeftOut(): array
     {
         return $this->mergedFilesLeftOut;
     }

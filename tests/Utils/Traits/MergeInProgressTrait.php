@@ -28,6 +28,7 @@ trait MergeInProgressTrait
             ->setV3Hooks([
                 'pre-commit' => [['flow' => 'qa', 'execution' => 'fast', 'only-files' => ['src/conflict.php']]],
                 'pre-push' => [['flow' => 'qa', 'execution' => 'fast', 'only-files' => ['src/theirs.php']]],
+                'post-commit' => [['flow' => 'qa', 'execution' => 'fast', 'only-files' => ['src/conflict.txt']]],
             ])
             ->setV3Flows([
                 'options' => $options,

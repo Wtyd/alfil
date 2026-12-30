@@ -14,7 +14,8 @@ class FileUtils implements FileUtilsInterface
 
     private bool $reviewWholeMerge = false;
 
-    private bool $mergedFilesLeftOut = false;
+    /** @var string[] */
+    private array $mergedFilesLeftOut = [];
 
     /** @var array<string, ?string> main branch => commit; finding it may fetch from the remote */
     private array $branchBases = [];
@@ -48,7 +49,7 @@ class FileUtils implements FileUtilsInterface
     /**
      * @inheritDoc
      */
-    public function hasLeftMergedFilesOut(): bool
+    public function getMergedFilesLeftOut(): array
     {
         return $this->mergedFilesLeftOut;
     }
@@ -65,15 +66,15 @@ class FileUtils implements FileUtilsInterface
             return $files;
         }
 
-        $excluded = count(array_diff($files, $own));
+        $leftOut = array_diff($files, $own);
         // Once per run: more than one list may leave the same files out.
-        if ($excluded > 0 && !$this->mergedFilesLeftOut) {
-            $this->mergedFilesLeftOut = true;
+        if ($leftOut !== [] && $this->mergedFilesLeftOut === []) {
             $this->emitNotice(
-                "ℹ Merge in progress: $excluded of " . count($files) . ' changed files come as they are from the branch'
+                'ℹ Merge in progress: ' . count($leftOut) . ' of ' . count($files) . ' changed files come as they are from the branch'
                 . " being merged and are not reviewed ('merge-files' => 'all' reviews them)"
             );
         }
+        $this->mergedFilesLeftOut = array_values(array_unique(array_merge($this->mergedFilesLeftOut, $leftOut)));
         return $own;
     }
 

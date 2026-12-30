@@ -107,12 +107,13 @@ class MergeFilesTest extends TestCase
     }
 
     /**
-     * The conditions of a hook look at the same files as its jobs.
+     * The conditions of a hook look at everything the merge brings, and its jobs
+     * review what the merge changes.
      *
      * @test
      * @dataProvider hookConditions
      */
-    public function a_hook_runs_for_what_the_merge_changes(string $mergeFiles, string $event, bool $runs): void
+    public function a_hook_runs_for_what_the_merge_brings(string $mergeFiles, string $event, bool $runs): void
     {
         $alfil = getcwd() . '/alfil';
         $this->mergeInProgress($mergeFiles);
@@ -122,14 +123,19 @@ class MergeFilesTest extends TestCase
         $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
         $assert = $runs ? 'assertStringNotContainsString' : 'assertStringContainsString';
         $this->$assert('skipped by execution conditions', $process->getOutput());
+        // Without the option, whatever made it run, it never reviews what comes as it is.
+        if ($mergeFiles === '') {
+            $this->assertStringNotContainsString('files: src/theirs.php', $process->getOutput());
+        }
     }
 
     public function hookConditions(): array
     {
         return [
-            'had a conflict'            => ['', 'pre-commit', true],
-            'comes as it is'            => ['', 'pre-push', false],
-            'comes as it is · all'      => ['all', 'pre-push', true],
+            'had a conflict'       => ['', 'pre-commit', true],
+            'comes as it is'       => ['', 'pre-push', true],
+            'comes as it is · all' => ['all', 'pre-push', true],
+            'not in the merge'     => ['', 'post-commit', false],
         ];
     }
 

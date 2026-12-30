@@ -197,17 +197,14 @@ class ExecutionContext
             return $mode === ExecutionMode::FAST_DIRTY;
         }
 
-        return $files === [] && ($this->fileUtils === null || !$this->fileUtils->hasLeftMergedFilesOut());
+        return $files === [] && ($this->fileUtils === null || $this->fileUtils->getMergedFilesLeftOut() === []);
     }
 
     /**
      * The full effective file set for the given mode, unfiltered by job paths.
      *
-     * Used by FEAT-1 admission rules (`only-files` / `exclude-files` per flow
-     * entry): admission is decided over the whole change set, independent of
-     * any job's `paths`. Returns null for FULL (mode does not consume the set)
-     * and for FAST_BRANCH when the diff lookup failed (same fallback signal
-     * as filterFilesForMode).
+     * Returns null for FULL (mode does not consume the set) and for FAST_BRANCH
+     * when the diff lookup failed (same fallback signal as filterFilesForMode).
      *
      * @return string[]|null
      */
@@ -227,6 +224,25 @@ class ExecutionContext
         }
 
         return null;
+    }
+
+    /**
+     * What the admission rules of a flow entry (`only-files` / `exclude-files`)
+     * look at: the effective set, independent of any job's `paths`, plus what a
+     * merge in progress brings as it is. That is not reviewed, but it did
+     * change: a job that takes no files has to run for it. Null in the same
+     * cases as {@see getEffectiveSet()}.
+     *
+     * @return string[]|null
+     */
+    public function getChangeSet(string $mode): ?array
+    {
+        $files = $this->getEffectiveSet($mode);
+        if ($files === null || $this->fileUtils === null) {
+            return $files;
+        }
+
+        return array_merge($files, $this->fileUtils->getMergedFilesLeftOut());
     }
 
     /**

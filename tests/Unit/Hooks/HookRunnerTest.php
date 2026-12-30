@@ -304,6 +304,43 @@ class HookRunnerTest extends UnitTestCase
         $this->assertEmpty($results);
     }
 
+    /**
+     * The conditions decide over everything a merge in progress brings, also
+     * what its jobs do not review because it comes as it is.
+     *
+     * @test
+     * @dataProvider conditionsOverAMerge
+     * @param string[] $own
+     */
+    public function the_conditions_look_at_everything_a_merge_brings(array $own, array $onlyFiles, array $excludeFiles, bool $runs): void
+    {
+        $this->fileUtils->setModifiedfiles($own);
+        $this->fileUtils->setMergedFilesLeftOut(['src/theirs.php']);
+
+        $this->executor->expects($runs ? $this->once() : $this->never())
+            ->method('execute')
+            ->willReturn(new FlowResult('tests', [], '0.00s'));
+
+        $results = $this->runner->run('pre-commit', $this->buildConfigWithJobRef('tests', $onlyFiles, $excludeFiles));
+
+        $this->assertCount($runs ? 1 : 0, $results);
+    }
+
+    public function conditionsOverAMerge(): array
+    {
+        return [
+            'nothing own · only-files, what comes as it is'    => [[], ['src/**'], [], true],
+            'nothing own · only-files, nothing'                => [[], ['lib/**'], [], false],
+            'nothing own · exclude-files, nothing'             => [[], [], ['docs/**'], true],
+            'nothing own · exclude-files, what comes as it is' => [[], [], ['src/**'], false],
+            'own · only-files, what comes as it is'            => [['README.md'], ['src/**'], [], true],
+            'own · only-files, the own one'                    => [['README.md'], ['*.md'], [], true],
+            'own · only-files, nothing'                        => [['README.md'], ['lib/**'], [], false],
+            'own · exclude-files, the own one'                 => [['README.md'], [], ['*.md'], true],
+            'own · exclude-files, both'                        => [['README.md'], [], ['*.md', 'src/**'], false],
+        ];
+    }
+
     /** @test */
     public function no_conditions_always_executes()
     {

@@ -87,33 +87,51 @@ class MergeFilterTest extends TestCase
         $this->assertFiles($all, $this->fileUtils->getModifiedFiles());
         $this->assertFiles($all, $this->fileUtils->getWorktreeDiffFiles());
         $this->assertSame([], $this->fileUtils->notices);
-        $this->assertFalse($this->fileUtils->hasLeftMergedFilesOut());
+        $this->assertSame([], $this->fileUtils->getMergedFilesLeftOut());
     }
 
     /**
      * The list is empty in the four, and only without a merge does it mean that
-     * nothing changed.
+     * nothing changed: what it leaves out is told apart.
      *
      * @test
      * @dataProvider emptyLists
      */
-    public function a_merge_that_brings_every_file_as_it_is_is_told_from_no_changes(string $list, string $options, bool $leftOut): void
+    public function a_merge_that_brings_every_file_as_it_is_is_told_from_no_changes(string $list, string $options, array $leftOut): void
     {
         $this->branches(['a' => ['a-new' => 'x']]);
         $this->git("git merge --quiet --no-ff $options a");
 
         $this->assertSame([], $this->fileUtils->$list());
-        $this->assertSame($leftOut, $this->fileUtils->hasLeftMergedFilesOut());
+        $this->assertSame($leftOut, $this->fileUtils->getMergedFilesLeftOut());
     }
 
     public function emptyLists(): array
     {
         return [
-            'in progress · the index'        => ['getModifiedFiles', '--no-commit', true],
-            'in progress · the working tree' => ['getWorktreeDiffFiles', '--no-commit', true],
-            'committed · the index'          => ['getModifiedFiles', '-m merge', false],
-            'committed · the working tree'   => ['getWorktreeDiffFiles', '-m merge', false],
+            'in progress · the index'        => ['getModifiedFiles', '--no-commit', ['a-new']],
+            'in progress · the working tree' => ['getWorktreeDiffFiles', '--no-commit', ['a-new']],
+            'committed · the index'          => ['getModifiedFiles', '-m merge', []],
+            'committed · the working tree'   => ['getWorktreeDiffFiles', '-m merge', []],
         ];
+    }
+
+    /**
+     * Both lists may be read in one run: one job in `fast` and another in
+     * `fast-dirty`. Each file is told once.
+     *
+     * @test
+     */
+    public function what_both_lists_leave_out_is_told_once(): void
+    {
+        $this->mergeWithConflicts();
+        $this->git(self::RESOLVE);
+
+        $this->fileUtils->getModifiedFiles();
+        $this->fileUtils->getWorktreeDiffFiles();
+
+        $this->assertFiles(['only-theirs', 'theirs-new'], $this->fileUtils->getMergedFilesLeftOut());
+        $this->assertCount(1, $this->fileUtils->notices);
     }
 
     /** @test */

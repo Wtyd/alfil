@@ -192,9 +192,11 @@ When a merge stops on a conflict, everything the other branch brings is staged n
 | Edited by hand during the merge, or added to it | yes |
 | Untracked (`--fast-dirty`) | yes |
 
-In a merge of several branches, a file is left out when it is the same as in any of them. The [`only-files` / `exclude-files` conditions of a hook](configuration/hooks.md#conditional-execution) look at the same set, and so does `fast-branch` for the staged files it adds to the diff. The run says on stderr how many files it leaves out.
+In a merge of several branches, a file is left out when it is the same as in any of them. `fast-branch` leaves the same ones out of the staged files it adds to the diff. The run says on stderr how many files it leaves out.
 
 The jobs that take no files (`phpunit`, `script`…) run as with any other change, also when the merge brings every file as it is: there is nothing to review, but something did change.
+
+`only-files` and `exclude-files`, in [a hook](configuration/hooks.md#conditional-execution) or in [an entry of a flow](configuration/flows.md#per-entry-admission-rules-only-files-exclude-files), look at everything the merge brings. With `'only-files' => ['src/**']`, the tests run when the other branch changes `src/`, even if the only conflict was in the README. What is admitted that way still reviews only the files of the table.
 
 A file that comes as it is can still break against your branch: it may call something you removed. That is for the CI of the merge to catch. To review everything before committing, as up to 4.1:
 

@@ -37,19 +37,21 @@ class MergeFilesReleaseTest extends ReleaseTestCase
 
     /**
      * The hook sees the whole merge: git records it afterwards. Stopped there, it
-     * is in progress, with nothing of its own.
+     * is in progress, with nothing of its own. A rule that what it brings meets
+     * does not let it in either.
      *
      * @test
+     * @dataProvider rules
      */
-    public function a_merge_that_the_tests_stopped_does_not_get_in_by_committing_it(): void
+    public function a_merge_that_the_tests_stopped_does_not_get_in_by_committing_it(array $condition, array $rule): void
     {
         $binary = (string) realpath($this->alfil);
         $this->setUpGitSandbox();
-        $reference = [['flow' => 'qa', 'execution' => 'fast']];
+        $reference = [['flow' => 'qa', 'execution' => 'fast'] + $condition];
         file_put_contents('alfil.php', $this->configurationFileBuilder
             ->withoutDefaults()
             ->setV3Hooks(['command' => "'$binary'", 'pre-merge-commit' => $reference, 'pre-commit' => $reference])
-            ->addV3Flow('qa', ['tests'])
+            ->addV3Flow('qa', [['job' => 'tests'] + $rule])
             ->addV3Job('tests', 'custom', ['script' => 'echo run >> runs.log; exit 1'])
             ->buildPhp());
         exec('git switch --quiet -c theirs && echo theirs > theirs.php && git add theirs.php && git commit --quiet -m theirs'
@@ -62,5 +64,16 @@ class MergeFilesReleaseTest extends ReleaseTestCase
         $this->assertSame([true, true], [$merge !== 0, $commit !== 0], implode("\n", $output));
         $this->assertSame("run\nrun\n", file_get_contents('runs.log'), implode("\n", $output));
         $this->assertSame('initial', trim((string) shell_exec('git log -1 --format=%s')));
+    }
+
+    public function rules(): array
+    {
+        return [
+            'no rule'                     => [[], []],
+            'only-files of the hook'      => [['only-files' => ['*.php']], []],
+            'exclude-files of the hook'   => [['exclude-files' => ['docs/**']], []],
+            'only-files of the entry'     => [[], ['only-files' => ['*.php']]],
+            'exclude-files of the entry'  => [[], ['exclude-files' => ['docs/**']]],
+        ];
     }
 }

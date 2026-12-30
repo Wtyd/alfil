@@ -17,10 +17,12 @@ interface FileUtilsInterface
     public function setReviewWholeMerge(bool $wholeMerge): void;
 
     /**
-     * Whether one of those two left out what a merge in progress brings as it is. An empty list
-     * then does not mean that nothing changed.
+     * What those two have left out because a merge in progress brings it as it is: it is not
+     * reviewed, but it did change. Empty until one of them is called.
+     *
+     * @return string[]
      */
-    public function hasLeftMergedFilesOut(): bool;
+    public function getMergedFilesLeftOut(): array;
 
     /**
      * Check if two files are the same file. The problem comes when the configuration file file is preceded by the string

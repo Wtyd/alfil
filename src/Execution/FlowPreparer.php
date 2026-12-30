@@ -512,7 +512,7 @@ class FlowPreparer
 
     /**
      * FEAT-1 admission: evaluate `only-files` / `exclude-files` of the flow
-     * entry against the effective set of files for the mode. Returns null when
+     * entry against the change set of the mode. Returns null when
      * the job is admitted, or a short skipReason when it must be skipped.
      *
      * Decoupled from `filterJobForMode()`: admission is a per-flow-entry
@@ -525,8 +525,8 @@ class FlowPreparer
             return null;
         }
 
-        $effectiveSet = $context->getEffectiveSet($mode);
-        if ($effectiveSet === null || $context->isEffectiveSetEmpty($mode)) {
+        $changeSet = $context->getChangeSet($mode);
+        if ($changeSet === null || $context->isEffectiveSetEmpty($mode)) {
             // Empty / unavailable set: BUG-15 already handles this with its
             // own skip reason later in filterJobForMode(). Defer to it.
             return null;
@@ -535,7 +535,7 @@ class FlowPreparer
         $onlyFiles = $jobRef->getOnlyFiles() ?? [];
         $excludeFiles = $jobRef->getExcludeFiles() ?? [];
 
-        if ($this->patternMatcher->matchesFiles($effectiveSet, $onlyFiles, $excludeFiles)) {
+        if ($this->patternMatcher->matchesFiles($changeSet, $onlyFiles, $excludeFiles)) {
             return null;
         }
 
