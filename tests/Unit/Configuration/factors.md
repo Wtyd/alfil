@@ -158,3 +158,31 @@ Clase patógena: un valor que no es una cadena con un prefijo global declarado. 
 Tests: `the_executable_prefix_of_a_job_is_a_string_or_null` (las 27 celdas de la primera columna) y
 `a_commit_msg_job_reports_its_executable_prefix_once_whatever_the_value`. Que `conf:check` no se rompa al leer
 ese valor, en `RepeatedExecutablePrefixTest` (#16); con el binario, en `ExecutablePrefixReleaseTest`.
+
+## `OptionsConfiguration::fromArray()` — el valor de `allocator`
+
+```
+INVARIANTE: sea cual sea el valor, la lectura acaba. El allocator es una estrategia conocida (la declarada,
+            o `fifo`) y, si el valor no lo era, hay un único error que nombra las válidas y dice qué se
+            recibió. Nunca una excepción.
+```
+
+| Factor | Clases | Frontera |
+|---|---|---|
+| Valor | ausente · estrategia (`fifo`, `greedy`) · cadena que no lo es · escalar que no es cadena (entero, float, `true`, `false`) · `null` · lo que no se puede escribir como texto (lista, mapa, lista vacía, objeto) | `'FIFO'` y `''`, a un paso de una estrategia; la lista `['fifo']`, que contiene una |
+
+| Valor | Allocator | Error |
+|---|---|---|
+| ausente | `fifo` | ninguno |
+| estrategia | la declarada | ninguno |
+| otra cadena | `fifo` | `(got '<valor>')` |
+| entero, float, `true`, `false`, `null` | `fifo` | el valor como texto, entre comillas: `'123'`, `'1.5'`, `'1'`, `''`, `''` |
+| lista, mapa, objeto | `fifo` | el tipo, sin comillas: `(got array)`, `(got object)` |
+
+Clase patógena: una lista o un objeto. El mensaje los convertía a texto para enseñarlos; PHP avisaba con
+«Array to string conversion» y ese aviso era todo lo que decía `conf:check`, sin el resto de la validación.
+En `flow` salía como una excepción que nombraba el fichero y la línea de Alfil.
+
+Tests: `the_allocator_is_a_known_strategy_or_an_error_that_says_what_it_got` (la tabla entera, salvo «ausente»,
+que es cualquier test que no declara la clave); con el binario,
+`ConfCheckJsonReleaseTest::an_allocator_that_is_a_list_is_one_more_error`.

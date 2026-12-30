@@ -536,21 +536,55 @@ class OptionsConfigurationTest extends UnitTestCase
         $this->assertSame('fifo', $options->getAllocator());
     }
 
-    /** @test */
-    public function it_reports_error_for_non_string_allocator_with_value_in_message(): void
-    {
-        // Kills the Ternary swap and CastString removal mutants on
-        // `$shown = is_string($value) ? $value : (string) $value`:
-        // without the cast, non-string values would not appear in the
-        // error message (or would error trying to interpolate).
+    /**
+     * @test
+     * @dataProvider allocatorValues
+     *
+     * Whatever the value, the options come out with a strategy and the error
+     * says what was received. A value that cannot be written as text is named
+     * by its type: casting it to show it raised a PHP notice, and that notice
+     * was all `conf:check` had to say about the file.
+     *
+     * @param mixed $value
+     * @param string[] $expectedErrors
+     */
+    public function the_allocator_is_a_known_strategy_or_an_error_that_says_what_it_got(
+        $value,
+        string $expectedAllocator,
+        array $expectedErrors
+    ): void {
         $result = new ValidationResult();
-        $options = OptionsConfiguration::fromArray(['allocator' => 123], $result);
+        $options = OptionsConfiguration::fromArray(['allocator' => $value], $result);
 
-        $this->assertTrue($result->hasErrors());
-        $errorText = $result->getErrors()[0];
-        $this->assertStringContainsString("'allocator'", $errorText);
-        $this->assertStringContainsString("got '123'", $errorText);
-        $this->assertSame('fifo', $options->getAllocator());
+        $this->assertSame($expectedErrors, $result->getErrors());
+        $this->assertSame($expectedAllocator, $options->getAllocator());
+    }
+
+    /** @return array<string, array{0: mixed, 1: string, 2: string[]}> */
+    public function allocatorValues(): array
+    {
+        $error = static fn (string $got): array => ["'allocator' must be one of: fifo, greedy (got $got)."];
+
+        return [
+            // A strategy: taken as it is
+            'fifo'                       => ['fifo', 'fifo', []],
+            'greedy'                     => ['greedy', 'greedy', []],
+            // A string that is not one
+            'unknown strategy'           => ['random', 'fifo', $error("'random'")],
+            'a strategy in another case' => ['FIFO', 'fifo', $error("'FIFO'")],
+            'empty string'               => ['', 'fifo', $error("''")],
+            // Not a string, but it reads as one
+            'integer'                    => [123, 'fifo', $error("'123'")],
+            'float'                      => [1.5, 'fifo', $error("'1.5'")],
+            'true'                       => [true, 'fifo', $error("'1'")],
+            'false'                      => [false, 'fifo', $error("''")],
+            'null'                       => [null, 'fifo', $error("''")],
+            // What cannot be written as text: its type
+            'list with a strategy in it' => [['fifo'], 'fifo', $error('array')],
+            'map'                        => [['strategy' => 'greedy'], 'fifo', $error('array')],
+            'empty list'                 => [[], 'fifo', $error('array')],
+            'object'                     => [new \stdClass(), 'fifo', $error('object')],
+        ];
     }
 
     /** @test */

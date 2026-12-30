@@ -119,6 +119,30 @@ class ConfCheckJsonReleaseTest extends ReleaseTestCase
     }
 
     /**
+     * An `allocator` that is a list could not be shown in its own error: PHP
+     * complained about the conversion, and that complaint was all the payload
+     * carried, without the rest of the validation.
+     *
+     * @test
+     */
+    public function an_allocator_that_is_a_list_is_one_more_error(): void
+    {
+        $this->configurationFileBuilder
+            ->enableV3Mode()
+            ->setV3GlobalOptions(['allocator' => ['fifo']])
+            ->setV3Flows(['qa' => ['jobs' => ['noop']]])
+            ->setV3Jobs(['noop' => ['type' => 'custom', 'script' => 'true']]);
+        file_put_contents($this->configPath, $this->configurationFileBuilder->buildV3Php());
+
+        passthru("$this->alfil conf:check --format=json --config=$this->configPath 2>/dev/null", $exitCode);
+
+        $this->assertSame(1, $exitCode);
+        $decoded = json_decode($this->getActualOutput(), true);
+        $this->assertSame(["'allocator' must be one of: fifo, greedy (got array)."], $decoded['errors']);
+        $this->assertSame(['noop'], array_column($decoded['jobs'] ?? [], 'name'));
+    }
+
+    /**
      * `runner: artisan` builds `php artisan test`. Validating that whole string
      * as a binary name can never resolve, so every Laravel project using the
      * documented runner got a permanent "executable not found" warning.

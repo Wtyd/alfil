@@ -274,8 +274,9 @@ class OptionsConfiguration
         $value = $raw['allocator'];
         if (!is_string($value) || !AllocatorStrategy::isValid($value)) {
             $valid = implode(', ', AllocatorStrategy::ALL);
-            $shown = is_string($value) ? $value : (string) $value;
-            $result->addError("'allocator' must be one of: $valid (got '$shown').");
+            // An array or an object cannot be written as text: its type is shown.
+            $shown = is_scalar($value) || $value === null ? "'$value'" : gettype($value);
+            $result->addError("'allocator' must be one of: $valid (got $shown).");
             return AllocatorStrategy::FIFO;
         }
         return $value;
