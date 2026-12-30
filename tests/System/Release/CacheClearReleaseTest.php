@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Tests\System\Release;
 
 use Tests\ReleaseTestCase;
+use Tests\Utils\Traits\ProjectWithCachesTrait;
 
 /**
  * @group release
  */
 class CacheClearReleaseTest extends ReleaseTestCase
 {
+    use ProjectWithCachesTrait;
+
     private string $configPath;
 
     /** @var string[] Extra files/dirs created in tests, cleaned in tearDown. */
@@ -35,6 +38,7 @@ class CacheClearReleaseTest extends ReleaseTestCase
 
     protected function tearDown(): void
     {
+        $this->tearDownGitSandbox();
         foreach ($this->artifacts as $path) {
             $this->removeArtifact($path);
         }
@@ -63,6 +67,30 @@ class CacheClearReleaseTest extends ReleaseTestCase
         $this->assertEquals(0, $exitCode);
         $this->assertStringContainsString('deleted', $this->getActualOutput());
         $this->assertFileDoesNotExist('.phpcs.cache');
+    }
+
+    /**
+     * Up to 4.1 it deleted the project, with its `.git`, or the code of a job.
+     *
+     * @test
+     * @dataProvider directoriesThatAreNotCaches
+     */
+    public function it_does_not_delete_the_project_nor_the_code_of_a_job(string $cacheDir)
+    {
+        $alfil = escapeshellarg((string) realpath($this->alfil));
+        $this->projectWithCacheIn($cacheDir);
+        $files = $this->filesLeft();
+
+        exec("$alfil cache:clear rector 2>&1", $output, $exitCode);
+
+        $this->assertSame($files, $this->filesLeft(), implode("\n", $output));
+        $this->assertSame(1, $exitCode, implode("\n", $output));
+        $this->assertStringContainsString("$cacheDir not deleted", implode("\n", $output));
+    }
+
+    public function directoriesThatAreNotCaches(): array
+    {
+        return ['the project' => ['.'], 'its parent' => ['..'], 'the code' => ['src'], 'the code of another job' => ['lib']];
     }
 
     /**

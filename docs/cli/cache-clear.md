@@ -39,7 +39,18 @@ PHPStan's `tmpDir` is its working directory, and it is often shared with other t
 Psalm's `cacheDirectory`, Rector's cache directory and the `cacheDirectory` that PHPUnit, ParaTest and Pest read from `phpunit.xml` are deleted **whole**, with whatever else is inside.
 
 !!! danger "Give each of them a directory of its own"
-    `cache:clear` does not check what the directory is. With `cacheDirectory="var/cache"` it deletes the cache of the application too, and with `cacheDirectory="."` the whole project, `.git` included. Use a directory that holds nothing else, such as `.phpunit.cache`.
+    With `cacheDirectory="var/cache"`, `cache:clear` deletes the cache of the application too. Use a directory that holds nothing else, such as `.phpunit.cache`.
+
+A directory that is, or contains, the project or one of the `paths` of any job is never deleted: it cannot be a cache. `cache:clear` says which job points there, clears the rest and ends with exit code `1`:
+
+```
+  ✗ phpunit: . not deleted: it is, or contains, the project. Give the tool a cache directory of its own.
+  ✔ phpcs_src: deleted .phpcs.cache
+
+Cache clear complete: 1 item(s) deleted.
+```
+
+Any other directory of the project, such as `config/`, is not protected.
 
 A symbolic link is removed and never followed: what a link inside a cache directory points to is left alone. A cache directory that is itself a link, such as a cache kept on another volume, is emptied and the link stays, so the tool goes on writing where you put it.
 
@@ -120,4 +131,4 @@ alfil cache:clear qa phpmd_src                  # Mix flow and job names
 alfil cache:clear --config=qa/alfil.php      # Use custom config
 ```
 
-Unknown names produce a warning; valid names are still processed.
+Unknown names produce a warning and exit code `1`; valid names are still processed.

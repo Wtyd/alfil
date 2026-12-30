@@ -59,7 +59,7 @@ class CacheClearCommand extends Command
                 return $hasErrors ? 1 : 0;
             }
 
-            $cleared = $this->clearJobCaches($jobs);
+            $cleared = $this->clearJobCaches($jobs, $this->protectedPaths($config), $hasErrors);
 
             $this->line('');
             $this->info("Cache clear complete: $cleared item(s) deleted.");
@@ -108,9 +108,52 @@ class CacheClearCommand extends Command
     }
 
     /**
-     * @param array<string, JobConfiguration> $jobs
+     * What a cache directory can neither be nor contain: the project and the
+     * paths of every job, also of those that were not asked for.
+     *
+     * @return array<string, string> real path => how to name it
      */
-    private function clearJobCaches(array $jobs): int
+    private function protectedPaths(ConfigurationResult $config): array
+    {
+        $protected = [(string) realpath('.') => 'the project'];
+        foreach ($config->getJobs() as $name => $job) {
+            // Read raw: `paths` written as a string gets here too, and has to be protected as well.
+            foreach ((array) ($job->getConfig()['paths'] ?? []) as $path) {
+                $realPath = realpath((string) $path);
+                if ($realPath !== false && !isset($protected[$realPath])) {
+                    $protected[$realPath] = "$path, a path of the job '$name'";
+                }
+            }
+        }
+        return $protected;
+    }
+
+    /**
+     * @param array<string, string> $protected see {@see protectedPaths()}
+     */
+    private function findProtectedIn(string $cachePath, array $protected): ?string
+    {
+        // An empty path is no file, but for realpath() it is the working directory.
+        $realCache = file_exists($cachePath) ? realpath($cachePath) : false;
+        if ($realCache === false) {
+            return null;
+        }
+
+        // The trailing separator keeps `src` away from its sibling `src-cache`.
+        $realCache = rtrim($realCache, '/\\') . DIRECTORY_SEPARATOR;
+        foreach ($protected as $path => $name) {
+            if (strpos($path . DIRECTORY_SEPARATOR, $realCache) === 0) {
+                return $name;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param array<string, JobConfiguration> $jobs
+     * @param array<string, string> $protected see {@see protectedPaths()}
+     */
+    private function clearJobCaches(array $jobs, array $protected, bool &$hasErrors): int
     {
         $cleared = 0;
 
@@ -120,6 +163,13 @@ class CacheClearCommand extends Command
             $resolutionWarning = $jobInstance->getCacheResolutionWarning();
 
             foreach ($cachePaths as $path) {
+                $found = $this->findProtectedIn($path, $protected);
+                if ($found !== null) {
+                    $this->line("  \e[31m\u{2717}\e[0m $name: $path not deleted: it is, or contains, $found."
+                        . ' Give the tool a cache directory of its own.');
+                    $hasErrors = true;
+                    continue;
+                }
                 $cleared += $this->clearPath($name, $path, $resolutionWarning);
             }
         }
