@@ -20,8 +20,6 @@ abstract class SystemTestCase extends ConsoleTestCase
 
         $this->deleteDirStructure();
 
-        // $date = new DateTime();
-        // $token = strval($date->getTimestamp());
         $this->createDirStructure();
 
         $this->configurationFileBuilder = new ConfigurationFileBuilder(self::TESTS_PATH);

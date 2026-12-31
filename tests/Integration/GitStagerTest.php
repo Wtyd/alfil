@@ -2,6 +2,7 @@
 
 namespace Tests\Integration;
 
+use Tests\Utils\TestCase\ConsoleTestCase;
 use Tests\Utils\TestCase\SystemTestCase;
 use Tests\Utils\Traits\GitSandboxTrait;
 use Wtyd\Alfil\Utils\GitStager;
@@ -13,7 +14,7 @@ use Wtyd\Alfil\Utils\GitStager;
  *
  * @group git
  */
-class GitStagerTest extends SystemTestCase
+class GitStagerTest extends ConsoleTestCase
 {
     use GitSandboxTrait;
 

@@ -25,6 +25,10 @@ class MyCommandTest extends SystemTestCase
   de PHPUnit en el mismo checkout no se borran los ficheros. **Nunca escribir `'testsDir'` a
   mano**: siempre la constante.
 - Si el test falla, su carpeta no se borra: pasa a `testsDir/failed/<Clase>-<test>@<carpeta>`.
+- Una carpeta, un proceso: el primero que la toca la toma (`testsDir/.<carpeta>.lock`) y un
+  segundo phpunit del mismo grupo se para con un mensaje. Para lanzar dos a la vez, dar al
+  segundo `TEST_TOKEN=2`. Un test que trabaja en un sandbox de `/tmp` (`GitSandboxTrait`) y no usa
+  la carpeta hereda de `ConsoleTestCase`, no de `SystemTestCase`.
 - `$this->configurationFileBuilder`, con raíz en esa carpeta.
 - `FileUtilsInterface` → `FileUtilsFake` (binding transitorio): los modos fast ven un set de
   cambios vacío y determinista, nunca el índice git real.

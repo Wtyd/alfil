@@ -116,13 +116,16 @@ return [
             'log-junit' => 'junit.xml',
             'other-arguments' => '--colors=always',
         ],
+        // Each one its own junit file: the flow `ci-tests` runs the three at once.
         'phpunit-git' => [
             'extends' => 'phpunit',
             'group' => 'git',
+            'log-junit' => 'junit-git.xml',
         ],
         'phpunit-integration' => [
             'extends' => 'phpunit',
             'group' => 'integration',
+            'log-junit' => 'junit-integration.xml',
         ],
         // Windows does not run vendor/bin/phpunit by its shebang: ci.yml runs this one there.
         // The unit suite only: the jobs of the system tests are POSIX shell scripts.

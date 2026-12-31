@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Tests\Utils\TestCase\ConsoleTestCase;
 use Tests\Utils\TestCase\SystemTestCase;
 use Tests\Utils\Traits\GitSandboxTrait;
 use Wtyd\Alfil\Configuration\JobConfiguration;
@@ -31,7 +32,7 @@ use Wtyd\Alfil\Utils\GitStager;
  *
  * @group git
  */
-class RestageAfterFixTest extends SystemTestCase
+class RestageAfterFixTest extends ConsoleTestCase
 {
     use GitSandboxTrait;
 
@@ -91,7 +92,7 @@ class RestageAfterFixTest extends SystemTestCase
 
     private function stagedContent(string $fileName): string
     {
-        return (string) shell_exec('git show :' . self::TESTS_PATH . '/gitTests/' . $fileName);
+        return (string) shell_exec('git show :' . SystemTestCase::TESTS_PATH . '/gitTests/' . $fileName);
     }
 
     /** @test */
@@ -157,7 +158,7 @@ class RestageAfterFixTest extends SystemTestCase
             'An edit the fixer never made must not reach the index'
         );
         $this->assertSame(
-            self::TESTS_PATH . '/gitTests/Bystander.php',
+            SystemTestCase::TESTS_PATH . '/gitTests/Bystander.php',
             trim((string) shell_exec('git diff --name-only')),
             'The untouched file keeps its unstaged edit — and is the only one'
         );

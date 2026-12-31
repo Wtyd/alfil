@@ -20,8 +20,15 @@ final class TestsPath
 
     private const NO_GROUP = 'main';
 
+    /** What a process says before it stops because another one has its folder. */
+    public const TAKEN = "\nAnother PHPUnit process is working in %s, and each one deletes its folder before and after every test.\n"
+        . "Wait for it to end, or give this one a folder of its own: TEST_TOKEN=2 vendor/bin/phpunit ...\n";
+
     /** A longer name does not fit in a directory entry once the folder is appended. */
     private const TEST_NAME_LIMIT = 180;
+
+    /** @var array<string, resource> The locks of the folders this process has taken, held until it ends. */
+    private static $claims = [];
 
     /**
      * @param string[]     $argv  The command line of PHPUnit.
@@ -47,6 +54,36 @@ final class TestsPath
         $name = self::word($shortClass . '-' . $test . ((string) $dataName === '' ? '' : '-' . $dataName));
 
         return dirname($path) . '/' . self::FAILED . '/' . substr($name, 0, self::TEST_NAME_LIMIT) . '@' . basename($path);
+    }
+
+    /**
+     * Takes a folder for this process until it ends. False if another process
+     * has it: the same group launched twice without TEST_TOKEN gives both the
+     * same folder.
+     *
+     * The lock is a file next to the folder, which itself comes and goes with
+     * every test. It is opened with `e` (close on exec): a child the tests
+     * leave running would inherit it otherwise, and the folder would stay
+     * taken after this process is gone.
+     */
+    public static function claim(string $folder): bool
+    {
+        $lock = dirname($folder) . '/.' . basename($folder) . '.lock';
+        if (isset(self::$claims[$lock])) {
+            return true;
+        }
+
+        $handle = fopen($lock, 'ce');
+        if ($handle === false) {
+            return false;
+        }
+        if (!flock($handle, LOCK_EX | LOCK_NB)) {
+            fclose($handle);
+            return false;
+        }
+        self::$claims[$lock] = $handle;
+
+        return true;
     }
 
     /**

@@ -12,7 +12,7 @@ directorio.
 | Familia | Base class | Grupo | Ejemplos |
 |---|---|---|---|
 | Composición en memoria | `PHPUnit\Framework\TestCase` | ninguno (corre en la suite por defecto) | `Execution/FlowAdmissionPropagationTest`, `Configuration/FlowOnLocalOverrideTest` |
-| Git real en sandbox | `SystemTestCase` + `GitSandboxTrait` | `@group git` | `FileUtilsTest`, `GitStagerTest`, `RestageAfterFixTest` |
+| Git real en sandbox | `ConsoleTestCase` + `GitSandboxTrait` | `@group git` | `FileUtilsTest`, `GitStagerTest`, `RestageAfterFixTest` |
 
 ## Familia 1 — Composición en memoria
 
@@ -80,14 +80,14 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
-use Tests\Utils\TestCase\SystemTestCase;
+use Tests\Utils\TestCase\ConsoleTestCase;
 use Tests\Utils\Traits\GitSandboxTrait;
 use Wtyd\Alfil\Utils\GitStager;
 
 /**
  * @group git
  */
-class MyGitTest extends SystemTestCase
+class MyGitTest extends ConsoleTestCase
 {
     use GitSandboxTrait;
 
@@ -122,6 +122,8 @@ class MyGitTest extends SystemTestCase
 
 Reglas:
 
+- **`ConsoleTestCase`, no `SystemTestCase`.** El test trabaja en el sandbox: no necesita la carpeta
+  del proceso bajo `testsDir/`, y con `SystemTestCase` la crearía y la tomaría para nada.
 - **Nunca operar sobre el repo del proyecto.** `GitSandboxTrait` crea el repo en
   `sys_get_temp_dir()` y hace `chdir()`; `$this->sandboxDir` es su ruta absoluta. Antes de este
   trait, un `git reset --hard` en `setUp` borraba el trabajo sin commitear del checkout.

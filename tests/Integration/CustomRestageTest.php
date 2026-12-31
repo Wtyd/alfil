@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Tests\Utils\TestCase\ConsoleTestCase;
 use Tests\Utils\TestCase\SystemTestCase;
 use Tests\Utils\Traits\GitSandboxTrait;
 use Wtyd\Alfil\Configuration\JobConfiguration;
@@ -44,7 +45,7 @@ use Wtyd\Alfil\Utils\GitStager;
  *
  * @group git
  */
-class CustomRestageTest extends SystemTestCase
+class CustomRestageTest extends ConsoleTestCase
 {
     use GitSandboxTrait;
 
@@ -161,7 +162,7 @@ class CustomRestageTest extends SystemTestCase
         $this->assertTrue($result->getJobResults()[0]->isFixApplied());
         $this->assertStringNotContainsString(
             '// NOT meant for this commit',
-            (string) shell_exec('git show :' . self::TESTS_PATH . '/gitTests/Bystander.php'),
+            (string) shell_exec('git show :' . SystemTestCase::TESTS_PATH . '/gitTests/Bystander.php'),
             'An edit the job never made must not reach the index'
         );
         $this->assertStringContainsString(
@@ -196,7 +197,7 @@ class CustomRestageTest extends SystemTestCase
         $this->assertTrue($result->getJobResults()[0]->isFixApplied());
         $this->assertSame(
             "<?php\nclass CustomFixable { public function a(){} }\n// not staged\n// fixed\n",
-            shell_exec('git show :' . self::TESTS_PATH . '/gitTests/CustomFixable.php')
+            shell_exec('git show :' . SystemTestCase::TESTS_PATH . '/gitTests/CustomFixable.php')
         );
     }
 
@@ -209,7 +210,7 @@ class CustomRestageTest extends SystemTestCase
         $result = $this->runCustomJob(['script' => $this->fixScript(), 're-stage' => true]);
 
         $this->assertTrue($result->getJobResults()[0]->isFixApplied());
-        $this->assertSame(self::TESTS_PATH . '/gitTests/CustomFixable.php', $this->unstagedFiles());
+        $this->assertSame(SystemTestCase::TESTS_PATH . '/gitTests/CustomFixable.php', $this->unstagedFiles());
         $this->assertSame('', (string) shell_exec('git diff --cached --name-status'));
     }
 
@@ -223,7 +224,7 @@ class CustomRestageTest extends SystemTestCase
 
         $this->assertTrue($result->getJobResults()[0]->isFixApplied());
         $this->assertSame(
-            "D\t" . self::TESTS_PATH . "/gitTests/CustomFixable.php\n",
+            "D\t" . SystemTestCase::TESTS_PATH . "/gitTests/CustomFixable.php\n",
             shell_exec('git diff --cached --name-status')
         );
     }
@@ -284,6 +285,6 @@ class CustomRestageTest extends SystemTestCase
 
         $job = $result->getJobResult('formateo');
         $this->assertSame([$success, false], [$job->isSuccess(), $job->isFixApplied()]);
-        $this->assertSame(self::TESTS_PATH . '/gitTests/CustomFixable.php', $this->unstagedFiles());
+        $this->assertSame(SystemTestCase::TESTS_PATH . '/gitTests/CustomFixable.php', $this->unstagedFiles());
     }
 }

@@ -23,6 +23,7 @@ codecoverage/
 vendor
 
 junit.xml
+junit-*.xml
 myreport/
 
 # Dummy files for manual testing

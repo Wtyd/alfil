@@ -1,7 +1,7 @@
 # Factores — la carpeta de cada proceso de PHPUnit
 
-Componentes: `Tests\Utils\TestsPath` (el nombre) y `FileSystemTrait::deleteOrKeepDirStructure()`
-(qué queda al acabar un test). Tests: `TestsPathTest` y `FailedTestFolderTest`.
+Componentes: `Tests\Utils\TestsPath` (el nombre y el cerrojo) y `FileSystemTrait` (la guarda y
+qué queda al acabar un test). Tests: `TestsPathTest`, `FolderClaimTest` y `FailedTestFolderTest`.
 
 Invariantes:
 
@@ -42,9 +42,52 @@ los dos. De ahí que hagan falta ambos: solo con D chocan los jobs del CI, solo 
 **Clase patógena:** C y D con una ruta hacia fuera. Sin la limpieza, `--group=../../src` haría
 que el `setUp` del primer test de sistema borrase `src/`.
 
-**Hueco conocido:** dos ejecuciones del mismo grupo sin `TEST_TOKEN` a la vez (dos terminales, o
-el job `coverage` y un `phpunit` a mano) comparten carpeta. Cerrarlo pide el pid en el nombre, y
-entonces cada ejecución que muere deja una carpeta que nadie reutiliza.
+Dos ejecuciones del mismo grupo sin `TEST_TOKEN` a la vez (dos terminales, o el job `coverage` y
+un `phpunit` a mano) reciben el mismo nombre. Eso lo cubre el cerrojo de la sección siguiente; el
+pid en el nombre lo evitaría, pero cada ejecución que muere dejaría una carpeta que nadie reutiliza.
+
+## Una carpeta, un proceso (`TestsPath::claim` y la guarda de `FileSystemTrait`)
+
+Invariante: un proceso no borra el contenido de la carpeta que tiene otro proceso vivo. La toma
+antes de tocarla por primera vez (un `flock` sobre `testsDir/.<carpeta>.lock`, junto a la carpeta
+porque esta aparece y desaparece con cada test); si no puede, no toca nada y se para.
+
+| Factor | Clases |
+|---|---|
+| I. Estado del cerrojo | libre sin fichero · lo tiene este proceso · lo tiene otro proceso vivo · lo tuvo un proceso que ya acabó · lo tuvo un proceso que acabó dejando un hijo vivo |
+| J. Carpeta pedida | la misma · otra |
+| K. Carpeta que toca el test | la del proceso · otra cualquiera (un sandbox de `/tmp`) |
+| L. Directorio actual del proceso | el del proyecto · otro (un test que ha hecho `chdir`) |
+
+| I | J | `claim()` |
+|---|---|---|
+| libre sin fichero | — | `true`, crea `.<carpeta>.lock` |
+| este proceso | la misma | `true` (ya la tiene) |
+| otro proceso vivo | la misma | `false` |
+| otro proceso vivo | otra | `true` (un cerrojo por carpeta) |
+| proceso que ya acabó | la misma | `true` |
+| proceso que acabó dejando un hijo | la misma | `true` |
+
+| K | `claim()` | L | Qué hace el proceso |
+|---|---|---|---|
+| la del proceso | `true` | — | sigue |
+| la del proceso | `false` | el del proyecto / otro | mensaje por stderr, `exit 1`, la carpeta queda como estaba |
+| otra | — (no se pide) | — | sigue, sin fichero de cerrojo |
+
+**Clase patógena:** el hijo que queda vivo. Un proceso lanzado por un test hereda los descriptores
+abiertos de PHPUnit; con el cerrojo entre ellos, la carpeta seguiría tomada con los tests ya
+acabados y la siguiente ejecución esperaría a nadie. El fichero se abre con el modo `e` (cerrar al
+ejecutar); comprobado en PHP 7.4 y 8.4 que sin él el cerrojo sobrevive al padre.
+
+Decisiones:
+
+- **Se pide al borrar, no al arrancar.** Quien no usa la carpeta (la suite unitaria, el grupo
+  `integration`, el proceso padre de ParaTest) no la toma, así que un test unitario se puede lanzar
+  mientras corre la suite.
+- **Parar, no esperar ni cambiar de carpeta.** La constante ya está repartida por los data
+  providers cuando se descubre el conflicto. El mensaje da la salida: `TEST_TOKEN=2`.
+- **Los ficheros `.lock` no se borran.** Borrarlos al salir abre una carrera entre quien lo suelta
+  y quien acaba de abrirlo. Están ocultos y los ignora el `.gitignore` de `testsDir/`.
 
 ## Qué queda al acabar un test (`deleteOrKeepDirStructure`)
 
@@ -73,5 +116,7 @@ entrada de directorio junto a `@<carpeta>`.
 ## Fuera de la tabla
 
 - `ReleaseTestCase` quita del residuo la copia del binario (7 MB por test fallido).
-- El grupo `release` no es paralelizable aunque tenga su carpeta: escribe en la raíz del
-  repositorio (`alfil.php`, `core.hooksPath`, `.alfil/hooks/`).
+- El grupo `release` es secuencial aunque tenga su carpeta: escribe en la raíz del repositorio
+  (`alfil.php`, `core.hooksPath`, `.alfil/hooks/`).
+- Las clases del grupo `git` que trabajan en un sandbox de `/tmp` heredan de `ConsoleTestCase`,
+  no de `SystemTestCase`: no crean ni toman la carpeta del proceso.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Tests\Utils\TestCase\ConsoleTestCase;
 use Tests\Utils\TestCase\SystemTestCase;
 use Tests\Utils\Traits\GitSandboxTrait;
 use Wtyd\Alfil\Configuration\JobConfiguration;
@@ -34,7 +35,7 @@ use Wtyd\Alfil\Utils\GitStager;
  *
  * @group git
  */
-class PintRestageTest extends SystemTestCase
+class PintRestageTest extends ConsoleTestCase
 {
     use GitSandboxTrait;
 
@@ -96,7 +97,7 @@ class PintRestageTest extends SystemTestCase
 
     private function stagedContent(): string
     {
-        return (string) shell_exec('git show :' . self::TESTS_PATH . '/gitTests/PintFixable.php');
+        return (string) shell_exec('git show :' . SystemTestCase::TESTS_PATH . '/gitTests/PintFixable.php');
     }
 
     /** @param array<string, mixed> $extraConfig */

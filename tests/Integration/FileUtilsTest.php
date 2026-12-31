@@ -7,6 +7,7 @@ use Wtyd\Alfil\Execution\ExecutionMode;
 use Wtyd\Alfil\Utils\FileUtils;
 use Wtyd\Alfil\Utils\FileUtilsInterface;
 use Tests\Utils\PhpFileBuilder;
+use Tests\Utils\TestCase\ConsoleTestCase;
 use Tests\Utils\TestCase\SystemTestCase;
 use Tests\Utils\Traits\GitSandboxTrait;
 
@@ -17,7 +18,7 @@ use Tests\Utils\Traits\GitSandboxTrait;
  *
  * @group git
  */
-class FileUtilsTest extends SystemTestCase
+class FileUtilsTest extends ConsoleTestCase
 {
     use GitSandboxTrait;
 

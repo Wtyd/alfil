@@ -6,7 +6,7 @@ namespace Tests\Integration;
 
 use Wtyd\Alfil\Utils\FileUtils;
 use Wtyd\Alfil\Utils\FileUtilsInterface;
-use Tests\Utils\TestCase\SystemTestCase;
+use Tests\Utils\TestCase\ConsoleTestCase;
 use Tests\Utils\Traits\GitSandboxTrait;
 
 /**
@@ -23,7 +23,7 @@ use Tests\Utils\Traits\GitSandboxTrait;
  *
  * @group git
  */
-class FileUtilsWorktreeDiffTest extends SystemTestCase
+class FileUtilsWorktreeDiffTest extends ConsoleTestCase
 {
     use GitSandboxTrait;
 
