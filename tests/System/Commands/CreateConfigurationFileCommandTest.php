@@ -62,7 +62,8 @@ class CreateConfigurationFileCommandTest extends SystemTestCase
         file_put_contents($templatePath . 'alfil.dist.php', $this->configurationFileBuilder
             ->withoutDefaults()
             ->buildPhp());
-        $before = file_get_contents($this->path . '/.gitignore');
+        $before = "/vendor/\n";
+        file_put_contents($this->path . '/.gitignore', $before);
 
         $this->artisan('conf:init', ['--no-interaction' => true])->assertExitCode(0);
 

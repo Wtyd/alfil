@@ -186,7 +186,7 @@ php-versions: ['7.4', '8.1']
 
 | Fichero | Rol |
 |---|---|
-| `tests/ReleaseTestCase.php` | Base class: copia el binario del tier a `testsDir/alfil`, crea/limpia `testsDir`, restaura los hooks del proyecto |
+| `tests/ReleaseTestCase.php` | Base class: copia el binario del tier a la carpeta del proceso (`testsDir/release/alfil`), la crea/limpia, restaura los hooks del proyecto |
 | `tests/Utils/ConfigurationFileBuilder.php` | Genera configs hooks/flows/jobs para los fixtures |
 | `tests/Utils/PhpFileBuilder.php` | Genera ficheros PHP con o sin errores para una tool concreta |
 | `tests/Utils/Traits/GitSandboxTrait.php` | Repo git desechable en `/tmp` para tests que tocan el índice |
@@ -199,7 +199,6 @@ Cómo escribirlos: `php-test-creator/references/release-tests.md`.
 
 | Problema | Causa | Solución |
 |---|---|---|
-| `pathspec 'testsDir/.gitignore' did not match` | El fichero no está trackeado | `testsDir/.gitignore` debe existir en git con `*` + `!.gitignore` |
 | Un release test no se ejecuta nunca | La clase lleva `@group release` y otro grupo excluido (`git`…) | Dejar solo `@group release`; para git usar `GitSandboxTrait` |
 | `NewVersionTest` falla en local | La rama actual no es `rc-X.Y.Z` | Esperado fuera de una rama rc |
 | `sh: /bin/true: No such file or directory` en macOS | Fixture con ruta absoluta | Usar `true` a secas en los scripts de los jobs `custom` |
@@ -342,7 +341,7 @@ rc-X.Y.Z`, copiar `vendor/`, pre-build y build allí) y traer solo `builds/php7.
 - [ ] Si se añade un tier o versión: `Build::ALL_BUILDS`, `setBuildPath()`, `getTarName()`, `commit_rc` y el smoke de `test_rc`
 - [ ] Si se modifican release tests: probados con un build fresco en local
 - [ ] Triggers temporales de workflows revertidos antes del merge
-- [ ] `testsDir/.gitignore` sigue trackeado en git
+- [ ] `testsDir/.gitignore` sigue trackeado en git (ignora las carpetas de los procesos y `testsDir/failed/`)
 - [ ] Dependencias multi-versión con `||` en `composer.json` si un solo major no cubre los dos tiers
 
 ## Permisos necesarios

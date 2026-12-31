@@ -58,7 +58,7 @@ abstract class CiFeatureTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        $this->deleteDirStructure();
+        $this->deleteOrKeepDirStructure();
         parent::tearDown();
     }
 

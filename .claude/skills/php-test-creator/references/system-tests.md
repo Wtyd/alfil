@@ -19,12 +19,17 @@ class MyCommandTest extends SystemTestCase
 
 `SystemTestCase` extiende `ConsoleTestCase` y deja preparado:
 
-- `testsDir/` creado y destruido en cada test (`FileSystemTrait`). `self::TESTS_PATH` vale `'testsDir'`.
-- `$this->configurationFileBuilder`, con raíz en `testsDir`.
+- La carpeta del proceso, creada y destruida en cada test (`FileSystemTrait`). `self::TESTS_PATH`
+  es esa carpeta: `testsDir/<grupo>[-<TEST_TOKEN>]` (`testsDir/main`, `testsDir/git`,
+  `testsDir/main-3` con ParaTest o Infection). La nombra `tests/bootstrap.php`; así dos procesos
+  de PHPUnit en el mismo checkout no se borran los ficheros. **Nunca escribir `'testsDir'` a
+  mano**: siempre la constante.
+- Si el test falla, su carpeta no se borra: pasa a `testsDir/failed/<Clase>-<test>@<carpeta>`.
+- `$this->configurationFileBuilder`, con raíz en esa carpeta.
 - `FileUtilsInterface` → `FileUtilsFake` (binding transitorio): los modos fast ven un set de
   cambios vacío y determinista, nunca el índice git real.
 - `GitStagerInterface` → `GitStagerFake` y `ProgressOutputHandler` silenciado (de `ConsoleTestCase`).
-- `ConfigurationParser` con raíz en `testsDir`, `HookInstaller`, `HookStatusInspector` y
+- `ConfigurationParser` y el disco de `Storage` con raíz en esa carpeta, `HookInstaller`, `HookStatusInspector` y
   `ToolDetector` como fakes y `Printer` sin color. Estos se registran en
   `AppServiceProvider::testsRegister()` **durante el bootstrap**: los comandos ya están
   construidos cuando corre `setUp()`, así que re-bindearlos ahí no tiene efecto.
@@ -109,7 +114,7 @@ $this->configurationFileBuilder
     ->addV3Flow('lint', ['a'], ['fail-fast' => true])  // añade uno, con options propias
     ->setV3Jobs(['a' => ['type' => 'custom', 'script' => 'true']])
     ->addV3Job('b', 'custom', ['script' => 'true'])
-    ->buildInFileSystem();                             // escribe testsDir/githooks.php
+    ->buildInFileSystem();                             // escribe githooks.php en self::TESTS_PATH
 ```
 
 | Método | Devuelve |

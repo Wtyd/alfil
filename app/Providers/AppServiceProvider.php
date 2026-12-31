@@ -97,6 +97,9 @@ class AppServiceProvider extends ServiceProvider
                 return new Printer(false);
             });
             Storage::$disk = 'testing';
+            // The disk of the commands that write through Storage (hook, hook:clean,
+            // conf:init) has that root too: it is one folder per PHPUnit process.
+            $this->app['config']->set('filesystems.disks.testing.root', getcwd() . '/' . SystemTestCase::TESTS_PATH);
         }
     }
 }

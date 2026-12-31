@@ -11,7 +11,8 @@ abstract class SystemTestCase extends ConsoleTestCase
 {
     use FileSystemTrait;
 
-    public const TESTS_PATH = 'testsDir';
+    /** The folder of this process under `testsDir/`: tests/bootstrap.php names it. */
+    public const TESTS_PATH = \ALFIL_TESTS_PATH;
 
     protected function setUp(): void
     {
@@ -39,7 +40,7 @@ abstract class SystemTestCase extends ConsoleTestCase
 
     protected function tearDown(): void
     {
-        $this->deleteDirStructure();
+        $this->deleteOrKeepDirStructure();
         parent::tearDown();
     }
 }

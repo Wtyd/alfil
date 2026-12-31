@@ -59,11 +59,12 @@ class ReleaseTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        $this->deleteDirStructure();
+        // Seven megabytes that say nothing about a failure: builds/ has the original.
+        @unlink(SystemTestCase::TESTS_PATH . DIRECTORY_SEPARATOR . 'alfil');
+        $this->deleteOrKeepDirStructure();
         @unlink('githooks.php');
         @unlink('alfil.php');
         @unlink('githooks.yml');
-        shell_exec('git restore -- ' . self::TESTS_PATH . "/.gitignore");
         self::restoreProjectHooks();
     }
 
@@ -150,6 +151,9 @@ class ReleaseTestCase extends TestCase
         $build = new Build();
         $origin = $build->getBuildPath() . 'alfil';
         $destiny = SystemTestCase::TESTS_PATH . DIRECTORY_SEPARATOR . 'alfil';
+        if (!is_dir(SystemTestCase::TESTS_PATH)) {
+            mkdir(SystemTestCase::TESTS_PATH, 0777, true);
+        }
         copy($origin, $destiny);
         return chmod($destiny, 0777);
     }

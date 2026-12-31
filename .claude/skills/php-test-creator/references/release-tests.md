@@ -25,13 +25,15 @@ class MyFeatureReleaseTest extends ReleaseTestCase
 
 `ReleaseTestCase` extiende `PHPUnit\Framework\TestCase` (sin container). En `setUp()`:
 
-- crea `testsDir/` (`FileSystemTrait`; `self::TESTS_PATH` vale `'testsDir'`);
-- copia a `testsDir/alfil` el binario del tier del PHP con el que corre phpunit
+- crea la carpeta del proceso (`FileSystemTrait`; `self::TESTS_PATH`, que con `--group release`
+  es `testsDir/release`: ver `system-tests.md`);
+- copia a esa carpeta el binario del tier del PHP con el que corre phpunit
   (`builds/php7.4/alfil` en 7.4/8.0, `builds/alfil` en 8.1+) → `$this->alfil`;
-- prepara `$this->configurationFileBuilder` (raíz en `testsDir`) y `$this->phpFileBuilder`;
+- prepara `$this->configurationFileBuilder` (raíz en esa carpeta) y `$this->phpFileBuilder`;
 - silencia la salida del test; lo que imprime el binario se lee con `$this->getActualOutput()`.
 
-En `tearDown()` borra `testsDir/`, elimina `alfil.php` / `githooks.php` de la raíz, y restaura
+En `tearDown()` borra la carpeta (si el test falló la mueve a `testsDir/failed/`, sin la copia
+del binario), elimina `alfil.php` / `githooks.php` de la raíz, y restaura
 los hooks del propio proyecto (`core.hooksPath`, scripts de `.alfil/hooks/`) y su `.gitignore`,
 porque los tests de `hook`, `hook:clean` y `conf:init` operan sobre el repo real.
 
@@ -82,7 +84,7 @@ class MyFeatureReleaseTest extends ReleaseTestCase
 }
 ```
 
-La config se escribe en `testsDir/` y se pasa con `--config`. Escribirla en la raíz del proyecto
+La config se escribe en la carpeta del proceso (`self::TESTS_PATH`) y se pasa con `--config`. Escribirla en la raíz del proyecto
 solo tiene sentido cuando el test trata del lookup sin `--config`; ahí compite con `qa/alfil.php`
 del propio repo, que gana a un `githooks.php` en la raíz.
 
@@ -188,7 +190,7 @@ En CI corren en `release.yml` (`test_rc`), en cada push a una rama `rc**`, sobre
 |---|---|---|
 | Qué ejecuta | el `.phar` vía `passthru()` / `shell_exec()` | el comando vía `$this->artisan()` |
 | Dobles | ninguno | `FileUtilsFake`, `GitStagerFake`, fakes de hooks |
-| Config | `testsDir/githooks.php` + `--config` | igual, vía `buildInFileSystem()` |
+| Config | `self::TESTS_PATH . "/githooks.php"` + `--config` | igual, vía `buildInFileSystem()` |
 | Aserciones | exit code, `getActualOutput()`, ficheros en disco | expectativas encadenadas de `PendingCommand` |
 | Grupo | `@group release` (excluido por defecto) | ninguno |
 | CI | `release.yml`, solo ramas `rc**` | `ci.yml`, cada push |

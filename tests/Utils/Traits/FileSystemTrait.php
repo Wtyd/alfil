@@ -5,6 +5,7 @@ namespace Tests\Utils\Traits;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Tests\Utils\TestCase\SystemTestCase;
+use Tests\Utils\TestsPath;
 
 trait FileSystemTrait
 {
@@ -49,7 +50,31 @@ trait FileSystemTrait
     }
 
     /**
-     * Delete all content from diretory for testing
+     * The end of a test. Its folder goes, unless the test failed: then it is
+     * what there is to look at, and it moves to `testsDir/failed/` under the
+     * name of the test and of the folder it ran in. Not under Infection, whose
+     * tests fail on purpose by the thousand.
+     */
+    public function deleteOrKeepDirStructure(): void
+    {
+        if (!$this->hasFailed() || getenv('INFECTION') !== false || !is_dir($this->path)) {
+            $this->deleteDirStructure();
+            return;
+        }
+
+        $kept = TestsPath::ofFailedTest(static::class, $this->getName(false), $this->dataName(), $this->path);
+        $this->deleteDirStructure($kept);
+        if (!is_dir(dirname($kept))) {
+            // Another process may be making it right now: whoever loses finds it made.
+            @mkdir(dirname($kept), 0777, true);
+        }
+        rename($this->path, $kept);
+    }
+
+    /**
+     * Delete the directory and all its content. The tracked `.gitignore` of
+     * `testsDir/` is one level above the folder of the tests: nothing here
+     * has to be kept.
      *
      * @param string $dir
      * @return void
@@ -65,25 +90,13 @@ trait FileSystemTrait
         foreach ($files as $file) {
             if ($file->isDir()) {
                 rmdir($file->getRealPath());
-            } elseif (!self::isKeptInTheTestsPath($file)) {
+            } else {
                 unlink($file->getRealPath());
             }
         }
-        if ($dir !== SystemTestCase::TESTS_PATH) {
-            rmdir($dir);
-        }
+        rmdir($dir);
     }
 
-    /**
-     * The tests path itself is tracked through its .gitkeep and .gitignore,
-     * which stay. Deeper down they are what a test (or the code under test:
-     * the run history writes its own .gitignore) created, and they go.
-     */
-    private static function isKeptInTheTestsPath(\SplFileInfo $file): bool
-    {
-        return in_array($file->getFilename(), ['.gitkeep', '.gitignore'], true)
-            && $file->getPath() === SystemTestCase::TESTS_PATH;
-    }
     public static function cleanTestsFilesystem()
     {
         self::deleteDir(SystemTestCase::TESTS_PATH);
