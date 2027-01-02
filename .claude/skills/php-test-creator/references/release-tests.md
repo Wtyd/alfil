@@ -161,7 +161,7 @@ protected function tearDown(): void
 ## Grupos
 
 - **`@group release` a nivel de clase, y ningún otro grupo excluido.** `phpunit.xml` excluye
-  `release`, `git`, `ci-features` e `integration`, y `--group release` levanta solo la exclusión
+  `release`, `git` y `ci-features`, y `--group release` levanta solo la exclusión
   de `release`. Una clase con `@group release` + `@group git` no corre nunca, ni en local ni en
   CI. Un test con sandbox git no necesita `@group git`: ese grupo es para los que tocan el repo
   del proyecto.

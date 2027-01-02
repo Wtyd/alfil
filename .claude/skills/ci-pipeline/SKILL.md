@@ -37,13 +37,18 @@ steps son idénticos en todas:
 
 | Fila | PHP | `cmd` | Qué ejecuta |
 |---|---|---|---|
-| QA + Tests | 7.4 | `flow qa` | phpcbf, phpstan, parallel-lint, phpmd, phpcpd, phpcs, phpunit, composer-audit |
-| Tests | 8.1 | `flow ci-tests` | phpunit + `phpunit-git` + `phpunit-integration` |
+| QA + Tests | 7.4 | `flow qa` | phpcbf, phpstan, parallel-lint, phpmd, phpcpd, phpcs, paratest, composer-audit |
+| Tests | 8.1 | `flow ci-tests` | `paratest` (la suite, en paralelo) + `phpunit-git` |
 | Tests | 8.5 | `flow ci-tests` | lo mismo |
 | Tests (Windows) | 8.5 | `job phpunit-windows` | solo `--testsuite Unit`; `phpunit` con `executable-prefix: php` |
 
-El análisis estático no depende del runtime, por eso solo corre en 7.4. Consecuencia: los grupos
-`git` e `integration` **solo se ejecutan en 8.1 y 8.5**.
+El análisis estático no depende del runtime, por eso solo corre en 7.4. Consecuencia: el grupo
+`git` **solo se ejecuta en 8.1 y 8.5**.
+
+El job `paratest` reserva `cores: 6` del presupuesto del flow; sin esa clave el reparto le deja
+`--processes=1` en `qa` (ocho jobs para diez núcleos). El job `phpunit` sigue existiendo, en un
+solo proceso: para `alfil job phpunit -- --filter=...` y como base de `phpunit-git` y
+`phpunit-windows`.
 
 Steps: checkout (`fetch-depth: 0`) → setup-php (sin `tools:`, `coverage: none`) → caché de
 composer y de `tools/tmp/resultCache.php` → `tools/composer install` → `php alfil <cmd> --show-progress`.
@@ -316,13 +321,13 @@ rc-X.Y.Z`, copiar `vendor/`, pre-build y build allí) y traer solo `builds/php7.
 
 ## Grupos de test y su relación con CI
 
-`phpunit.xml` excluye por defecto `release`, `git`, `ci-features` e `integration`.
+`phpunit.xml` excluye por defecto `release`, `git` y `ci-features`: por requisito de entorno, no
+por lentitud.
 
 | Grupo | Excluido por defecto | Se ejecuta en | Propósito |
 |---|---|---|---|
 | (sin grupo) | No | `ci.yml` (todas las filas; en Windows, solo `tests/Unit`) | Suite estándar |
-| `git` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-git` | Git real en sandbox |
-| `integration` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-integration` | SUT real donde el unit usa dobles |
+| `git` | Sí | `ci.yml` 8.1 y 8.5, job `phpunit-git` | Git real en sandbox; fuera del pre-commit para que ningún test de git pueda tocar el repositorio de trabajo |
 | `release` | Sí | `release.yml` (`test_rc`) | Tests contra el `.phar` |
 | `release-macos` | No (se auto-salta fuera de Darwin) | `release.yml`, pata macOS | Regresiones específicas de Darwin |
 | `ci-features` | Sí | `ci-features.yml` | E2E cross-OS con el binario de desarrollo |

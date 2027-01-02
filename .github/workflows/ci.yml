@@ -3,9 +3,9 @@ name: CI
 #
 # Strategy:
 #   - PHP 7.4 on Linux runs `flow qa` (full QA: phpstan + phpcs + phpmd + phpcpd
-#     + parallel-lint + phpcbf + phpunit + composer-audit). Canonical version.
+#     + parallel-lint + phpcbf + paratest + composer-audit). Canonical version.
 #   - PHP 8.1 / 8.5 on Linux only run the tests slice via `flow ci-tests`
-#     (phpunit main suite + phpunit-git + phpunit-integration). Static
+#     (the suite under paratest + phpunit-git). Static
 #     analysis tools do not depend on the runtime, so no gain from running
 #     them on every PHP version.
 #

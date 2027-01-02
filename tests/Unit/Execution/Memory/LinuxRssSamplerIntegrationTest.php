@@ -15,12 +15,9 @@ use Wtyd\Alfil\Execution\Memory\LinuxRssSampler;
  * fixed in 959422a (sampler used to read only the root PID, missing
  * the analyzer child under Symfony's shell wrapper).
  *
- * Slow by design (spawns a subprocess and waits for it to allocate),
- * so it lives behind @group integration and is excluded from the
- * default Unit run.
+ * Slow by design: it spawns a subprocess and waits for it to allocate.
  *
  * @group linux
- * @group integration
  */
 class LinuxRssSamplerIntegrationTest extends UnitTestCase
 {

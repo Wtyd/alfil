@@ -20,10 +20,10 @@ use Wtyd\Alfil\Output\NullOutputHandler;
  * actual wallclock elapsed, no clock seam. Mirrors the unit suite in
  * FlowExecutorTimeBudgetTest but verifies the production wiring.
  *
- * Slow by design (each test runs `sleep 1`), so this suite lives behind
- * @group integration and is excluded from the default Unit run.
+ * Slow by design: each test runs `sleep 1`, which is also why it only runs
+ * where the shell has that command.
  *
- * @group integration
+ * @requires OS Linux|Darwin
  */
 class FlowExecutorTimeBudgetIntegrationTest extends UnitTestCase
 {

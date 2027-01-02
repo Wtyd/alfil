@@ -23,7 +23,7 @@ use Wtyd\Alfil\Output\NullOutputHandler;
  * comes from the canned tick sequence.
  *
  * The end-to-end path (real Symfony Process + real microtime) is covered
- * by FlowExecutorTimeBudgetIntegrationTest under @group integration.
+ * by FlowExecutorTimeBudgetIntegrationTest.
  */
 class FlowExecutorTimeBudgetTest extends UnitTestCase
 {

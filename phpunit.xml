@@ -19,7 +19,6 @@
             <group>release</group> <!-- Test the new features -->
             <group>git</group> <!-- Test that Fast Mode catches the diff files of git -->
             <group>ci-features</group> <!-- E2E verification of fast-branch + budgets on real GHA runners cross-OS -->
-            <group>integration</group> <!-- Real-SUT coverage for seams whose unit tests run with synthetic doubles -->
         </exclude>
     </groups>
     <coverage processUncoveredFiles="true">

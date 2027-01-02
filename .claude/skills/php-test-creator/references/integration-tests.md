@@ -135,15 +135,16 @@ Reglas:
 
 ## Grupos y cómo se ejecutan
 
-`phpunit.xml` excluye por defecto `release`, `git`, `ci-features` e `integration`.
+`phpunit.xml` excluye por defecto `release`, `git` y `ci-features`: lo que no puede correr en
+local (el `.phar`, la matriz de runners) o no debe (`git`: un test escrito sin su sandbox
+trabajaría sobre este repositorio). **No se excluye nada por lento**: la suite corre con ParaTest.
 
 | Grupo | Qué marca | Cómo se lanza |
 |---|---|---|
 | (ninguno) | Familia 1 | suite por defecto |
 | `git` | Familia 2 | `php7.4 alfil job phpunit-git --format=json` |
-| `integration` | Tests de `tests/Unit/` que ejercitan el SUT real donde el unit usa dobles (`*IntegrationTest.php`: sampler de RSS, time budget) | `php7.4 alfil job phpunit-integration --format=json` |
 
-En CI los tres corren juntos en el flow `ci-tests` (`phpunit`, `phpunit-git`, `phpunit-integration`).
+En CI corren juntos en el flow `ci-tests` (`paratest`, que es la suite por defecto, y `phpunit-git`).
 
 `--group X` levanta la exclusión **solo de X**. Un test con dos grupos excluidos no corre con
 ninguno de los dos por separado: usar `--group a,b` (con coma).

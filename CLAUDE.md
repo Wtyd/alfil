@@ -95,7 +95,8 @@ Para probar con otra versión, primero actualizar dependencias con el `composer 
 
 ```bash
 # Tests
-php7.4 vendor/bin/phpunit --order-by random      # Suite completa
+php7.4 vendor/bin/phpunit --order-by random      # Suite completa, en un proceso y en orden aleatorio
+php7.4 alfil job paratest --format=json          # La misma en paralelo: lo que lanzan los flows qa y ci-tests
 php7.4 vendor/bin/phpunit tests/Unit              # Solo unitarios
 php7.4 vendor/bin/phpunit --group git             # Tests de git (excluidos por defecto)
 php7.4 vendor/bin/phpunit --group release         # Tests de release (requieren .phar)
@@ -109,7 +110,7 @@ php7.4 alfil app:pre-build php
 php7.4 alfil app:build
 ```
 
-Grupos de test excluidos por defecto: `@group release`, `@group git`, `@group windows`.
+Grupos de test excluidos por defecto: `@group release` (necesita el `.phar`), `@group git` (solo en CI: un test de git sin su sandbox trabajaría sobre este repositorio) y `@group ci-features` (matriz de runners). Se excluye por requisito, no por lentitud.
 
 ### Invocación por Claude — siempre `--format=json`
 

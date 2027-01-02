@@ -13,7 +13,7 @@ use Wtyd\Alfil\Execution\Process\LinuxProcessTree;
  * Parser-only tests for LinuxRssSampler. They drive the sampler through
  * a subclass that bypasses real /proc reads, so they run on any platform
  * and in microseconds. The integration test that actually walks /proc
- * lives in LinuxRssSamplerIntegrationTest with @group integration.
+ * lives in LinuxRssSamplerIntegrationTest.
  *
  * The 5 smoke tests below (it_reads_the_memory_of_a_real_job_and_not_that_of_its_launcher,
  * it_silently_skips_pids_that_do_not_exist, etc.) keep instantiating the

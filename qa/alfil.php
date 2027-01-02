@@ -26,7 +26,7 @@ return [
                 'phpmd-src',
                 'phpcpd',
                 'phpcs',
-                'phpunit',
+                'paratest',
                 'composer-audit',
                 // 'psalm-src',
             ],
@@ -46,9 +46,8 @@ return [
         ],
         'ci-tests' => [
             'jobs' => [
-                'phpunit',
+                'paratest',
                 'phpunit-git',
-                'phpunit-integration',
             ],
         ],
     ],
@@ -110,22 +109,30 @@ return [
                 'app/Commands/FlowsCommand.php',
             ],
         ],
+        // The suite, one process per test class. What the flows run.
+        // Six of the ten cores of the flow: measured in `qa`, with four the suite is what takes
+        // longest (21 s) and with eight it leaves phpcs and phpcbf waiting (21 s); with six, 17 s.
+        'paratest' => [
+            'type' => 'paratest',
+            'executable-path' => 'vendor/bin/paratest',
+            'cores' => 6,
+            'log-junit' => 'junit.xml',
+            'other-arguments' => '--colors=always',
+        ],
+        // The same suite in a single process: to run part of it (`alfil job phpunit -- --filter=...`)
+        // and as the base of the jobs below.
         'phpunit' => [
             'type' => 'phpunit',
             'executable-path' => 'vendor/bin/phpunit',
             'log-junit' => 'junit.xml',
             'other-arguments' => '--colors=always',
         ],
-        // Each one its own junit file: the flow `ci-tests` runs the three at once.
+        // Left out of the default run and of the pre-commit: a test of git written without its
+        // sandbox would work on this repository. Its own junit file: `ci-tests` runs it with the suite.
         'phpunit-git' => [
             'extends' => 'phpunit',
             'group' => 'git',
             'log-junit' => 'junit-git.xml',
-        ],
-        'phpunit-integration' => [
-            'extends' => 'phpunit',
-            'group' => 'integration',
-            'log-junit' => 'junit-integration.xml',
         ],
         // Windows does not run vendor/bin/phpunit by its shebang: ci.yml runs this one there.
         // The unit suite only: the jobs of the system tests are POSIX shell scripts.

@@ -261,8 +261,6 @@ class CpuDetectorTest extends UnitTestCase
      * @test
      * `exec()` must actually run. We verify with a portable command (`echo`
      * on Unix) that output and exit code propagate via the references.
-     *
-     * @group integration
      */
     function exec_command_invokes_real_exec_and_propagates_output_and_exit_code()
     {
