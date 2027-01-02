@@ -168,8 +168,9 @@ GitStagerInterface::class   → GitStager
 
 Si el comando necesita una nueva dependencia, añadirla en `RegisterBindings::singletons()`.
 
-En tests, `AppServiceProvider::testsRegister()` sustituye varios de estos por fakes durante el
-bootstrap (ver `php-test-creator/references/system-tests.md`).
+En tests, `CreatesApplication::createApplication()` (en `tests/`) sustituye varios de estos por fakes
+durante el bootstrap (ver `php-test-creator/references/system-tests.md`). Nunca desde `app/`: el `.phar`
+no lleva `tests/`.
 
 ### 6. Trait FormatsOutput
 

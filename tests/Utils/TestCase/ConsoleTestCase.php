@@ -41,7 +41,7 @@ abstract class ConsoleTestCase extends ZeroTestCase
         });
         // The fakes the commands depend on (ConfigurationParser root, HookInstaller,
         // HookStatusInspector, ToolDetector) are registered in
-        // AppServiceProvider::testsRegister() during bootstrap. Do NOT re-register
+        // CreatesApplication::createApplication() during bootstrap. Do NOT re-register
         // them here — the command instances were constructed during bootstrap and
         // hold references to those singletons; a re-bind would be invisible to them.
     }

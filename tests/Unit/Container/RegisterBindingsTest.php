@@ -17,7 +17,7 @@ use Wtyd\Alfil\Hooks\HookInstaller;
 use Wtyd\Alfil\Hooks\HookStatusInspector;
 
 /**
- * The production bindings are shadowed in the test harness: `testsRegister`
+ * The production bindings are shadowed in the test harness: `CreatesApplication`
  * rebinds HookInstaller, HookStatusInspector and friends to fakes so the
  * suite never shell-execs against the real repository. That leaves the real
  * factory closures unexercised — a binding that returns null, or an instance

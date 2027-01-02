@@ -35,8 +35,11 @@ class MyCommandTest extends SystemTestCase
 - `GitStagerInterface` → `GitStagerFake` y `ProgressOutputHandler` silenciado (de `ConsoleTestCase`).
 - `ConfigurationParser` y el disco de `Storage` con raíz en esa carpeta, `HookInstaller`, `HookStatusInspector` y
   `ToolDetector` como fakes y `Printer` sin color. Estos se registran en
-  `AppServiceProvider::testsRegister()` **durante el bootstrap**: los comandos ya están
-  construidos cuando corre `setUp()`, así que re-bindearlos ahí no tiene efecto.
+  `CreatesApplication::createApplication()` **durante el bootstrap**, con un gancho tras el registro
+  de los providers: los comandos ya están construidos cuando corre `setUp()`, así que re-bindearlos
+  ahí no tiene efecto. Un fake nuevo del que dependa un comando se añade en
+  `replaceWhatTheCommandsDependOn()`, nunca en `app/` (`ShippedCodeTest` lo impide: el `.phar` no
+  lleva `tests/`).
 
 ## Patrón de test
 

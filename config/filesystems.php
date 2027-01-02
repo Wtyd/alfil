@@ -11,10 +11,5 @@ return [
             'root' => getcwd(),
             'links' => 'skip',
         ],
-        'testing' => [
-            'driver' => 'local',
-            'root' => getcwd() . '/testsDir',
-            'links' => 'skip',
-        ],
     ],
 ];

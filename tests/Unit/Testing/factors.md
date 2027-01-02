@@ -113,6 +113,30 @@ Nombre del residuo (`TestsPath::ofFailedTest`): clase sin namespace, método, fi
 como fila), todo limpiado igual que el grupo y cortado a 180 caracteres para que quepa en una
 entrada de directorio junto a `@<carpeta>`.
 
+## Los dobles de los comandos (`CreatesApplication::createApplication`)
+
+Invariantes: (1) en los tests, ningún comando se crea con el instalador de hooks, el parser o el
+disco reales; (2) lo que lleva el `.phar` (`app/`, `bootstrap/`, `compat/`, `config/`, `src/`) no
+nombra nada de `tests/`.
+
+Los comandos se crean dentro de `Kernel::bootstrap()` (Laravel Zero pide Artisan ahí para fijar el
+comando por defecto) y reciben sus dependencias en el constructor: un `setUp()` llega tarde. Los
+dobles entran con `afterBootstrapping()` sobre el paso que registra los providers.
+
+| Quién arranca la aplicación | El gancho se ejecuta | Resultado |
+|---|---|---|
+| los tests | sí | dobles puestos antes de que exista ningún comando |
+| los tests | no (Laravel Zero renombra o quita el paso) | `createApplication()` lanza una excepción: ningún test llega a ejecutar un comando |
+| `alfil` (fuente o `.phar`) | — | bindings de producción; nada de `tests/` a la vista |
+
+**Clase patógena:** la segunda fila sin la comprobación. Los tests de `hook` y `hook:clean`
+instalarían y borrarían los hooks del propio repositorio sin que nada fallase.
+
+Tests: `ShippedCodeTest` (invariante 2). La segunda fila se comprobó rompiendo el gancho a mano:
+los 48 tests de `CreateHookCommandTest` dan la excepción. No tiene test propio: arrancar una
+aplicación sin dobles dentro de la suite cambia la aplicación de las fachadas para los tests
+siguientes.
+
 ## Fuera de la tabla
 
 - `ReleaseTestCase` quita del residuo la copia del binario (7 MB por test fallido).
